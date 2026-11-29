@@ -5,7 +5,8 @@
    "ypea": {
     "class": "SA",
     "kwargs": {
-     "pop_size": 5
+     "pop_size": 5,
+     "selection": "chain"
     }
    },
    "scales": [
@@ -64,7 +65,8 @@
     "run": {
      "method": "sa",
      "settings": {
-      "pop_size": 5
+      "pop_size": 5,
+      "selection": "chain"
      },
      "budget": 3011,
      "seed": 81
@@ -147,7 +149,8 @@
    "ypea": {
     "class": "DE",
     "kwargs": {
-     "pop_size": 20
+     "pop_size": 20,
+     "crossover_prob": 0.2
     }
    },
    "scales": [
@@ -207,7 +210,8 @@
     "run": {
      "method": "de",
      "settings": {
-      "pop_size": 20
+      "pop_size": 20,
+      "crossover_prob": 0.2
      },
      "budget": 3007,
      "seed": 83
@@ -219,7 +223,8 @@
    "ypea": {
     "class": "SA",
     "kwargs": {
-     "pop_size": 5
+     "pop_size": 5,
+     "selection": "chain"
     }
    },
    "scales": [
@@ -279,7 +284,8 @@
     "run": {
      "method": "sa",
      "settings": {
-      "pop_size": 5
+      "pop_size": 5,
+      "selection": "chain"
      },
      "budget": 3011,
      "seed": 84
@@ -387,7 +393,8 @@
    "ypea": {
     "class": "SA",
     "kwargs": {
-     "pop_size": 5
+     "pop_size": 5,
+     "selection": "chain"
     }
    },
    "scales": [
@@ -471,7 +478,8 @@
     "run": {
      "method": "sa",
      "settings": {
-      "pop_size": 5
+      "pop_size": 5,
+      "selection": "chain"
      },
      "budget": 2011,
      "seed": 86
@@ -483,7 +491,10 @@
    "ypea": {
     "class": "PSO",
     "kwargs": {
-     "pop_size": 20
+     "pop_size": 20,
+     "w": 1,
+     "w_final": null,
+     "max_velocity": null
     }
    },
    "scales": [
@@ -543,7 +554,10 @@
     "run": {
      "method": "pso",
      "settings": {
-      "pop_size": 20
+      "pop_size": 20,
+      "w": 1,
+      "w_final": null,
+      "max_velocity": null
      },
      "budget": 3015,
      "seed": 87
@@ -555,7 +569,8 @@
    "ypea": {
     "class": "SA",
     "kwargs": {
-     "pop_size": 5
+     "pop_size": 5,
+     "selection": "chain"
     }
    },
    "scales": [
@@ -615,7 +630,8 @@
     "run": {
      "method": "sa",
      "settings": {
-      "pop_size": 5
+      "pop_size": 5,
+      "selection": "chain"
      },
      "budget": 3011,
      "seed": 88

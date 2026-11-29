@@ -239,6 +239,45 @@
      "seed": 23
     }
    }
+  },
+  {
+   "name": "shade_leap",
+   "ypea": {
+    "class": "SHADE",
+    "kwargs": {
+     "pop_size": 30,
+     "memory_size": 5
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "SHADE parity: sphere_memory5",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x * x) + 1 / (ops.abs(x[0]) + x[0])"
+    },
+    "run": {
+     "method": "shade",
+     "settings": {
+      "pop_size": 30,
+      "memory_size": 5
+     },
+     "budget": 3020,
+     "seed": 1
+    }
+   }
   }
  ]
 }

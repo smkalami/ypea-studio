@@ -1,5 +1,5 @@
 {
- "ypea": "0.7.0",
+ "ypea": "0.9.0",
  "project": {
   "format": "ypea-studio-project",
   "version": 1,
@@ -52,7 +52,10 @@
   "run": {
    "method": "pso",
    "settings": {
-    "pop_size": 20
+    "pop_size": 20,
+    "w": 1,
+    "w_final": null,
+    "max_velocity": null
    },
    "budget": 3015,
    "seed": 87

@@ -12,6 +12,7 @@ const RUNS = [
   "ga_sphere_crossover_only",
   "ga_sphere_mutation_only",
   "ga_rosenbrock_rate_zero",
+  "ga_sphere_half_up",
 ];
 
 for (const name of RUNS) test(`${name} follows ypea's GA bit for bit`, () => assertSameTrace(name, ga));

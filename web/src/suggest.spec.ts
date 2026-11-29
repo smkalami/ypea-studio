@@ -55,8 +55,9 @@ test("the suggestion follows the table, with 20,000 evaluations in every case", 
 });
 
 test("the worked examples with orderings and yes or no values hold the settings that the rule suggests", () => {
-  // the knapsack also keeps the blend crossover it was chosen with, which is no longer the default
-  for (const [example, also] of [[tsp, {}], [vrp, {}], [knapsack, { crossover_inflation: 0.1 }]] as const) {
+  // the knapsack also keeps the blend crossover it was chosen with, which is no longer the default,
+  // and the traveling salesman the selection rule it was chosen with
+  for (const [example, also] of [[tsp, { selection: "chain" }], [vrp, {}], [knapsack, { crossover_inflation: 0.1 }]] as const) {
     const suggested = suggest(example.variables);
     assert.deepEqual([example.run.method, example.run.settings], [suggested.method, { ...also, ...suggested.settings }], example.name);
   }

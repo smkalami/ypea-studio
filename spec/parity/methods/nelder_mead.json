@@ -223,6 +223,39 @@
      "seed": 17
     }
    }
+  },
+  {
+   "name": "nelder_mead_bound",
+   "ypea": {
+    "class": "NelderMead",
+    "kwargs": {}
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "nelder_mead_sphere parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       4
+      ],
+      "lb": 0,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum((x + 1) * (x + 1))"
+    },
+    "run": {
+     "method": "nelder_mead",
+     "settings": {},
+     "budget": 1503,
+     "seed": 11
+    }
+   }
   }
  ]
 }

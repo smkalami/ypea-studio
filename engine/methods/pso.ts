@@ -9,12 +9,12 @@ export const pso: Method = {
   suits: ["real"],
   params: {
     pop_size: popSize,
-    w: { kind: "number", default: 1, min: 0, max: 10, help: "Inertia weight." },
-    wdamp: { kind: "number", default: 0.99, min: 1e-9, max: 1, help: "The inertia weight is multiplied by this after every iteration." },
+    w: { kind: "number", default: 0.9, min: 0, max: 10, help: "Inertia weight at the start." },
+    wdamp: { kind: "number", default: 0.99, min: 1e-9, max: 1, help: "The inertia weight is multiplied by this after every iteration. Used only when w_final is empty." },
     c1: { kind: "number", default: 2, min: 0, max: 10, help: "Personal acceleration coefficient." },
     c2: { kind: "number", default: 2, min: 0, max: 10, help: "Global acceleration coefficient." },
-    w_final: { kind: "number", default: null, min: 0, max: 10, nullable: true, help: "If given, the inertia weight falls in a straight line from w to this value over the run, and wdamp is not used." },
-    max_velocity: { kind: "number", default: null, min: 1e-9, max: 10, nullable: true, help: "If given, each velocity component is kept within this limit, in code units (0.1 is 10% of a variable's range)." },
+    w_final: { kind: "number", default: 0.4, min: 0, max: 10, nullable: true, help: "The inertia weight falls in a straight line from w to this value over the run, and wdamp is not used. Empty gives the damping by wdamp." },
+    max_velocity: { kind: "number", default: 0.15, min: 1e-9, max: 10, nullable: true, help: "Each velocity component is kept within this limit, in code units (0.1 is 10% of a variable's range). Empty gives no limit." },
   },
   start(ctx) {
     const { rng, evaluator: ev, dim } = ctx;

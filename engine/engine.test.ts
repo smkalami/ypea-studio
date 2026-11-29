@@ -274,7 +274,7 @@ test("the budget is never exceeded and the benchmark converges", () => {
     assert.equal(runProject(project).evaluations.used, 2050);
   }
   const pso = runProject(benchmark()), random = benchmark();
-  random.run.method = "random";
+  random.run = { ...random.run, method: "random", settings: {} };
   assert.ok(pso.best.objective < 1e-6);
   assert.ok(pso.best.objective < runProject(random).best.objective);
 });

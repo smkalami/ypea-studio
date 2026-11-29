@@ -1110,6 +1110,7 @@
     "method": "sa",
     "settings": {
       "space": "native",
+      "selection": "chain",
       "initial_temp": 10,
       "final_temp": 0.01,
       "mutation_step_size": 0.3,

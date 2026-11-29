@@ -1,7 +1,7 @@
 // Genetic Algorithm, from ypea/algorithms/ga.py.
 
 import type { Population } from "../evaluator.ts";
-import { NativeOperators, roundHalfEven } from "../operators.ts";
+import { NativeOperators } from "../operators.ts";
 import { argsort, concat, type Method, popSize, randomPopulation, selectionProbs, take } from "./common.ts";
 
 export const ga: Method = {
@@ -27,7 +27,8 @@ export const ga: Method = {
     const s = ctx.settings as Record<string, number>;
     const n = s.pop_size, g = s.crossover_inflation, size = s.tournament_size;
     const selection = ctx.settings.selection as string;
-    const nc = 2 * roundHalfEven((s.crossover_prob * n) / 2), nm = roundHalfEven(s.mutation_prob * n);
+    // halves round up
+    const nc = 2 * Math.floor((s.crossover_prob * n) / 2 + 0.5), nm = Math.floor(s.mutation_prob * n + 0.5);
     const sorted = (p: Population, keep = p.n) => take(p, argsort(ev, p).subarray(0, keep), dim);
     let pop = sorted(randomPopulation(ctx, n));
     let sigma = s.mutation_step_size;

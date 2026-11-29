@@ -5,7 +5,10 @@
    "ypea": {
     "class": "PSO",
     "kwargs": {
-     "pop_size": 30
+     "pop_size": 30,
+     "w": 1,
+     "w_final": null,
+     "max_velocity": null
     }
    },
    "project": {
@@ -30,7 +33,10 @@
     "run": {
      "method": "pso",
      "settings": {
-      "pop_size": 30
+      "pop_size": 30,
+      "w": 1,
+      "w_final": null,
+      "max_velocity": null
      },
      "budget": 3020,
      "seed": 7
@@ -44,7 +50,8 @@
     "kwargs": {
      "pop_size": 30,
      "w": 0.9,
-     "w_final": 0.4
+     "w_final": 0.4,
+     "max_velocity": null
     }
    },
    "project": {
@@ -71,7 +78,8 @@
      "settings": {
       "pop_size": 30,
       "w": 0.9,
-      "w_final": 0.4
+      "w_final": 0.4,
+      "max_velocity": null
      },
      "budget": 3020,
      "seed": 11
@@ -84,7 +92,9 @@
     "class": "PSO",
     "kwargs": {
      "pop_size": 20,
-     "max_velocity": 0.15
+     "max_velocity": 0.15,
+     "w": 1,
+     "w_final": null
     }
    },
    "project": {
@@ -110,7 +120,9 @@
      "method": "pso",
      "settings": {
       "pop_size": 20,
-      "max_velocity": 0.15
+      "max_velocity": 0.15,
+      "w": 1,
+      "w_final": null
      },
      "budget": 3020,
      "seed": 12
@@ -198,6 +210,43 @@
      },
      "budget": 1010,
      "seed": 9
+    }
+   }
+  },
+  {
+   "name": "pso_sphere_defaults",
+   "ypea": {
+    "class": "PSO",
+    "kwargs": {
+     "pop_size": 30
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "PSO parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "pso",
+     "settings": {
+      "pop_size": 30
+     },
+     "budget": 3020,
+     "seed": 7
     }
    }
   }

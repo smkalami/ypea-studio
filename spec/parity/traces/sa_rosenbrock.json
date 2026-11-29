@@ -1,5 +1,5 @@
 {
- "ypea": "0.7.0",
+ "ypea": "0.9.0",
  "project": {
   "format": "ypea-studio-project",
   "version": 1,
@@ -29,7 +29,8 @@
     "final_temp": 0.01,
     "mutation_rate": 0.3,
     "mutation_step_size": 0.2,
-    "mutation_step_size_damp": 0.97
+    "mutation_step_size_damp": 0.97,
+    "selection": "chain"
    },
    "budget": 2511,
    "seed": 22

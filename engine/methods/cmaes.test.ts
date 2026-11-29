@@ -10,7 +10,7 @@ import { cmaes, eigh } from "./cmaes.ts";
 import { readTrace, runTrace, type Trace } from "./parity.ts";
 
 // the parity runs of spec/parity/methods/cmaes.json with their population size (lambda)
-const RUNS = { cmaes_sphere: 10, cmaes_rosenbrock: 10, cmaes_sphere_pop30: 30, cmaes_rosenbrock_mu: 24, cmaes_sphere_max: 10 };
+const RUNS = { cmaes_sphere: 10, cmaes_rosenbrock: 10, cmaes_sphere_pop30: 30, cmaes_rosenbrock_mu: 24, cmaes_sphere_max: 10, cmaes_sphere_mu_half: 30 };
 
 for (const [name, lam] of Object.entries(RUNS)) {
   test(`CMA-ES ${name}: ypea's evaluation count, and its trace bit for bit through the first iteration`, () => {
@@ -24,7 +24,7 @@ for (const [name, lam] of Object.entries(RUNS)) {
 }
 
 // Level 3: the best value so far at fixed evaluation counts, as a relative difference from
-// ypea's, over all 45 stored runs (5 parity runs and 20 seeds each on two problems).
+// ypea's, over all 46 stored runs (6 parity runs and 20 seeds each on two problems).
 // Measured largest values on Node 26 against ypea 0.4.0: 1.7e-13 at 500 evaluations, 1.5e-11
 // at 1000 and 2.5e-9 at 2000. Each bound leaves a factor of a few hundred for other computers.
 // The difference grows with the run, because rounding compounds: at 3000 evaluations it was 1e-4.

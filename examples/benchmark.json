@@ -22,7 +22,11 @@
   },
   "run": {
     "method": "pso",
-    "settings": {},
+    "settings": {
+      "w": 1,
+      "w_final": null,
+      "max_velocity": null
+    },
     "budget": 20000,
     "seed": 1
   }

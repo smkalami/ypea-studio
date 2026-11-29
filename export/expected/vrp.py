@@ -1,5 +1,5 @@
-# Exported from YPEA Studio 0.1.0. Tested with ypea 0.7.0, which needs Python 3.12 or newer.
-# Install it with: pip install ypea==0.7.0
+# Exported from YPEA Studio 0.1.0. Tested with ypea 0.9.0, which needs Python 3.12 or newer.
+# Install it with: pip install ypea==0.9.0
 #
 # Vehicle routing
 # Plan the routes of 4 vehicles that leave one depot, serve 15 customers and return, so that the
@@ -284,8 +284,8 @@ def main():
         sys.stdout.reconfigure(errors="replace")
     except AttributeError:  # an output without this setting, as in a notebook
         pass
-    if ypea.__version__ != "0.7.0":
-        print("Note: this script was tested with ypea 0.7.0, and ypea " + ypea.__version__,
+    if ypea.__version__ != "0.9.0":
+        print("Note: this script was tested with ypea 0.9.0, and ypea " + ypea.__version__,
               "is installed. The numbers can differ.", file=sys.stderr)
 
     problem = ypea.Problem(
@@ -302,6 +302,7 @@ def main():
         initial_temp=10,
         final_temp=0.01,
         move_count=5,
+        selection="pool",
         mutation_rate=0.1,
         mutation_step_size=0.3,
         mutation_step_size_damp=1,

@@ -51,7 +51,8 @@ export const shade: Method = {
       drawUntilGood(F, (i) => mF[slot[i]] + 0.1 * rng.standardCauchy(), (i) => F[i] <= 0);
       for (let i = 0; i < n; i++) F[i] = Math.min(F[i], 1);
 
-      const top = Int32Array.from({ length: n }, () => Math.min(Math.max(roundHalfEven(rng.uniform(low, high) * n), 2), n));
+      // halves round up here. The archive size above keeps Python's round()
+      const top = Int32Array.from({ length: n }, () => Math.min(Math.max(Math.floor(rng.uniform(low, high) * n + 0.5), 2), n));
       const order = argsort(ev, pop);
       const pbest = top.map((t) => order[Math.trunc(rng.random() * t)]);
       const r1 = Int32Array.from({ length: n }, (_, i) => (i + 1 + rng.integers(0, n - 1)) % n);
@@ -87,6 +88,11 @@ export const shade: Method = {
           const useF = pop.V[i] <= 0 && fresh.V[i] <= 0 && Number.isFinite(fo) && Number.isFinite(fn);
           return useF ? Math.abs(fo - fn) : Math.abs(pop.V[i] - fresh.V[i]);
         });
+        // a finite trial that beat a non-finite parent made the largest improvement
+        const leap = success.map((i) => pop.V[i] <= 0 && fresh.V[i] <= 0 && !Number.isFinite(sign * pop.F[i]) && Number.isFinite(sign * fresh.F[i]));
+        let most = -Infinity;
+        w.forEach((v, q) => { if (!leap[q] && Number.isFinite(v)) most = Math.max(most, v); });
+        w.forEach((_, q) => { if (leap[q]) w[q] = most > 0 ? most : 1; });
         const total = npSum(w);
         const equal = !(Number.isFinite(total) && total > 0);
         for (let q = 0; q < w.length; q++) w[q] = equal ? 1 / w.length : w[q] / total;

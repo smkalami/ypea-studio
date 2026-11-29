@@ -1,6 +1,8 @@
 // Writes the worked examples that carry synthetic data: node examples/make.ts
 // The data are drawn from the Studio generator with fixed seeds, so every run writes the
-// same files. benchmark.json has no data and is written by hand.
+// same files. benchmark.json has no data and is written by hand. Its solver settings are the
+// defaults it was chosen with (w 1, no final weight, no velocity limit). The defaults of today
+// (w from 0.9 to 0.4, velocity limit 0.15) end at about 1e-7 on it, where these end at about 1e-12.
 //
 // The solver, its settings and the budget of each example were chosen from a comparison of the
 // solvers over 20 runs each. A change here needs the same comparison again.
@@ -103,7 +105,9 @@ mkdirSync(here("data/"), { recursive: true });
     objective: { sense: "min", unit: "km", source: "sum(distance[route, ops.roll(route, -1)])" },
     baseline: { label: "Nearest-neighbor tour", solution: { route } },
     view: { kind: "route", variable: "route", x: "x", y: "y" },
-    run: { name: "Quick run", method: "sa", settings: { space: "native", initial_temp: 10, final_temp: 0.01, mutation_step_size: 0.3, mutation_step_size_damp: 1 }, budget: 50000, seed: 1 },
+    // selection "chain" is the rule this setup was chosen with. The default is now "pool", which
+    // gives the same 488.45 km in this run but reaches it in 8 of 20 runs, where "chain" does in 16.
+    run: { name: "Quick run", method: "sa", settings: { space: "native", selection: "chain", initial_temp: 10, final_temp: 0.01, mutation_step_size: 0.3, mutation_step_size_damp: 1 }, budget: 50000, seed: 1 },
   }, "cities", ["x", "y"], x.map((v, i) => [v, y[i]]));
 }
 

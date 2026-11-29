@@ -1,5 +1,5 @@
 {
- "ypea": "0.7.0",
+ "ypea": "0.9.0",
  "project": {
   "format": "ypea-studio-project",
   "version": 1,
@@ -77,7 +77,8 @@
   "run": {
    "method": "sa",
    "settings": {
-    "pop_size": 5
+    "pop_size": 5,
+    "selection": "chain"
    },
    "budget": 2011,
    "seed": 86

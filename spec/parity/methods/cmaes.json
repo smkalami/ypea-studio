@@ -1496,6 +1496,45 @@
      "seed": 20
     }
    }
+  },
+  {
+   "name": "cmaes_sphere_mu_half",
+   "ypea": {
+    "class": "CMAES",
+    "kwargs": {
+     "pop_size": 30,
+     "mu": 15
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "CMA-ES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "cmaes",
+     "settings": {
+      "pop_size": 30,
+      "mu": 15
+     },
+     "budget": 3010,
+     "seed": 13
+    }
+   }
   }
  ]
 }

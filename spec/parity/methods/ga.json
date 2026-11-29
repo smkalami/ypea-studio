@@ -323,6 +323,47 @@
      "seed": 18
     }
    }
+  },
+  {
+   "name": "ga_sphere_half_up",
+   "ypea": {
+    "class": "GA",
+    "kwargs": {
+     "pop_size": 25,
+     "selection": "random",
+     "mutation_prob": 0.5
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "GA parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ga",
+     "settings": {
+      "pop_size": 25,
+      "selection": "random",
+      "mutation_prob": 0.5
+     },
+     "budget": 2000,
+     "seed": 14
+    }
+   }
   }
  ]
 }

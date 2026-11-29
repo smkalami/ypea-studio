@@ -54,12 +54,13 @@ export const nelderMead: Method = {
       const r = trial((k) => c[k] + reflection * (c[k] - x[k]));
       let next: Population | null;
       if (better(r, s, 0)) {
-        const e = trial((k) => c[k] + expansion * (r.X[k] - c[k]));
+        // from c and the worst vertex, not from the clipped reflection
+        const e = trial((k) => c[k] + expansion * reflection * (c[k] - x[k]));
         next = better(e, r, 0) ? e : r;
       } else if (better(r, s, dim - 1)) {
         next = r;
       } else if (better(r, s, dim)) {
-        const o = trial((k) => c[k] + contraction * (r.X[k] - c[k]));
+        const o = trial((k) => c[k] + contraction * reflection * (c[k] - x[k]));
         next = better(r, o, 0) ? null : o;
       } else {
         const i = trial((k) => c[k] - contraction * (c[k] - x[k]));

@@ -51,7 +51,7 @@ test("a blank project asks for a variable, and runs once it has one and an objec
 
 test("the run is the first experiment, and the others follow", () => {
   let project = parseProject(structuredClone(benchmark));
-  assert.deepEqual(experimentsOf(project), [{ id: FIRST, name: "Quick run", method: "pso", settings: {}, budget: 20000, seed: 1 }]);
+  assert.deepEqual(experimentsOf(project), [{ id: FIRST, name: "Quick run", method: "pso", settings: { w: 1, w_final: null, max_velocity: null }, budget: 20000, seed: 1 }]);
   // a rename of the first experiment is stored in the run
   project = withExperiment(project, { ...experimentsOf(project)[0], name: "PSO quick run" });
   assert.equal(project.run.name, "PSO quick run");

@@ -87,13 +87,12 @@ export const cmaes: Method = {
   start(ctx) {
     const { rng, evaluator: ev, dim: n } = ctx;
     const lam = (ctx.settings.pop_size as number | null) ?? 4 + Math.floor(3 * Math.log(n));
-    const muGiven = ctx.settings.mu as number | null;
-    const mu = muGiven ?? Math.floor(lam / 2);
+    const mu = (ctx.settings.mu as number | null) ?? Math.floor(lam / 2);
     if (mu > lam) throw new Error(`${cmaes.name}: "mu" must not exceed the population size (${lam})`);
 
     // Math.log differs from np.log in the last digit for some inputs (measured: for 3, so for
     // every mu of 3 or more), and then the weights differ from ypea's in the last digit too.
-    const top = muGiven === null ? Math.log((lam + 1) / 2) : Math.log(mu + 0.5);
+    const top = mu === Math.floor(lam / 2) ? Math.log((lam + 1) / 2) : Math.log(mu + 0.5);
     const raw = Float64Array.from({ length: mu }, (_, i) => top - Math.log(i + 1));
     const total = npSum(raw);
     const weights = raw.map((x) => x / total);

@@ -344,10 +344,18 @@ test("the solver, settings, budget and seed come from the result, not from the p
 test("a result stored before a setting existed is exported without it, for the ypea release it names", () => {
   const project = small({}, { method: "pso" }), result = runProject(project);
   const { w_final, max_velocity, ...settings } = result.settings;
-  assert.deepEqual([w_final, max_velocity], [null, null]);
+  assert.deepEqual([w_final, max_velocity], [0.4, 0.15]);
   const script = exportPython(project, { ...result, settings, versions: { ...result.versions, ypeaTested: "0.5.0" } });
   assert.ok(script.includes("pip install ypea==0.5.0") && script.includes("        c2=2,\n        max_nfe="), script);
   assert.ok(!script.includes("w_final") && !script.includes("max_velocity"));
+
+  // Simulated Annealing got its selection setting with ypea 0.9.0, and earlier releases refuse it
+  const sa = small({}, { method: "sa" }), stored = runProject(sa);
+  const { selection, ...earlier } = stored.settings;
+  assert.equal(selection, "pool");
+  assert.ok(exportPython(sa, stored).includes('        selection="pool",\n'));
+  const old = exportPython(sa, { ...stored, settings: earlier, versions: { ...stored.versions, ypeaTested: "0.7.0" } });
+  assert.ok(old.includes("pip install ypea==0.7.0") && old.includes("ypea.SA(") && !old.includes("selection"), old);
 });
 
 test("ypea's own constraint scaling is turned off, from the release that has it", () => {

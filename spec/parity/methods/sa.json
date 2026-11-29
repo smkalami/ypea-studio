@@ -5,6 +5,239 @@
    "ypea": {
     "class": "SA",
     "kwargs": {
+     "pop_size": 6,
+     "selection": "chain"
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "SA parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "sa",
+     "settings": {
+      "pop_size": 6,
+      "selection": "chain"
+     },
+     "budget": 3020,
+     "seed": 21
+    }
+   }
+  },
+  {
+   "name": "sa_rosenbrock",
+   "ypea": {
+    "class": "SA",
+    "kwargs": {
+     "pop_size": 4,
+     "move_count": 3,
+     "max_sub_iter": 4,
+     "initial_temp": 100,
+     "final_temp": 0.01,
+     "mutation_rate": 0.3,
+     "mutation_step_size": 0.2,
+     "mutation_step_size_damp": 0.97,
+     "selection": "chain"
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "SA parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -5,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] ** 2) ** 2 + (x[:-1] - 1) ** 2)"
+    },
+    "run": {
+     "method": "sa",
+     "settings": {
+      "pop_size": 4,
+      "move_count": 3,
+      "max_sub_iter": 4,
+      "initial_temp": 100,
+      "final_temp": 0.01,
+      "mutation_rate": 0.3,
+      "mutation_step_size": 0.2,
+      "mutation_step_size_damp": 0.97,
+      "selection": "chain"
+     },
+     "budget": 2511,
+     "seed": 22
+    }
+   }
+  },
+  {
+   "name": "sa_sphere_classic",
+   "ypea": {
+    "class": "SA",
+    "kwargs": {
+     "pop_size": 1,
+     "move_count": 1,
+     "max_sub_iter": 7,
+     "initial_temp": 10,
+     "final_temp": 0.1,
+     "selection": "chain"
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "SA parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "sa",
+     "settings": {
+      "pop_size": 1,
+      "move_count": 1,
+      "max_sub_iter": 7,
+      "initial_temp": 10,
+      "final_temp": 0.1,
+      "selection": "chain"
+     },
+     "budget": 2005,
+     "seed": 23
+    }
+   }
+  },
+  {
+   "name": "sa_sphere_max",
+   "ypea": {
+    "class": "SA",
+    "kwargs": {
+     "pop_size": 5,
+     "move_count": 2,
+     "max_sub_iter": 3,
+     "initial_temp": 50,
+     "final_temp": 0.5,
+     "selection": "chain"
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "SA parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "max",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "sa",
+     "settings": {
+      "pop_size": 5,
+      "move_count": 2,
+      "max_sub_iter": 3,
+      "initial_temp": 50,
+      "final_temp": 0.5,
+      "selection": "chain"
+     },
+     "budget": 2222,
+     "seed": 24
+    }
+   }
+  },
+  {
+   "name": "sa_rosenbrock_flat",
+   "ypea": {
+    "class": "SA",
+    "kwargs": {
+     "pop_size": 8,
+     "move_count": 4,
+     "max_sub_iter": 1,
+     "initial_temp": 5,
+     "final_temp": 5,
+     "selection": "chain"
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "SA parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -5,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] ** 2) ** 2 + (x[:-1] - 1) ** 2)"
+    },
+    "run": {
+     "method": "sa",
+     "settings": {
+      "pop_size": 8,
+      "move_count": 4,
+      "max_sub_iter": 1,
+      "initial_temp": 5,
+      "final_temp": 5,
+      "selection": "chain"
+     },
+     "budget": 3001,
+     "seed": 25
+    }
+   }
+  },
+  {
+   "name": "sa_sphere_pool",
+   "ypea": {
+    "class": "SA",
+    "kwargs": {
      "pop_size": 6
     }
    },
@@ -38,7 +271,7 @@
    }
   },
   {
-   "name": "sa_rosenbrock",
+   "name": "sa_rosenbrock_pool",
    "ypea": {
     "class": "SA",
     "kwargs": {
@@ -49,7 +282,8 @@
      "final_temp": 0.01,
      "mutation_rate": 0.3,
      "mutation_step_size": 0.2,
-     "mutation_step_size_damp": 0.97
+     "mutation_step_size_damp": 0.97,
+     "selection": "pool"
     }
    },
    "project": {
@@ -81,7 +315,8 @@
       "final_temp": 0.01,
       "mutation_rate": 0.3,
       "mutation_step_size": 0.2,
-      "mutation_step_size_damp": 0.97
+      "mutation_step_size_damp": 0.97,
+      "selection": "pool"
      },
      "budget": 2511,
      "seed": 22
@@ -89,7 +324,7 @@
    }
   },
   {
-   "name": "sa_sphere_classic",
+   "name": "sa_sphere_classic_pool",
    "ypea": {
     "class": "SA",
     "kwargs": {
@@ -97,7 +332,8 @@
      "move_count": 1,
      "max_sub_iter": 7,
      "initial_temp": 10,
-     "final_temp": 0.1
+     "final_temp": 0.1,
+     "selection": "pool"
     }
    },
    "project": {
@@ -126,7 +362,8 @@
       "move_count": 1,
       "max_sub_iter": 7,
       "initial_temp": 10,
-      "final_temp": 0.1
+      "final_temp": 0.1,
+      "selection": "pool"
      },
      "budget": 2005,
      "seed": 23
@@ -134,7 +371,7 @@
    }
   },
   {
-   "name": "sa_sphere_max",
+   "name": "sa_sphere_max_pool",
    "ypea": {
     "class": "SA",
     "kwargs": {
@@ -142,7 +379,8 @@
      "move_count": 2,
      "max_sub_iter": 3,
      "initial_temp": 50,
-     "final_temp": 0.5
+     "final_temp": 0.5,
+     "selection": "pool"
     }
    },
    "project": {
@@ -171,7 +409,8 @@
       "move_count": 2,
       "max_sub_iter": 3,
       "initial_temp": 50,
-      "final_temp": 0.5
+      "final_temp": 0.5,
+      "selection": "pool"
      },
      "budget": 2222,
      "seed": 24
@@ -179,7 +418,7 @@
    }
   },
   {
-   "name": "sa_rosenbrock_flat",
+   "name": "sa_rosenbrock_flat_pool",
    "ypea": {
     "class": "SA",
     "kwargs": {
@@ -187,7 +426,8 @@
      "move_count": 4,
      "max_sub_iter": 1,
      "initial_temp": 5,
-     "final_temp": 5
+     "final_temp": 5,
+     "selection": "pool"
     }
    },
    "project": {
@@ -216,7 +456,8 @@
       "move_count": 4,
       "max_sub_iter": 1,
       "initial_temp": 5,
-      "final_temp": 5
+      "final_temp": 5,
+      "selection": "pool"
      },
      "budget": 3001,
      "seed": 25

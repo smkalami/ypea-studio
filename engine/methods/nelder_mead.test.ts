@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { nelderMead } from "./nelder_mead.ts";
 import { assertSameTrace, readTrace, runTrace } from "./parity.ts";
 
-for (const name of ["sphere", "rosenbrock", "sphere_2", "restart", "shrink", "max"]) {
+for (const name of ["sphere", "rosenbrock", "sphere_2", "restart", "shrink", "max", "bound"]) {
   test(`Nelder-Mead follows ypea's NelderMead bit for bit: ${name}`, () => assertSameTrace(`nelder_mead_${name}`, nelderMead));
 }
 
