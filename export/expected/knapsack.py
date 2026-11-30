@@ -1,5 +1,5 @@
-# Exported from YPEA Studio 0.1.0. Tested with ypea 0.9.0, which needs Python 3.12 or newer.
-# Install it with: pip install ypea==0.9.0
+# Exported from YPEA Studio 0.1.0. Tested with ypea 0.10.0, which needs Python 3.12 or newer.
+# Install it with: pip install ypea==0.10.0
 #
 # 0/1 knapsack
 # Choose items to carry so that their total value is as large as possible within a weight limit. The
@@ -194,8 +194,8 @@ def main():
         sys.stdout.reconfigure(errors="replace")
     except AttributeError:  # an output without this setting, as in a notebook
         pass
-    if ypea.__version__ != "0.9.0":
-        print("Note: this script was tested with ypea 0.9.0, and ypea " + ypea.__version__,
+    if ypea.__version__ != "0.10.0":
+        print("Note: this script was tested with ypea 0.10.0, and ypea " + ypea.__version__,
               "is installed. The numbers can differ.", file=sys.stderr)
 
     problem = ypea.Problem(
