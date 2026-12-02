@@ -2,8 +2,8 @@
 
 YPEA Studio, by Yarpiz, is a free browser app in which a researcher or practitioner describes an optimization problem visually, gets a usable answer from one quick run, and can then compare methods, share the project, or continue in Python with the [`ypea`](https://pypi.org/project/ypea/) package.
 
-- **The app:** https://smkalami.github.io/ypea-studio/
-- **The guide:** https://smkalami.github.io/ypea-studio/guide.html
+- **The app:** https://ypea.yarpiz.com/
+- **The guide:** https://ypea.yarpiz.com/guide.html
 
 Everything runs in your browser. Nothing you type, import or compute is sent anywhere, and your projects are kept in the storage of your browser.
 
