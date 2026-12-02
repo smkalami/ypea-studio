@@ -1,5 +1,5 @@
-# Exported from YPEA Studio 0.1.0. Tested with ypea 0.10.0, which needs Python 3.12 or newer.
-# Install it with: pip install ypea==0.10.0
+# Exported from YPEA Studio 0.1.0. Tested with ypea 0.11.0, which needs Python 3.12 or newer.
+# Install it with: pip install ypea==0.11.0
 #
 # Assignment
 # Give each of 8 workers one task so that the total cost is as small as possible. Row i of the cost
@@ -144,8 +144,8 @@ def main():
         sys.stdout.reconfigure(errors="replace")
     except AttributeError:  # an output without this setting, as in a notebook
         pass
-    if ypea.__version__ != "0.10.0":
-        print("Note: this script was tested with ypea 0.10.0, and ypea " + ypea.__version__,
+    if ypea.__version__ != "0.11.0":
+        print("Note: this script was tested with ypea 0.11.0, and ypea " + ypea.__version__,
               "is installed. The numbers can differ.", file=sys.stderr)
 
     problem = ypea.Problem(

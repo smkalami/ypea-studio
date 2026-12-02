@@ -172,7 +172,8 @@ export const cmaes: Method = {
           C[i * n + j] = keep * C[i * n + j] + c1 * (pc[i] * pc[j]) + cmu * rankMu;
         }
       }
-      sigma = Math.min(sigma * Math.exp((cs / damps) * (psNorm / chiN - 1)), 1); // the whole search space is [0, 1]
+      // the exponent stops at 700, as in ypea, so that exp cannot overflow
+      sigma = Math.min(sigma * Math.exp(Math.min((cs / damps) * (psNorm / chiN - 1), 700)), 1); // the whole search space is [0, 1]
 
       for (let i = 0; i < n; i++) {
         for (let j = i + 1; j < n; j++) C[i * n + j] = C[j * n + i] = (C[i * n + j] + C[j * n + i]) / 2;
