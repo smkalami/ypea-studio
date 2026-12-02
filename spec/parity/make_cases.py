@@ -11,8 +11,10 @@ to its folder. Cases made that way are marked "(working copy)" and must not be c
 - rng.json: the reference generator alone.
 - numpy.json: how NumPy adds numbers, for engine/numpy.ts.
 - variables.json: ypea's own decoders.
-- encode.json: ypea's own encoders, for the types that have native operators.
+- encode.json: ypea's own encoders.
 - operators.json: ypea's native operators (ypea.operators), called one at a time.
+- neighborhoods.json: ypea's neighborhoods (ypea.neighborhoods), the moves of the local search
+  methods: one variable at a time, and whole problems on codes.
 - traces/*.json: seeded runs of the real ypea methods with ypea.StudioRng. The runs are
   listed in methods/*.json, one file per method, so a method's cases live with the method.
   Each run is a whole project. Its objective and constraints run as real Python, the way an
@@ -40,6 +42,13 @@ from studio_rng import StudioRng, derive_seed  # noqa: E402
 
 def write(name, data):
     (HERE / name).write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8", newline="\n")
+    print("wrote", name)
+
+
+def write_lines(name, data):
+    """Like write, for cases that are long lists of numbers: every case is one line."""
+    parts = [f" {json.dumps(key)}: [\n" + ",\n".join("  " + json.dumps(case) for case in cases) + "\n ]" for key, cases in data.items()]
+    (HERE / name).write_text("{\n" + ",\n".join(parts) + "\n}\n", encoding="utf-8", newline="\n")
     print("wrote", name)
 
 
@@ -151,7 +160,7 @@ def to_ypea_variable(ypea, v):
 
 
 def encode_cases():
-    """Values of the types that have native operators, encoded by ypea's own encoders."""
+    """Values of every type, encoded by ypea's own encoders."""
     ypea = load_ypea()
     specs = [
         {"type": "real", "shape": [], "lb": -1, "ub": 3},
@@ -179,6 +188,11 @@ def encode_cases():
         {"type": "binary_partition", "n": 4, "k": 1},
         {"type": "binary_partition", "n": 1, "k": 1},
         {"type": "binary_partition", "n": 2, "k": 4},
+        # fixed sums come last, so that the cases above keep their values
+        {"type": "fixed_sum", "shape": [5], "target": 10},
+        {"type": "fixed_sum", "shape": [3, 4], "target": 1},
+        {"type": "fixed_row_sum", "shape": [3, 4], "target": [1, 2, 3]},
+        {"type": "fixed_column_sum", "shape": [3, 4], "target": 5},
     ]
     rng = StudioRng(2027)
     cases = []
@@ -277,6 +291,142 @@ def operator_cases():
     write("operators.json", {"orderings": orderings, "moves": moves, "arrays": arrays, "defaults": defaults})
 
 
+def neighborhood_cases():
+    """ypea's neighborhoods: the moves of every variable type, one variable at a time, and the
+    joined neighborhood of whole problems on codes. "next" is the draw that follows a call, so
+    the number of draws is tested too. A count without a limit is the text "inf"."""
+    ypea = load_ypea()
+    from ypea.neighborhoods import ProblemNeighborhood, neighborhood
+
+    src = StudioRng(41)
+    seed = 5000
+
+    def count(c):
+        return int(c) if np.isfinite(c) else "inf"
+
+    # every type, with the edges of each: one item, equal bounds, k = 1, k = n, groups of one
+    # element. Each gets four values: of random codes, of coarse codes, and of both ends.
+    specs = [
+        ({"type": "permutation", "n": 6}, {}),
+        ({"type": "permutation", "n": 6}, {"inversion_attribute": "positions"}),
+        ({"type": "permutation", "n": 2}, {}),
+        ({"type": "permutation", "n": 1}, {}),
+        ({"type": "integer", "shape": [4], "lb": [0, 0, -4, 3], "ub": [0, 1, 4, 9]}, {}),
+        ({"type": "integer", "shape": [2, 2], "lb": -2, "ub": 5}, {}),
+        ({"type": "integer", "shape": [], "lb": 7, "ub": 7}, {}),
+        ({"type": "binary", "shape": [5]}, {}),
+        ({"type": "binary", "shape": []}, {}),
+        ({"type": "real", "shape": [3], "lb": [0, -5, 2], "ub": [1, 5, 2]}, {}),
+        ({"type": "real", "shape": [2, 2], "lb": -10, "ub": 10}, {"step": 0.3}),
+        ({"type": "real", "shape": [], "lb": -1, "ub": 3}, {"step": 0.0125}),
+        ({"type": "selection", "n": 7, "k": 3}, {}),
+        ({"type": "selection", "n": 5, "k": 1}, {}),
+        ({"type": "selection", "n": 4, "k": 4}, {}),
+        ({"type": "selection", "n": 1, "k": 1}, {}),
+        ({"type": "binary_selection", "n": 7, "k": 3}, {}),
+        ({"type": "binary_selection", "n": 5, "k": 1}, {}),
+        ({"type": "binary_selection", "n": 4, "k": 4}, {}),
+        ({"type": "partition", "n": 6, "k": 3}, {}),
+        ({"type": "partition", "n": 5, "k": 1}, {}),
+        ({"type": "partition", "n": 1, "k": 1}, {}),
+        ({"type": "partition", "n": 1, "k": 2}, {}),
+        ({"type": "partition", "n": 2, "k": 4}, {}),
+        ({"type": "binary_partition", "n": 6, "k": 3}, {}),
+        ({"type": "binary_partition", "n": 5, "k": 1}, {}),
+        ({"type": "binary_partition", "n": 2, "k": 4}, {}),
+        ({"type": "fixed_sum", "shape": [5], "target": 10}, {}),
+        ({"type": "fixed_sum", "shape": [2, 3], "target": 1}, {}),
+        ({"type": "fixed_sum", "shape": [1], "target": 2}, {}),
+        ({"type": "fixed_row_sum", "shape": [3, 4], "target": [1, 2, 3]}, {}),
+        ({"type": "fixed_row_sum", "shape": [3, 1], "target": 1}, {}),
+        ({"type": "fixed_column_sum", "shape": [3, 4], "target": 5}, {}),
+    ]
+    variables = []
+    for spec, options in specs:
+        var = to_ypea_variable(ypea, {"name": "v", **spec})
+        nb = neighborhood(var, **options)
+        d = var.code_size
+        for code in np.vstack([src.random((1, d)), np.round(src.random((1, d)), 1), np.zeros((1, d)), np.ones((1, d))]):
+            x = var.decode(code[None, :])[0]
+            kinds = []
+            for kind in nb.kinds:
+                c = nb.count(x, kind)
+                moves = nb.moves(x, kind) if np.isfinite(c) and c else np.zeros((0, 2))
+                seed += 1
+                rng = StudioRng(seed)
+                sample = nb.sample(x, kind, 6, rng)
+                entry = {"kind": kind, "count": count(c), "sampleCount": count(nb.sample_count(x, kind)),
+                         "moves": moves[:, 1:].tolist(), "seed": seed, "sample": sample[:, 1:].tolist(), "next": rng.random()}
+                # what every listed and every drawn move gives. A place without an attribute or
+                # an element holds -1, and "touched" is null when a move changes everything.
+                both = [m for m in (moves, sample) if len(m)]
+                if both:
+                    both = np.concatenate(both)
+                    made, checked = nb.attributes(x, kind, both)
+                    touched = nb.touched(x, kind, both)
+                    entry |= {"neighbors": [plain(y) for y in nb.apply(x, kind, both)], "made": made.tolist(),
+                              "checked": checked.tolist(), "touched": None if touched is None else touched.tolist()}
+                kinds.append(entry)
+            variables.append({"variable": {"name": "v", **spec}, "options": options, "code": code.tolist(), "kinds": kinds})
+
+    # whole problems: (variables, options, candidate list sizes). A size of 1000 lists every
+    # move when they can be listed, and the small sizes draw moves, some of them twice.
+    p5 = {"name": "p", "type": "permutation", "n": 5}
+    mixes = [
+        ([{"name": "p", "type": "permutation", "n": 4}, {"name": "x", "type": "real", "shape": [2], "lb": -2, "ub": 2},
+          {"name": "n", "type": "integer", "shape": [2], "lb": [0, -1], "ub": [3, 1]}, {"name": "b", "type": "binary", "shape": [2]},
+          {"name": "s", "type": "selection", "n": 4, "k": 2}, {"name": "m", "type": "binary_selection", "n": 4, "k": 2},
+          {"name": "g", "type": "partition", "n": 4, "k": 2}, {"name": "t", "type": "binary_partition", "n": 3, "k": 2},
+          {"name": "w", "type": "fixed_sum", "shape": [3], "target": 1}], {}, (12, 1)),
+        ([p5, {"name": "n", "type": "integer", "shape": [2], "lb": 0, "ub": 3}, {"name": "b", "type": "binary", "shape": [2]}], {}, (1000, 5, 1)),
+        ([{"name": "x", "type": "real", "shape": [3], "lb": -2, "ub": 2}, {"name": "s", "type": "selection", "n": 5, "k": 2}],
+         {"step": 0.05}, (1000, 5, 1)),
+        ([{"name": "x", "type": "real", "shape": [2], "lb": [0, -1], "ub": [1, 1]}], {"real_moves": "gaussian"}, (1000, 3)),
+        ([{"name": "x", "type": "real", "shape": [2], "lb": 0, "ub": 1}, {"name": "p", "type": "permutation", "n": 4}],
+         {"real_moves": "gaussian", "inversion_attribute": "positions"}, (1000, 5)),
+        ([{"name": "p", "type": "permutation", "n": 7}], {}, (1000, 5, 1)),
+        ([{"name": "b", "type": "binary", "shape": [4]}], {}, (1000, 3)),
+        ([{"name": "g", "type": "partition", "n": 5, "k": 3}, {"name": "t", "type": "binary_partition", "n": 4, "k": 2}], {}, (1000, 5)),
+        ([{"name": "w", "type": "fixed_row_sum", "shape": [2, 3], "target": [1, 2]}], {}, (1000, 4)),
+        # nothing to move, and so few elements that distinct moves run out
+        ([{"name": "p", "type": "permutation", "n": 1}], {}, (1000, 1)),
+        ([{"name": "b", "type": "binary", "shape": [2]}], {}, (1000, 1)),
+    ]
+    problems = []
+    for specs, options, sizes in mixes:
+        vs = [to_ypea_variable(ypea, v) for v in specs]
+        nb = ProblemNeighborhood(ypea.Problem(vs, lambda sol: 0.0), **options)
+        code = src.random(sum(v.code_size for v in vs))
+        values = nb.values(code)
+        levels = [None, *range(nb.levels + 1)]  # one level past the last, which has no moves
+        entry = {"variables": specs, "options": options, "code": code.tolist(), "levels": nb.levels, "hasReal": nb.has_real,
+                 "counts": [{"level": level, "count": count(nb.count(values, level)), "passSize": count(nb.pass_size(values, level))}
+                            for level in levels],
+                 "candidates": [], "randomMoves": []}
+        for level in levels:
+            for size in sizes:
+                for shuffle in (False, True):
+                    seed += 1
+                    rng = StudioRng(seed)
+                    moves, codes = nb.candidates(code, values, size, rng, level, shuffle)
+                    made, checked = nb.attributes(values, moves)
+                    entry["candidates"].append({
+                        "level": level, "size": size, "shuffle": shuffle, "seed": seed,
+                        "moves": [[v, kind, m[1:].tolist()] for v, kind, m in moves], "codes": codes.tolist(),
+                        "made": made.tolist(), "checked": checked.tolist(), "next": rng.random()})
+        # ypea's random_moves: k moves one after another, as VNS shakes and ILS perturbs
+        for k in (1, 3, 6):
+            for distinct in (True, False):
+                for level in (None, 0):
+                    seed += 1
+                    rng = StudioRng(seed)
+                    moved = nb.random_moves(code, k, rng, distinct, level)
+                    entry["randomMoves"].append({"k": k, "distinct": distinct, "level": level, "seed": seed,
+                                                 "code": moved.tolist(), "next": rng.random()})
+        problems.append(entry)
+    write_lines("neighborhoods.json", {"variables": variables, "problems": problems})
+
+
 def python_objective(project, scales):
     """The project's objective as an exported script would define it for ypea: the user's text
     runs unchanged in real Python, with the data as NumPy arrays and `ops` from spec/language.
@@ -347,14 +497,16 @@ def method_cases(only):
                 "scales": scales,
                 "nfe": result.nfe,
                 "traceNfe": h.trace_nfe.tolist(),
-                "traceF": h.trace_obj_value.tolist(),
+                # a value that is not finite is stored as the worst value, which JSON holds only as text
+                "traceF": [v if np.isfinite(v) else "inf" if v > 0 else "-inf" for v in h.trace_obj_value.tolist()],
                 "traceV": [v if np.isfinite(v) else "inf" for v in h.trace_violation.tolist()],
                 "bestCodes": result.best.position.tolist(),
             })
 
 
 (HERE / "traces").mkdir(exist_ok=True)
-FILES = {"rng": rng_cases, "numpy": numpy_cases, "variables": variable_cases, "encode": encode_cases, "operators": operator_cases}
+FILES = {"rng": rng_cases, "numpy": numpy_cases, "variables": variable_cases, "encode": encode_cases, "operators": operator_cases,
+         "neighborhoods": neighborhood_cases}
 for name, make in FILES.items():
     if not sys.argv[1:] or name in sys.argv[1:]:
         make()

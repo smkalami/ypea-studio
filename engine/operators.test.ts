@@ -14,9 +14,9 @@ const plain = (v: Variable, rows: Batch<Value>) => rows.map((row) => toPlain(v, 
 const ints = (rows: number[][]): Batch => rows.map((row) => Int32Array.from(row));
 const lists = (rows: Batch) => rows.map((row) => Array.from(row));
 
-test("every type with native operators encodes as ypea encodes it", () => {
+test("every type encodes as ypea encodes it", () => {
   const { cases } = read("encode");
-  assert.deepEqual([...new Set(cases.map((c: any) => c.variable.type))], ["real", "integer", "binary", "permutation", "selection", "binary_selection", "partition", "binary_partition"]);
+  assert.deepEqual([...new Set(cases.map((c: any) => c.variable.type))], ["real", "integer", "binary", "permutation", "selection", "binary_selection", "partition", "binary_partition", "fixed_sum", "fixed_row_sum", "fixed_column_sum"]);
   for (const { variable, values, encoded } of cases) {
     const v = makeVariable(variable);
     values.forEach((value: unknown, i: number) => {
@@ -24,8 +24,8 @@ test("every type with native operators encodes as ypea encodes it", () => {
       const codes = new Float64Array(v.codeSize + 2).fill(9);
       v.encode!(fromPlain(v, value), codes, 2);
       assert.deepEqual(Array.from(codes), [9, 9, ...encoded[i]], `${JSON.stringify(variable)} row ${i}`);
-      // a real value may come back one rounding step away, in ypea too, so only the other types are checked
-      if (variable.type !== "real") assert.deepEqual(toPlain(v, v.decode(codes, 2)), value, `${JSON.stringify(variable)} row ${i} decodes back`);
+      // a real value or a fixed sum may come back one rounding step away, in ypea too, so only the other types are checked
+      if (variable.type !== "real" && !variable.type.startsWith("fixed")) assert.deepEqual(toPlain(v, v.decode(codes, 2)), value, `${JSON.stringify(variable)} row ${i} decodes back`);
     });
   }
 });
@@ -34,13 +34,12 @@ test("halves round to the even neighbor, as in Python and NumPy", () => {
   assert.deepEqual([0, 0.5, 1.5, 2.4, 2.5, 2.6, 3.5, 7].map(roundHalfEven), [0, 0, 2, 2, 2, 3, 4, 7]);
 });
 
-test("types without native operators have no encoder and no operators", () => {
+test("fixed sums have no native operators", () => {
   for (const spec of [
     { name: "v", type: "fixed_sum", shape: [3], target: 1 },
     { name: "v", type: "fixed_row_sum", shape: [2, 3], target: 1 },
     { name: "v", type: "fixed_column_sum", shape: [2, 3], target: 1 },
   ]) {
-    assert.equal(makeVariable(spec).encode, undefined);
     assert.equal(defaultOperators(makeVariable(spec)), null);
   }
 });

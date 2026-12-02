@@ -1,0 +1,313 @@
+{
+ "runs": [
+  {
+   "name": "lshade_sphere_default",
+   "ypea": {
+    "class": "LSHADE",
+    "kwargs": {}
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "LSHADE parity: sphere_default",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x * x)"
+    },
+    "run": {
+     "method": "lshade",
+     "settings": {},
+     "budget": 6007,
+     "seed": 41
+    }
+   }
+  },
+  {
+   "name": "lshade_rosenbrock",
+   "ypea": {
+    "class": "LSHADE",
+    "kwargs": {
+     "pop_size": 40,
+     "min_pop_size": 6,
+     "memory_size": 3,
+     "archive_rate": 1.4,
+     "p_best_rate": 0.2
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "LSHADE parity: rosenbrock",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -5,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (x[:-1] - 1) * (x[:-1] - 1))"
+    },
+    "run": {
+     "method": "lshade",
+     "settings": {
+      "pop_size": 40,
+      "min_pop_size": 6,
+      "memory_size": 3,
+      "archive_rate": 1.4,
+      "p_best_rate": 0.2
+     },
+     "budget": 4003,
+     "seed": 42
+    }
+   }
+  },
+  {
+   "name": "lshade_ties",
+   "ypea": {
+    "class": "LSHADE",
+    "kwargs": {
+     "pop_size": 30,
+     "memory_size": 1
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "LSHADE parity: ties",
+    "variables": [
+     {
+      "name": "n",
+      "type": "integer",
+      "shape": [
+       20
+      ],
+      "lb": -20,
+      "ub": 20
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(n * n)"
+    },
+    "run": {
+     "method": "lshade",
+     "settings": {
+      "pop_size": 30,
+      "memory_size": 1
+     },
+     "budget": 3001,
+     "seed": 43
+    }
+   }
+  },
+  {
+   "name": "lshade_constrained",
+   "ypea": {
+    "class": "LSHADE",
+    "kwargs": {
+     "pop_size": 36,
+     "archive_rate": 0.5
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "LSHADE parity: constrained",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       4
+      ],
+      "lb": -3,
+      "ub": 5
+     },
+     {
+      "name": "y",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 4
+     }
+    ],
+    "functions": "def spread(a):\n    total = 0\n    for i in range(len(a) - 1):\n        d = a[i + 1] - a[i]\n        total += d * d\n    return total\n",
+    "objective": {
+     "sense": "min",
+     "source": "(x[0] - 2) * (x[0] - 2) + (x[1] - 1) * (x[1] - 1) + spread(x) + (y - 1.5) * (y - 1.5)"
+    },
+    "constraints": [
+     {
+      "name": "sum",
+      "left": "x[0] + x[1]",
+      "op": "<=",
+      "right": "2"
+     },
+     {
+      "name": "floor",
+      "left": "x[2] * 100",
+      "op": ">=",
+      "right": "50 + y"
+     },
+     {
+      "name": "tie",
+      "left": "x[3] - x[2]",
+      "op": "==",
+      "right": "y / 4",
+      "tolerance": 0.05
+     }
+    ],
+    "run": {
+     "method": "lshade",
+     "settings": {
+      "pop_size": 36,
+      "archive_rate": 0.5
+     },
+     "budget": 3015,
+     "seed": 44
+    }
+   },
+   "scales": [
+    1.75,
+    120,
+    0.6
+   ]
+  },
+  {
+   "name": "lshade_sphere_max",
+   "ypea": {
+    "class": "LSHADE",
+    "kwargs": {
+     "pop_size": 50,
+     "memory_size": 4
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "LSHADE parity: sphere_max",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "max",
+     "source": "sum(x * x)"
+    },
+    "run": {
+     "method": "lshade",
+     "settings": {
+      "pop_size": 50,
+      "memory_size": 4
+     },
+     "budget": 2021,
+     "seed": 45
+    }
+   }
+  },
+  {
+   "name": "lshade_terminal",
+   "ypea": {
+    "class": "LSHADE",
+    "kwargs": {
+     "pop_size": 4,
+     "memory_size": 1
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "LSHADE parity: terminal",
+    "variables": [
+     {
+      "name": "n",
+      "type": "integer",
+      "shape": [
+       5
+      ],
+      "lb": -6,
+      "ub": 6
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(n * n)"
+    },
+    "run": {
+     "method": "lshade",
+     "settings": {
+      "pop_size": 4,
+      "memory_size": 1
+     },
+     "budget": 603,
+     "seed": 209
+    }
+   }
+  },
+  {
+   "name": "lshade_sphere_no_shrink",
+   "ypea": {
+    "class": "LSHADE",
+    "kwargs": {
+     "pop_size": 4,
+     "memory_size": 2,
+     "archive_rate": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "LSHADE parity: sphere_no_shrink",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x * x)"
+    },
+    "run": {
+     "method": "lshade",
+     "settings": {
+      "pop_size": 4,
+      "memory_size": 2,
+      "archive_rate": 0
+     },
+     "budget": 1003,
+     "seed": 46
+    }
+   }
+  }
+ ]
+}

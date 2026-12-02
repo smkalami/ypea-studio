@@ -37,6 +37,8 @@ export interface Method {
   /** Kinds of variables the method suits. For others the app shows a note. */
   suits: VariableKind[];
   params: Record<string, ParamSpec>;
+  /** ypea arguments that take two settings as one pair, for example tenure=(tenure_min, tenure_max). */
+  pairs?: Record<string, [string, string]>;
   /** ypea's initialize(): evaluates the first population. Returns ypea's iterate(). */
   start(ctx: Context): () => void;
 }

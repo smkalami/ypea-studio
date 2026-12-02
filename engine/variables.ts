@@ -22,7 +22,7 @@ export interface Variable {
   shape: number[];
   /** Decodes into a buffer the variable owns. The result is valid until the next call. */
   decode(codes: Float64Array, offset: number): Value;
-  /** Writes codes that decode to `value`. Only the types that have native operators (operators.ts) offer it. */
+  /** Writes codes that decode to `value`. For a fixed sum the value may come back one rounding step away. */
   encode?(value: Value, codes: Float64Array, offset: number): void;
 }
 
@@ -195,6 +195,13 @@ export function makeVariable(raw: any): Variable {
             out[i] = sums[g] > 0 ? (target * codes[offset + i]) / sums[g] : target / (size / groupCount);
           }
           return out;
+        },
+        encode(value, codes, offset) {
+          // every element as a share of the largest of its group, which decodes to the same shares
+          const v = value as Float64Array;
+          sums.fill(0);
+          for (let i = 0; i < size; i++) sums[groupOf(i)] = Math.max(sums[groupOf(i)], Math.abs(v[i]));
+          for (let i = 0; i < size; i++) codes[offset + i] = Math.abs(v[i]) / (sums[groupOf(i)] > 0 ? sums[groupOf(i)] : 1);
         },
       });
     }

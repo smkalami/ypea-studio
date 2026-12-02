@@ -1,0 +1,211 @@
+{
+ "ypea": "0.11.0",
+ "project": {
+  "format": "ypea-studio-project",
+  "version": 1,
+  "name": "VNS parity: partition_edges",
+  "data": [
+   {
+    "name": "loads",
+    "kind": "columns",
+    "columns": [
+     {
+      "name": "size",
+      "values": [
+       3.5,
+       1.25,
+       4,
+       0.75,
+       2,
+       5.5
+      ]
+     }
+    ]
+   },
+   {
+    "name": "legs",
+    "kind": "matrix",
+    "values": [
+     [
+      0,
+      43.01,
+      14.21,
+      48.05,
+      64.33,
+      67.9
+     ],
+     [
+      43.01,
+      0,
+      36.06,
+      71.51,
+      85.04,
+      75.15
+     ],
+     [
+      14.21,
+      36.06,
+      0,
+      40.71,
+      56.46,
+      56.04
+     ],
+     [
+      48.05,
+      71.51,
+      40.71,
+      0,
+      16.28,
+      29
+     ],
+     [
+      64.33,
+      85.04,
+      56.46,
+      16.28,
+      0,
+      24.33
+     ],
+     [
+      67.9,
+      75.15,
+      56.04,
+      29,
+      24.33,
+      0
+     ]
+    ]
+   }
+  ],
+  "variables": [
+   {
+    "name": "one_group",
+    "type": "partition",
+    "n": 6,
+    "k": 1
+   },
+   {
+    "name": "one_item",
+    "type": "partition",
+    "n": 1,
+    "k": 1
+   },
+   {
+    "name": "one_item_groups",
+    "type": "partition",
+    "n": 1,
+    "k": 3
+   },
+   {
+    "name": "sparse",
+    "type": "partition",
+    "n": 2,
+    "k": 4
+   },
+   {
+    "name": "pairs",
+    "type": "partition",
+    "n": 6,
+    "k": 2
+   },
+   {
+    "name": "cell",
+    "type": "binary_partition",
+    "n": 1,
+    "k": 1
+   },
+   {
+    "name": "row",
+    "type": "binary_partition",
+    "n": 3,
+    "k": 1
+   },
+   {
+    "name": "thin",
+    "type": "binary_partition",
+    "n": 2,
+    "k": 3
+   }
+  ],
+  "functions": "def weight(g):\n    total = 0\n    for j in range(len(g)):\n        s = 0\n        for i in g[j]:\n            s += size[i]\n        total += (j + 1) * s * s + len(g[j])\n    return total\n",
+  "objective": {
+   "sense": "min",
+   "source": "sum(legs[one_group[0], ops.roll(one_group[0], -1)]) + weight(one_item) + 7 * weight(one_item_groups) + 5 * weight(sparse) + weight(pairs) + cell[0, 0] + sum(row[0]) + sum(thin[0]) + 4 * sum(thin[1]) + 9 * sum(thin[2])"
+  },
+  "run": {
+   "method": "vns",
+   "settings": {
+    "k_max": 8
+   },
+   "budget": 2511,
+   "seed": 107
+  }
+ },
+ "scales": [],
+ "nfe": 2511,
+ "traceNfe": [
+  1,
+  2,
+  3,
+  11,
+  27,
+  34,
+  43,
+  57,
+  66
+ ],
+ "traceF": [
+  940.4325,
+  938.6825,
+  912.3075,
+  854.6825,
+  731.245,
+  723.245,
+  715.245,
+  707.245,
+  706.995
+ ],
+ "traceV": [
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0
+ ],
+ "bestCodes": [
+  0.04574897937206979,
+  0.5245708962339529,
+  0.6660474716029456,
+  0.34757701532930074,
+  0.4838082234569836,
+  0.7465508070008313,
+  0.8617034377807606,
+  0.16666666666666666,
+  0.5,
+  0.8333333333333334,
+  0.1,
+  0.5,
+  0.3,
+  0.7,
+  0.9,
+  0.7857142857142857,
+  0.6428571428571429,
+  0.21428571428571427,
+  0.9285714285714286,
+  0.07142857142857142,
+  0.35714285714285715,
+  0.5,
+  0.979292197111573,
+  0.8717203307206758,
+  0.741774910079759,
+  0.05368079297159645,
+  0.125,
+  0.375,
+  0.625,
+  0.875
+ ]
+}

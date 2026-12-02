@@ -344,7 +344,7 @@ function binarySelectionOperators(k: number): Operators {
 }
 
 /** A value of its own, where decode gives one that lives in the variable's buffer. */
-const own = (value: Value): Value => (Array.isArray(value) ? value.map((group) => group.slice()) : value.slice());
+export const own = (value: Value): Value => (Array.isArray(value) ? value.map((group) => group.slice()) : value.slice());
 
 /**
  * Ordered groups, as a list of groups or as a table of 0 and 1: the operators of an ordering,

@@ -1,0 +1,39 @@
+{
+ "ypea": "0.11.0",
+ "project": {
+  "format": "ypea-studio-project",
+  "version": 1,
+  "name": "HillClimbing parity: no_moves",
+  "variables": [
+   {
+    "name": "lone",
+    "type": "permutation",
+    "n": 1
+   }
+  ],
+  "objective": {
+   "sense": "min",
+   "source": "lone[0] + 1"
+  },
+  "run": {
+   "method": "hill_climbing",
+   "settings": {},
+   "budget": 23,
+   "seed": 70
+  }
+ },
+ "scales": [],
+ "nfe": 23,
+ "traceNfe": [
+  1
+ ],
+ "traceF": [
+  1.0
+ ],
+ "traceV": [
+  0.0
+ ],
+ "bestCodes": [
+  0.028528862086170337
+ ]
+}

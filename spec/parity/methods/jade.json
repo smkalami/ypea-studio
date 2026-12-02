@@ -1,0 +1,272 @@
+{
+ "runs": [
+  {
+   "name": "jade_sphere",
+   "ypea": {
+    "class": "JADE",
+    "kwargs": {
+     "pop_size": 30
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "JADE parity: sphere",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x * x)"
+    },
+    "run": {
+     "method": "jade",
+     "settings": {
+      "pop_size": 30
+     },
+     "budget": 3020,
+     "seed": 31
+    }
+   }
+  },
+  {
+   "name": "jade_rosenbrock_no_archive",
+   "ypea": {
+    "class": "JADE",
+    "kwargs": {
+     "pop_size": 25,
+     "p_best_rate": 0.2,
+     "c": 0.3,
+     "archive": false
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "JADE parity: rosenbrock_no_archive",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -5,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (x[:-1] - 1) * (x[:-1] - 1))"
+    },
+    "run": {
+     "method": "jade",
+     "settings": {
+      "pop_size": 25,
+      "p_best_rate": 0.2,
+      "c": 0.3,
+      "archive": false
+     },
+     "budget": 3010,
+     "seed": 32
+    }
+   }
+  },
+  {
+   "name": "jade_ties",
+   "ypea": {
+    "class": "JADE",
+    "kwargs": {
+     "pop_size": 20
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "JADE parity: ties",
+    "variables": [
+     {
+      "name": "n",
+      "type": "integer",
+      "shape": [
+       20
+      ],
+      "lb": -20,
+      "ub": 20
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(n * n)"
+    },
+    "run": {
+     "method": "jade",
+     "settings": {
+      "pop_size": 20
+     },
+     "budget": 2015,
+     "seed": 33
+    }
+   }
+  },
+  {
+   "name": "jade_constrained",
+   "ypea": {
+    "class": "JADE",
+    "kwargs": {
+     "pop_size": 20
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "JADE parity: constrained",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       4
+      ],
+      "lb": -3,
+      "ub": 5
+     },
+     {
+      "name": "y",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 4
+     }
+    ],
+    "functions": "def spread(a):\n    total = 0\n    for i in range(len(a) - 1):\n        d = a[i + 1] - a[i]\n        total += d * d\n    return total\n",
+    "objective": {
+     "sense": "min",
+     "source": "(x[0] - 2) * (x[0] - 2) + (x[1] - 1) * (x[1] - 1) + spread(x) + (y - 1.5) * (y - 1.5)"
+    },
+    "constraints": [
+     {
+      "name": "sum",
+      "left": "x[0] + x[1]",
+      "op": "<=",
+      "right": "2"
+     },
+     {
+      "name": "floor",
+      "left": "x[2] * 100",
+      "op": ">=",
+      "right": "50 + y"
+     },
+     {
+      "name": "tie",
+      "left": "x[3] - x[2]",
+      "op": "==",
+      "right": "y / 4",
+      "tolerance": 0.05
+     }
+    ],
+    "run": {
+     "method": "jade",
+     "settings": {
+      "pop_size": 20
+     },
+     "budget": 3015,
+     "seed": 34
+    }
+   },
+   "scales": [
+    1.75,
+    120,
+    0.6
+   ]
+  },
+  {
+   "name": "jade_sphere_max",
+   "ypea": {
+    "class": "JADE",
+    "kwargs": {
+     "pop_size": 30,
+     "c": 1
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "JADE parity: sphere_max",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "max",
+     "source": "sum(x * x)"
+    },
+    "run": {
+     "method": "jade",
+     "settings": {
+      "pop_size": 30,
+      "c": 1
+     },
+     "budget": 2020,
+     "seed": 35
+    }
+   }
+  },
+  {
+   "name": "jade_sphere_pop4",
+   "ypea": {
+    "class": "JADE",
+    "kwargs": {
+     "pop_size": 4,
+     "p_best_rate": 1,
+     "c": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "JADE parity: sphere_pop4",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x * x)"
+    },
+    "run": {
+     "method": "jade",
+     "settings": {
+      "pop_size": 4,
+      "p_best_rate": 1,
+      "c": 0
+     },
+     "budget": 1003,
+     "seed": 36
+    }
+   }
+  }
+ ]
+}

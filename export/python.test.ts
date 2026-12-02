@@ -330,8 +330,17 @@ test("every kind of setting is written, with the budget and the seed", () => {
     const project = small({}, { method: method.id });
     const text = exportPython(project, runProject(project));
     assert.ok(text.includes(`    solver = ypea.${method.ypea}(\n`));
-    for (const key of Object.keys(method.params)) assert.match(text, new RegExp(`^        ${key}=`, "m"), `${method.id}: ${key}`);
+    const pairOf = (key: string) => Object.keys(method.pairs ?? {}).find((argument) => method.pairs![argument].includes(key));
+    for (const key of Object.keys(method.params)) assert.match(text, new RegExp(`^        ${pairOf(key) ?? key}=`, "m"), `${method.id}: ${key}`);
   }
+
+  // two settings that ypea takes as one pair
+  const tabu = small({}, { method: "tabu", settings: { tenure_max: 9 } });
+  const pair = exportPython(tabu, runProject(tabu));
+  assert.ok(pair.includes("        step=0.01,\n        tenure=(7, 9),\n        max_nfe="), pair);
+  assert.ok(!pair.includes("tenure_m"));
+  const stored = runProject(tabu), { tenure_min, tenure_max, ...before } = stored.settings;
+  assert.ok(!exportPython(tabu, { ...stored, settings: before }).includes("tenure"), "a result without the two settings leaves the pair to ypea");
 });
 
 test("the solver, settings, budget and seed come from the result, not from the project's run", () => {

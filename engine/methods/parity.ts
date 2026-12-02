@@ -15,7 +15,8 @@ export interface Trace {
   scales: number[];
   nfe: number;
   traceNfe: number[];
-  traceF: number[];
+  /** Objective values of the improvements. One that was not finite is the worst value, stored as the text "inf" or "-inf". */
+  traceF: (number | "inf" | "-inf")[];
   /** Violations of the improvements. An infinite one is stored as the text "inf". */
   traceV: (number | "inf")[];
   bestCodes: number[];
@@ -38,9 +39,10 @@ export function runTrace(trace: Trace, method: Method) {
 export function assertSameTrace(name: string, method: Method): void {
   const trace = readTrace(name), result = runTrace(trace, method);
   assert.equal(result.evaluations.used, trace.nfe, "evaluations used");
-  const violation = (i: number) => (trace.traceV[i] === "inf" ? Infinity : trace.traceV[i]);
+  const number = (v: number | "inf" | "-inf") => (v === "inf" ? Infinity : v === "-inf" ? -Infinity : v);
+  const violation = (i: number) => number(trace.traceV[i]);
   const first = result.trace.nfe.findIndex((n, i) =>
-    n !== trace.traceNfe[i] || result.trace.objective[i] !== trace.traceF[i] || result.trace.violation[i] !== violation(i));
+    n !== trace.traceNfe[i] || result.trace.objective[i] !== number(trace.traceF[i]) || result.trace.violation[i] !== violation(i));
   assert.equal(first, -1, first < 0 ? "" :
     `${name}: improvement ${first} differs. Studio found ${result.trace.objective[first]} (violation ${result.trace.violation[first]}) at evaluation ${result.trace.nfe[first]}, ` +
     `ypea found ${trace.traceF[first]} (violation ${trace.traceV[first]}) at evaluation ${trace.traceNfe[first]} (${trace.traceNfe.length} improvements in all)`);

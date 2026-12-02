@@ -188,7 +188,12 @@ export function exportPython(project: Project, result: ExportedRun): string {
   // Checked like a run, then only the settings the result holds are written. A result stored by
   // an earlier version lacks the settings that were added since, and the ypea release it names
   // does not know them.
-  const settings = Object.fromEntries(Object.entries(resolveSettings(method, result.settings)).filter(([key]) => Object.hasOwn(result.settings, key)));
+  const resolved = resolveSettings(method, result.settings);
+  // Two settings that ypea takes as one pair are written as that pair, when the result holds either.
+  const pairs = Object.entries(method.pairs ?? {}), paired = pairs.flatMap(([, keys]) => keys);
+  const settings = Object.fromEntries(Object.entries(resolved).filter(([key]) => Object.hasOwn(result.settings, key) && !paired.includes(key)));
+  const pairLines = pairs.filter(([, keys]) => keys.some((key) => Object.hasOwn(result.settings, key)))
+    .map(([argument, keys]) => `        ${ident(argument)}=(${keys.map((key) => pythonLiteral(resolved[key])).join(", ")}),`);
   const all = project.constraints ?? [];
   const scales = result.scales;
   // a constraint that was off has null in the place of its scale
@@ -398,6 +403,7 @@ export function exportPython(project: Project, result: ExportedRun): string {
     "    )",
     `    solver = ypea.${ident(method.ypea)}(`,
     ...Object.entries(settings).map(([key, value]) => `        ${ident(key)}=${pythonLiteral(value)},`),
+    ...pairLines,
     `        max_nfe=${num(budget)},  # the budget, in evaluations`,
     "    )",
     `    base_seed = ${num(result.seed.base)}  # the seed of the experiment in the app`,

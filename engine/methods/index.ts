@@ -4,16 +4,22 @@ import type { Method, Settings } from "./common.ts";
 import { cmaes } from "./cmaes.ts";
 import { de } from "./de.ts";
 import { ga } from "./ga.ts";
+import { hillClimbing } from "./hill_climbing.ts";
 import { ica } from "./ica.ts";
+import { ils } from "./ils.ts";
+import { jade } from "./jade.ts";
+import { lshade } from "./lshade.ts";
 import { nelderMead } from "./nelder_mead.ts";
 import { pso } from "./pso.ts";
 import { random } from "./random.ts";
 import { sa } from "./sa.ts";
 import { shade } from "./shade.ts";
+import { tabu } from "./tabu.ts";
+import { vns } from "./vns.ts";
 
 export type { Method, ParamSpec, Settings, SettingValue } from "./common.ts";
 
-export const METHODS: Record<string, Method> = Object.fromEntries([random, pso, de, shade, ga, sa, cmaes, nelderMead, ica].map((m) => [m.id, m]));
+export const METHODS: Record<string, Method> = Object.fromEntries([random, pso, de, jade, shade, lshade, ga, sa, cmaes, nelderMead, ica, hillClimbing, tabu, vns, ils].map((m) => [m.id, m]));
 
 /** The method's defaults with the project's settings on top, checked against the declared specs. */
 export function resolveSettings(method: Method, given: Settings): Settings {

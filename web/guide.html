@@ -292,10 +292,12 @@
         </p>
         <ul>
           <li>
-            <strong>Solver.</strong> This version has nine: Random Search, Particle Swarm Optimization, Differential Evolution, Success
-            History based Adaptive Differential Evolution, Genetic Algorithm, Simulated Annealing, Covariance Matrix Adaptation Evolution
-            Strategy, Nelder-Mead Simplex and Imperialist Competitive Algorithm. The settings of the chosen solver are one click away, under
-            "Settings of" and its name.
+            <strong>Solver.</strong> This version has fifteen: Random Search, Particle Swarm Optimization, Differential Evolution, Adaptive
+            Differential Evolution with Optional External Archive (JADE), Success History based Adaptive Differential Evolution (SHADE),
+            the same with Linear Population Size Reduction (L-SHADE), Genetic Algorithm, Simulated Annealing, Covariance Matrix Adaptation
+            Evolution Strategy, Nelder-Mead Simplex, Imperialist Competitive Algorithm, Hill Climbing, Tabu Search, Variable Neighborhood
+            Search and Iterated Local Search. The last four move one solution step by step, with moves made for each kind of variable. The
+            settings of the chosen solver are one click away, under "Settings of" and its name.
           </li>
           <li><strong>Budget (evaluations).</strong> How many candidates the solver may try. The budget is the only measure of effort, so that solvers can be compared fairly.</li>
           <li><strong>Seed.</strong> The number that starts the random choices of a run. The same seed gives the same run again.</li>
@@ -421,7 +423,7 @@
         <ul>
           <li>The workspace: data, variables, the objective, constraints, functions, a drawing, the candidate test, and experiments with their results.</li>
           <li>Six worked examples: Calibration line fit, 0/1 knapsack, Traveling salesman, Vehicle routing, Assignment and Benchmark functions.</li>
-          <li>Eleven kinds of variables and nine solvers. The Genetic Algorithm and Simulated Annealing can also work on orderings and groups directly.</li>
+          <li>Eleven kinds of variables and fifteen solvers. The Genetic Algorithm and Simulated Annealing can also work on orderings and groups directly, and Hill Climbing, Tabu Search, Variable Neighborhood Search and Iterated Local Search always do.</li>
           <li>Constraints with tolerances, constraints that can be turned off, and breaches in the unit of the constraint.</li>
           <li>Comparisons over repeated runs, described and not judged.</li>
           <li>Project files with or without results, the HTML report, the Python script, results as CSV and JSON, and charts as SVG and PNG.</li>
@@ -431,7 +433,7 @@
         <h3>Planned</h3>
         <ul>
           <li>More solvers: Grey Wolf Optimizer, Teaching-Learning-Based Optimization, Harmony Search, Artificial Bee Colony, Ant Colony Optimization for continuous domains, Firefly Algorithm, Biogeography-Based Optimization, Bees Algorithm, Cultural Algorithm and Invasive Weed Optimization.</li>
-          <li>Solvers made for orderings: a discrete Ant Colony Optimization and Tabu Search.</li>
+          <li>A solver made for orderings: a discrete Ant Colony Optimization.</li>
           <li>A local improvement step for routes (2-opt).</li>
           <li>Vehicles or machines that differ from each other.</li>
           <li>Operators of your own for the solvers that work on the values themselves.</li>

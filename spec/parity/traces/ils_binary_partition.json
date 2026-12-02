@@ -1,0 +1,138 @@
+{
+ "ypea": "0.11.0",
+ "project": {
+  "format": "ypea-studio-project",
+  "version": 1,
+  "name": "ILS parity: binary_partition",
+  "data": [
+   {
+    "name": "customers",
+    "kind": "columns",
+    "columns": [
+     {
+      "name": "demand",
+      "values": [
+       12,
+       7,
+       18,
+       6,
+       8,
+       12,
+       6,
+       17
+      ]
+     }
+    ]
+   },
+   {
+    "name": "cost",
+    "kind": "matrix",
+    "values": [
+     [
+      18,
+      27,
+      22,
+      6,
+      4,
+      19,
+      19,
+      21
+     ],
+     [
+      7,
+      12,
+      4,
+      18,
+      23,
+      3,
+      19,
+      2
+     ],
+     [
+      20,
+      7,
+      16,
+      22,
+      18,
+      14,
+      25,
+      11
+     ]
+    ]
+   }
+  ],
+  "variables": [
+   {
+    "name": "assign",
+    "type": "binary_partition",
+    "n": 8,
+    "k": 3
+   }
+  ],
+  "objective": {
+   "sense": "min",
+   "source": "sum(sum(cost * assign)) + max(ops.sum(assign * demand, axis=1))"
+  },
+  "run": {
+   "method": "ils",
+   "settings": {
+    "restart_after": 4
+   },
+   "budget": 2505,
+   "seed": 122
+  }
+ },
+ "scales": [],
+ "nfe": 2505,
+ "traceNfe": [
+  1,
+  3,
+  5,
+  40,
+  64,
+  84,
+  97,
+  104,
+  112,
+  128,
+  134
+ ],
+ "traceF": [
+  178.0,
+  174.0,
+  147.0,
+  129.0,
+  128.0,
+  125.0,
+  123.0,
+  109.0,
+  108.0,
+  104.0,
+  103.0
+ ],
+ "traceV": [
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0
+ ],
+ "bestCodes": [
+  0.45,
+  0.85,
+  0.55,
+  0.05,
+  0.15,
+  0.65,
+  0.25,
+  0.95,
+  0.35,
+  0.75
+ ]
+}

@@ -12,7 +12,7 @@ Everything runs in your browser. Nothing you type, import or compute is sent any
 - A workspace for one problem: data from CSV files, variables, an objective, constraints, helper functions, a drawing of the solution, and a test of a candidate by hand before any run.
 - Six worked examples: calibration line fit, 0/1 knapsack, traveling salesman, vehicle routing, assignment and benchmark functions.
 - Eleven kinds of variables, from decimal numbers to orderings and ordered groups.
-- Nine solvers: Random Search, Particle Swarm Optimization, Differential Evolution, SHADE, Genetic Algorithm, Simulated Annealing, CMA-ES, Nelder-Mead and the Imperialist Competitive Algorithm.
+- Fifteen solvers: Random Search, Particle Swarm Optimization, Differential Evolution, JADE, SHADE, L-SHADE, Genetic Algorithm, Simulated Annealing, CMA-ES, Nelder-Mead, the Imperialist Competitive Algorithm, Hill Climbing, Tabu Search, Variable Neighborhood Search and Iterated Local Search.
 - Experiments: a project keeps several solver setups, each with its own result. A comparison runs them several times with the same budget and describes the runs side by side, without naming a winner.
 - Results that can be repeated: every run is seeded and stores the definition that produced it.
 - Files to take away: the project with or without results, an HTML report, a Python script that repeats the run with `ypea`, results as CSV and JSON, and charts as SVG and PNG.
@@ -49,7 +49,7 @@ npm run check:browser  # builds, then drives the installed Chrome at the root an
 
 | Folder | Contents |
 | --- | --- |
-| `engine/` | The TypeScript engine: project file, translator for the limited Python syntax, generator, evaluator, constraints, nine methods, command line runner |
+| `engine/` | The TypeScript engine: project file, translator for the limited Python syntax, generator, evaluator, constraints, fifteen methods, command line runner |
 | `spec/` | The project file format, the language rules, the generator specification, and the cases that real Python and ypea answer |
 | `examples/` | The six worked examples as project files, with their data as CSV |
 | `export/` | The Python script exporter, the printable report, results as CSV and JSON, and the figures |

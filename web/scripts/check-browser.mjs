@@ -541,7 +541,7 @@ async function check(browser, prefix) {
   assert.equal(
     (await note.innerText()).replace(/\s+/g, " "),
     "Note: Particle Swarm Optimization was designed for decimal numbers. This project has yes or no values, and the solver may still work well on them. " +
-    "Solvers designed for every kind of value in this project: Random Search, Genetic Algorithm, Simulated Annealing.",
+    "Solvers designed for every kind of value in this project: Random Search, Genetic Algorithm, Simulated Annealing, Hill Climbing, Tabu Search, Variable Neighborhood Search, Iterated Local Search.",
   );
   assert.equal(await note.getAttribute("class"), "alert alert-neutral ");
   await field("Name of the experiment").fill("PSO quick run");

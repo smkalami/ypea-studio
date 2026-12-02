@@ -1,0 +1,70 @@
+{
+ "ypea": "0.11.0",
+ "project": {
+  "format": "ypea-studio-project",
+  "version": 1,
+  "name": "VNS parity: steps",
+  "variables": [
+   {
+    "name": "n",
+    "type": "integer",
+    "shape": [
+     5
+    ],
+    "lb": -6,
+    "ub": 6
+   }
+  ],
+  "objective": {
+   "sense": "min",
+   "source": "sum(n * n)"
+  },
+  "run": {
+   "method": "vns",
+   "settings": {
+    "k_max": 1
+   },
+   "budget": 1001,
+   "seed": 109
+  }
+ },
+ "scales": [],
+ "nfe": 1001,
+ "traceNfe": [
+  1,
+  8,
+  14,
+  16,
+  26,
+  65,
+  77,
+  101
+ ],
+ "traceF": [
+  62.0,
+  53.0,
+  21.0,
+  17.0,
+  6.0,
+  5.0,
+  4.0,
+  0.0
+ ],
+ "traceV": [
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0
+ ],
+ "bestCodes": [
+  0.5,
+  0.5,
+  0.5,
+  0.5,
+  0.5
+ ]
+}
