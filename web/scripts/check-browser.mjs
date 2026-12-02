@@ -30,6 +30,7 @@ const linefit = await example("linefit");
 const tsp = await example("tsp");
 const vrp = await example("vrp");
 const knapsack = await example("knapsack");
+const applications = await Promise.all(["dispatch", "eil51", "coloring", "pid", "inventory", "antenna", "vrptw"].map(example));
 // The bundled benchmark finishes in a few milliseconds, so the cancel check needs a run that lasts.
 // The engine reports progress only when the best improves. With 100 values the best keeps
 // improving for millions of evaluations (with 10 it stops after 36,000, with 1000 it starts late).
@@ -110,11 +111,11 @@ async function check(browser, prefix) {
   const chosen = (box) => box.getAttribute("data-value");
   const dialog = page.getByRole("dialog");
   /** Waits for the end of a run. A run that ends in a message instead of a result fails here, with that message. */
-  const finished = async () => {
+  const finished = async (timeout) => {
     await page.waitForFunction(() => {
       const region = document.querySelector("[role=status]");
       return region.textContent.includes("Run finished") || region.parentElement.dataset.state === "error";
-    });
+    }, undefined, { timeout });
     assert.match(await status.innerText(), /^Run finished\./);
   };
   const fromList = async (name) => {
@@ -1671,11 +1672,35 @@ async function check(browser, prefix) {
   await shot("08-after-reload");
   say("after a hard reload: 14 projects listed first, an experiment changed by hand stays as it is while one that is still a suggestion follows the variables, also after the project was renamed in the list and after the first experiment was deleted, the history of edits starts again, the benchmark result is unchanged, the cancelled run has none, both built projects are as they were left, each experiment of the knapsack keeps its own result, and the stored comparison is there and notes a later edit");
 
+  // An application is fetched when its card is used. One that cannot be fetched says so, opens nothing, and opens at the next try.
+  await toList();
+  const known = problems.length, antennaFile = /\/antenna-[^/]*\.js$/;
+  await page.route(antennaFile, (route) => route.abort());
+  await button("Antenna array").click();
+  await page.getByRole("alert").filter({ hasText: 'The example "Antenna array" could not be loaded. Check the connection and try again.' }).waitFor();
+  await heading("Try an application").waitFor();
+  await page.unroute(antennaFile);
+  // the failure that this step made is the only one, and it is not a problem of the app
+  const made = problems.splice(known);
+  assert.ok(made.some((p) => antennaFile.test(p)) && made.every((p) => antennaFile.test(p) || p.startsWith("console error: Failed to load resource")), made.join("\n"));
+  say('an application that cannot be fetched: "The example "Antenna array" could not be loaded. Check the connection and try again."');
+  // The seven application examples open from their own group of the start page and run to the end.
+  for (const { name } of applications) {
+    await button(name).click();
+    await heading(name).waitFor();
+    await button("Run").click();
+    await finished(180_000);
+    assert.match(await result.innerText(), /Best feasible solution found/, name);
+    await toList();
+  }
+  assert.deepEqual(await page.getByRole("heading", { level: 2 }).allInnerTexts(), ["Your projects", "Try an example", "Try an application", "Open a project file"]);
+  say(`applications: ${applications.map((p) => `"${p.name}"`).join(", ")} each opened from "Try an application" and ran to a feasible result`);
+
   // one worker per run, and for each of the two comparisons as many workers as the app's rule gives on this computer
   const pools = 2 * Math.max(1, Math.min(((await page.evaluate(() => navigator.hardwareConcurrency)) || 2) - 1, 8, 15));
-  assert.equal(runWorkers, 19 + pools, "one worker per run, and one pool per comparison");
+  assert.equal(runWorkers, 19 + applications.length + pools, "one worker per run, and one pool per comparison");
   assert.deepEqual(problems, []);
-  say(`${runWorkers} run workers (19 runs and ${pools} for two comparisons) and ${helpWorkers} helper workers loaded, no page errors, no failed requests, no requests outside the site`);
+  say(`${runWorkers} run workers (${19 + applications.length} runs and ${pools} for two comparisons) and ${helpWorkers} helper workers loaded, no page errors, no failed requests, no requests outside the site`);
   await context.close();
 }
 

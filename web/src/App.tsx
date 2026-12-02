@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Project } from "../../engine/project.ts";
 import { blankProject, experimentsOf, FIRST, tidy } from "./draft.ts";
-import { EXAMPLES } from "./examples.ts";
+import { EXAMPLE_GROUPS, type Example } from "./examples.ts";
 import { download } from "./share.ts";
 import { bundleProjects, deleteProject, listProjects, readProjectFile, saveComparison, saveProject, saveResult, type StoredProject } from "./storage.ts";
 import { Alert, IconButton, Loading, ThemeSwitch } from "./ui/controls.tsx";
@@ -31,6 +31,8 @@ export function App() {
   const [openId, setOpenId] = useState<string>();
   const [notice, setNotice] = useState("");
   const [dialog, setDialog] = useState<ReactNode>();
+  /** The example that is being fetched and stored. */
+  const [opening, setOpening] = useState<Example>();
 
   /** Does one storage action, then reads the list again. A failure becomes a notice. */
   const act = async (work?: () => Promise<unknown>) => {
@@ -53,6 +55,18 @@ export function App() {
 
   /** `suggested` lists the experiments that start as the suggested solver: the first one of a blank project, and none of an example. */
   const add = (project: Project, suggested?: string[]) => act(async () => setOpenId((await saveProject(project, undefined, suggested)).id));
+  /** An application is fetched first. While that goes on its group says so, and a failure becomes a notice. */
+  const addExample = async (example: Example) => {
+    if (opening) return;
+    setOpening(example);
+    await act(async () => {
+      const project = await example.load().catch(() => {
+        throw new Error(`The example "${example.name}" could not be loaded. Check the connection and try again.`);
+      });
+      setOpenId((await saveProject(project)).id);
+    });
+    setOpening(undefined);
+  };
   const openFile = (file: File) =>
     act(async () => {
       const saved: StoredProject[] = [];
@@ -139,21 +153,24 @@ export function App() {
             </section>
           )}
 
-          <section aria-labelledby="examples-heading">
-            <h2 id="examples-heading">Try an example</h2>
-            <p>Each example becomes a project of your own. Open one and press Run.</p>
-            <ul className="cards">
-              {EXAMPLES.map((example, n) => (
-                <li key={example.name} className="card">
-                  <button type="button" className="card-link" aria-describedby={`example-${n}-text`} onClick={() => add(example)}>
-                    <span className="card-title">{example.name}</span>
-                    <Icon name="chevron-right" />
-                  </button>
-                  <span className="card-text" id={`example-${n}-text`}>{example.description}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
+          {EXAMPLE_GROUPS.map((group, g) => (
+            <section key={group.title} aria-labelledby={`examples-${g}-heading`}>
+              <h2 id={`examples-${g}-heading`}>{group.title}</h2>
+              <p>{group.text}</p>
+              {opening && group.examples.includes(opening) && <Loading>Loading "{opening.name}".</Loading>}
+              <ul className="cards">
+                {group.examples.map((example, n) => (
+                  <li key={example.name} className="card">
+                    <button type="button" className="card-link" aria-describedby={`example-${g}-${n}-text`} onClick={() => void addExample(example)}>
+                      <span className="card-title">{example.name}</span>
+                      <Icon name="chevron-right" />
+                    </button>
+                    <span className="card-text" id={`example-${g}-${n}-text`}>{example.description}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
 
           <section aria-labelledby="own-heading">
             <h2 id="own-heading">{has ? "Open a project file" : "Start your own"}</h2>

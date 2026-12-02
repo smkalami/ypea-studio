@@ -10,7 +10,7 @@ Everything runs in your browser. Nothing you type, import or compute is sent any
 ## What it does
 
 - A workspace for one problem: data from CSV files, variables, an objective, constraints, helper functions, a drawing of the solution, and a test of a candidate by hand before any run.
-- Six worked examples: calibration line fit, 0/1 knapsack, traveling salesman, vehicle routing, assignment and benchmark functions.
+- Thirteen worked examples. Six starter examples: calibration line fit, 0/1 knapsack, traveling salesman, vehicle routing, assignment and benchmark functions. Seven application examples of the ypea documentation, with the same data: economic dispatch, the traveling salesman instance eil51, graph coloring, PID tuning, inventory control, an antenna array and vehicle routing with time windows.
 - Eleven kinds of variables, from decimal numbers to orderings and ordered groups.
 - Fifteen solvers: Random Search, Particle Swarm Optimization, Differential Evolution, JADE, SHADE, L-SHADE, Genetic Algorithm, Simulated Annealing, CMA-ES, Nelder-Mead, the Imperialist Competitive Algorithm, Hill Climbing, Tabu Search, Variable Neighborhood Search and Iterated Local Search.
 - Experiments: a project keeps several solver setups, each with its own result. A comparison runs them several times with the same budget and describes the runs side by side, without naming a winner.
@@ -51,9 +51,20 @@ npm run check:browser  # builds, then drives the installed Chrome at the root an
 | --- | --- |
 | `engine/` | The TypeScript engine: project file, translator for the limited Python syntax, generator, evaluator, constraints, fifteen methods, command line runner |
 | `spec/` | The project file format, the language rules, the generator specification, and the cases that real Python and ypea answer |
-| `examples/` | The six worked examples as project files, with their data as CSV |
+| `examples/` | The thirteen worked examples as project files, the scripts that write them, and data of the starter examples as CSV |
 | `export/` | The Python script exporter, the printable report, results as CSV and JSON, and the figures |
 | `web/` | The app and its guide: React with Vite, the engine in a Web Worker, projects in browser storage |
+
+## Data of the application examples
+
+The seven application examples are those of the ypea documentation. `examples/make_applications.ts` holds their numbers and writes the project files.
+
+- **Economic dispatch.** Data: Z.-L. Gaing, IEEE Trans. Power Systems 18(3), 2003, 1187 to 1195, with the loss constant B00 = 0.0056 of the author's 2004 closure. As reprinted in open sources and checked against published solutions.
+- **Traveling salesman, eil51.** Data: TSPLIB, G. Reinelt, "TSPLIB: A Traveling Salesman Problem Library", ORSA Journal on Computing 3(4), 376-384 (1991), http://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/
+- **Graph coloring.** The queen graph queen6_6 of the DIMACS coloring benchmarks, which is built from the positions of the squares. Its chromatic number is from the DIMACS graph coloring instances (M. Trick) and OEIS A088202.
+- **Routing with time windows.** Data: M. M. Solomon, "Algorithms for the vehicle routing and scheduling problems with time window constraints," Operations Research 35(2), 1987, 254 to 265. The instance is the first 25 customers of C101.
+- **Antenna array.** The best published value is from Goudos and Sahalos (2016).
+- **PID tuning and inventory control** use no outside data. The random demand of the inventory example is drawn by `examples/make_demand.py`, with the seed of ypea's example.
 
 ## License
 

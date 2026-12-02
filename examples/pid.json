@@ -1,0 +1,65 @@
+{
+  "format": "ypea-studio-project",
+  "version": 1,
+  "name": "PID tuning",
+  "description": "Tune the three gains of a PID controller for a step of the set point: the smallest ITAE, with at most 5 percent overshoot and a control signal within 10. From the application examples of the ypea documentation.",
+  "variables": [
+    {
+      "name": "kp",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 20
+    },
+    {
+      "name": "ki",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 20,
+      "unit": "1/s"
+    },
+    {
+      "name": "kd",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 20,
+      "unit": "s"
+    }
+  ],
+  "functions": "def simulate(kp, ki, kd, what):\n    # what: 0 gives the ITAE, 1 the largest output, 2 the largest size of the control signal\n    dt = 0.01\n    x1 = 0.0\n    x2 = 0.0\n    x3 = 0.0\n    integral = 0.0\n    itae = 0.0\n    largest_output = 0.0\n    largest_control = 0.0\n    for k in range(2002):\n        error = 1.0 - x3\n        # the derivative acts on the output, so the step of the set point gives no kick\n        u = kp * error + ki * integral - kd * (x2 - x3)\n        itae += k * dt * abs(error)\n        largest_output = max(largest_output, x3)\n        largest_control = max(largest_control, abs(u))\n        integral += error * dt\n        next1 = x1 + dt * (u - x1)\n        next2 = x2 + dt * (x1 - x2)\n        x3 = x3 + dt * (x2 - x3)\n        x1 = next1\n        x2 = next2\n    if what == 0:\n        return itae * dt\n    if what == 1:\n        return largest_output\n    return largest_control\n",
+  "objective": {
+    "sense": "min",
+    "source": "simulate(kp, ki, kd, 0)"
+  },
+  "constraints": [
+    {
+      "name": "Overshoot",
+      "left": "simulate(kp, ki, kd, 1) - 1",
+      "op": "<=",
+      "right": "0.05"
+    },
+    {
+      "name": "Largest control signal",
+      "left": "simulate(kp, ki, kd, 2)",
+      "op": "<=",
+      "right": "10"
+    }
+  ],
+  "baseline": {
+    "label": "Ziegler and Nichols rule",
+    "solution": {
+      "kp": 4.8,
+      "ki": 2.6463786980246016,
+      "kd": 2.176559237081061
+    }
+  },
+  "run": {
+    "name": "Quick run",
+    "method": "lshade",
+    "settings": {},
+    "budget": 3000,
+    "seed": 1
+  }
+}

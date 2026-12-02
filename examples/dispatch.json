@@ -1,0 +1,223 @@
+{
+  "format": "ypea-studio-project",
+  "version": 1,
+  "name": "Economic dispatch",
+  "description": "Share a demand of 1263 MW among 6 generating units at the lowest fuel cost, with transmission losses and prohibited operating zones. The test system of Gaing (2003), from the application examples of the ypea documentation.",
+  "data": [
+    {
+      "name": "units",
+      "kind": "columns",
+      "columns": [
+        {
+          "name": "cost_a",
+          "unit": "$/h",
+          "values": [
+            240,
+            200,
+            220,
+            200,
+            220,
+            190
+          ]
+        },
+        {
+          "name": "cost_b",
+          "unit": "$/MWh",
+          "values": [
+            7,
+            10,
+            8.5,
+            11,
+            10.5,
+            12
+          ]
+        },
+        {
+          "name": "cost_c",
+          "unit": "$/MW^2h",
+          "values": [
+            0.007,
+            0.0095,
+            0.009,
+            0.009,
+            0.008,
+            0.0075
+          ]
+        },
+        {
+          "name": "zone_a_low",
+          "unit": "MW",
+          "values": [
+            210,
+            90,
+            150,
+            80,
+            90,
+            75
+          ]
+        },
+        {
+          "name": "zone_a_high",
+          "unit": "MW",
+          "values": [
+            240,
+            110,
+            170,
+            90,
+            110,
+            85
+          ]
+        },
+        {
+          "name": "zone_b_low",
+          "unit": "MW",
+          "values": [
+            350,
+            140,
+            210,
+            110,
+            140,
+            100
+          ]
+        },
+        {
+          "name": "zone_b_high",
+          "unit": "MW",
+          "values": [
+            380,
+            160,
+            240,
+            120,
+            150,
+            105
+          ]
+        },
+        {
+          "name": "loss_b0",
+          "values": [
+            -0.0003908,
+            -0.0001297,
+            0.0007047,
+            0.0000591,
+            0.0002161,
+            -0.0006635
+          ]
+        }
+      ]
+    },
+    {
+      "name": "loss_b",
+      "kind": "matrix",
+      "values": [
+        [
+          0.0017,
+          0.0012,
+          0.0007,
+          -0.0001,
+          -0.0005,
+          -0.0002
+        ],
+        [
+          0.0012,
+          0.0014,
+          0.0009,
+          0.0001,
+          -0.0006,
+          -0.0001
+        ],
+        [
+          0.0007,
+          0.0009,
+          0.0031,
+          0,
+          -0.001,
+          -0.0006
+        ],
+        [
+          -0.0001,
+          0.0001,
+          0,
+          0.0024,
+          -0.0006,
+          -0.0008
+        ],
+        [
+          -0.0005,
+          -0.0006,
+          -0.001,
+          -0.0006,
+          0.0129,
+          -0.0002
+        ],
+        [
+          -0.0002,
+          -0.0001,
+          -0.0006,
+          -0.0008,
+          -0.0002,
+          0.015
+        ]
+      ]
+    }
+  ],
+  "variables": [
+    {
+      "name": "power",
+      "type": "real",
+      "shape": [
+        6
+      ],
+      "unit": "MW",
+      "lb": [
+        320,
+        80,
+        100,
+        60,
+        100,
+        50
+      ],
+      "ub": [
+        500,
+        200,
+        265,
+        150,
+        200,
+        120
+      ]
+    }
+  ],
+  "functions": "def losses(power):\n    p = power / 100\n    return 100 * (sum(p * ops.sum(loss_b * p, axis=1)) + sum(loss_b0 * p) + 0.0056)\n\ndef depth_in_zone(power):\n    in_a = ops.minimum(power - zone_a_low, zone_a_high - power)\n    in_b = ops.minimum(power - zone_b_low, zone_b_high - power)\n    return max(ops.maximum(in_a, in_b))\n",
+  "objective": {
+    "sense": "min",
+    "unit": "$/h",
+    "source": "sum(cost_a + cost_b * power + cost_c * power ** 2)"
+  },
+  "constraints": [
+    {
+      "name": "Power balance",
+      "left": "sum(power)",
+      "op": "==",
+      "right": "1263 + losses(power)",
+      "unit": "MW",
+      "tolerance": 0.000101
+    },
+    {
+      "name": "Deepest point inside a prohibited zone",
+      "left": "depth_in_zone(power)",
+      "op": "<=",
+      "right": "0",
+      "unit": "MW"
+    }
+  ],
+  "reference": {
+    "label": "Best known cost",
+    "objective": 15449.9
+  },
+  "run": {
+    "name": "Quick run",
+    "method": "lshade",
+    "settings": {},
+    "budget": 30000,
+    "seed": 1
+  }
+}
