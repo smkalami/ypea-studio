@@ -4,13 +4,27 @@
   Logical properties are used throughout, so the layout does not depend on direction.
 */
 
+/* The font of code is shipped with the app (owner decision 38), so code looks the same on every computer
+   and nothing is fetched from another site. Latin letters only. Its ligatures are off: code shows what was typed. */
+@font-face {
+  font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap;
+  src: url("../fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+}
+code, pre, kbd, .code, .code-editor { font-variant-ligatures: none; }
+/* The font of figures is matplotlib's, DejaVu Sans, shipped with the app (owner decision 56), so a chart looks as the
+   exported script draws it. A subset: Latin letters, the minus and the raised digits of the powers of ten. Its license is beside it. */
+@font-face {
+  font-family: "DejaVu Sans"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("../fonts/dejavu-sans-subset.woff") format("woff");
+}
+
 *, *::before, *::after { box-sizing: border-box; }
 
 html {
   -webkit-text-size-adjust: 100%;
   overflow-x: clip;
-  /* what the keyboard reaches is never left under the run bar that stays in view */
-  scroll-padding-block-start: calc(var(--runbar-h) + var(--scroll-offset));
+  /* what the keyboard reaches is never left under the header and the run bar that stay in view */
+  scroll-padding-block-start: calc(var(--header-top) + var(--runbar-h) + var(--scroll-offset));
 }
 
 body {
@@ -32,7 +46,7 @@ p { margin-block: 0; }
 ul, ol { margin: 0; padding: 0; list-style: none; }
 a { color: var(--link); text-underline-offset: var(--space-2xs); }
 a:hover { color: var(--link-hover); }
-code, pre, kbd, .code { font-family: var(--font-mono); font-size: var(--text-sm); }
+code, pre, kbd, .code { font-family: var(--font-mono); font-size: var(--text-code); }
 strong { font-weight: var(--weight-semibold); color: var(--ink); }
 img, svg { max-inline-size: 100%; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -84,14 +98,23 @@ a:focus-visible { border-radius: var(--radius-sm); }
 .btn-quiet:hover { background: var(--surface-3); color: var(--ink); }
 .btn-danger { background: var(--danger-ink); color: var(--on-danger); }
 .btn-primary:focus-visible, .btn-danger:focus-visible { border-color: transparent; box-shadow: var(--focus-halo-on-fill); }
-.btn-compact { min-block-size: var(--control-h-compact); padding-inline: var(--space-xs); }
+.btn-compact { min-block-size: var(--control-h-compact); padding-inline: var(--space-row); }
 .btn-icon { inline-size: var(--control-h); padding-inline: 0; }
 .btn-icon.btn-compact { inline-size: var(--control-h-compact); }
+/* a button that is only its words, where a box would break the line it sits in: a heading of a table that sorts, the name of a row that opens */
+.btn-plain { min-block-size: 0; padding: 0; color: inherit; font-weight: inherit; white-space: nowrap; }
+.btn-plain:hover { text-decoration: underline; }
 .btn[aria-busy="true"] { cursor: progress; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
 
 /* ---------------------------------------------------------------- fields */
-.field { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-2xs); min-inline-size: 0; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-xs); min-inline-size: 0; }
+/* A move inside a page is smooth, never a jump, for everyone who has not asked for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
+.field > label .required { color: var(--danger-ink); }
+.field > label .optional { color: var(--ink-3); font-weight: var(--weight-normal); }
 .field > label, .field-label { color: var(--ink); font-weight: var(--weight-medium); font-size: var(--text-sm); line-height: var(--line-sm); }
 .hint { color: var(--ink-3); font-size: var(--text-sm); line-height: var(--line-sm); }
 
@@ -102,8 +125,10 @@ a:focus-visible { border-radius: var(--radius-sm); }
   border: 1px solid var(--control-border); border-radius: var(--radius-sm);
   transition: border-color var(--duration-fast) var(--ease), box-shadow var(--duration-fast) var(--ease);
 }
-.textarea { display: block; padding-block: var(--space-xs); min-block-size: calc(var(--control-h) * 2); resize: vertical; }
-.input.code, .textarea.code { font-family: var(--font-mono); font-size: var(--text-sm); line-height: var(--line-base); }
+.textarea { display: block; padding-block: var(--space-row); min-block-size: calc(var(--control-h) * 2); resize: vertical; }
+/* a text area of words starts at two lines and grows with its text. Code keeps the rows it is given */
+.textarea:not(.code) { field-sizing: content; }
+.input.code, .textarea.code { font-family: var(--font-mono); font-size: var(--text-code); line-height: var(--line-code); }
 .input:hover, .textarea:hover { background: var(--surface-2); }
 .input[aria-invalid="true"], .textarea[aria-invalid="true"] { border-color: var(--danger-ink); }
 .input::placeholder { color: var(--ink-3); }
@@ -112,7 +137,7 @@ a:focus-visible { border-radius: var(--radius-sm); }
 /* ---------------------------------------------------------------- callouts
    A status triple with a uniform 1px border on all four sides, a glyph and a word. */
 .alert {
-  display: flex; align-items: flex-start; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm);
+  display: flex; align-items: flex-start; gap: var(--space-xs); padding: var(--space-row) var(--space-sm);
   border: 1px solid var(--info-line); border-radius: var(--radius);
   background: var(--info-soft); color: var(--ink);
   max-inline-size: var(--measure);

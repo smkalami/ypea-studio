@@ -427,6 +427,20 @@ def neighborhood_cases():
     write_lines("neighborhoods.json", {"variables": variables, "problems": problems})
 
 
+def data_scope(project):
+    """The project's data by name, as an exported script defines it."""
+    scope = {}
+    for table in project.get("data", []):
+        if table["kind"] in ("matrix", "vector"):
+            scope[table["name"]] = np.array(table["values"], dtype=float)
+        elif table["kind"] == "number":
+            scope[table["name"]] = float(table["value"])  # a Python float, as the exported script writes it
+        else:
+            for column in table["columns"]:
+                scope[column["name"]] = np.array(column["values"], dtype=float)
+    return scope
+
+
 def python_objective(project, scales):
     """The project's objective as an exported script would define it for ypea: the user's text
     runs unchanged in real Python, with the data as NumPy arrays and `ops` from spec/language.
@@ -438,12 +452,7 @@ def python_objective(project, scales):
     import ops
 
     scope = {"__builtins__": {n: getattr(builtins, n) for n in ("sum", "min", "max", "abs", "len", "range")}, "ops": ops}
-    for table in project.get("data", []):
-        if table["kind"] == "matrix":
-            scope[table["name"]] = np.array(table["values"], dtype=float)
-        else:
-            for column in table["columns"]:
-                scope[column["name"]] = np.array(column["values"], dtype=float)
+    scope.update(data_scope(project))
     exec(project.get("functions", ""), scope)  # noqa: S102
     names = [v["name"] for v in project["variables"]]
     objective = compile(project["objective"]["source"], "objective", "eval")
@@ -486,7 +495,16 @@ def method_cases(only):
             problem = ypea.Problem([to_ypea_variable(ypea, v) for v in project["variables"]],
                                    python_objective(project, scales), sense=project["objective"]["sense"],
                                    constraint_scaling=False)  # the scales of the run are Studio's
-            algorithm = getattr(ypea, run["ypea"]["class"])(**run["ypea"]["kwargs"], max_nfe=project["run"]["budget"])
+            kwargs = dict(run["ypea"]["kwargs"])
+            if isinstance(kwargs.get("heuristic"), dict):
+                # the setting "heuristic" of the ant colony solvers and GRASP, for example {"route": "1 / distance"}
+                with np.errstate(divide="ignore"):
+                    kwargs["heuristic"] = {name: eval(text, {"__builtins__": {}}, data_scope(project))  # noqa: S307
+                                           for name, text in kwargs["heuristic"].items()}
+            if project["run"]["settings"].get("x0") == "baseline":
+                # the baseline as decoded values, which ypea encodes itself with Problem.encode
+                kwargs["x0"] = project["baseline"]["solution"]
+            algorithm = getattr(ypea, run["ypea"]["class"])(**kwargs, max_nfe=project["run"]["budget"])
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")  # division by zero gives inf or nan, as the language says
                 result = algorithm.solve(problem, seed=ypea.StudioRng(ypea.derive_seed(project["run"]["seed"], 0)))

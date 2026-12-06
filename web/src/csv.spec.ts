@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import linefit from "../../examples/linefit.json" with { type: "json" };
 import { parseProject } from "../../engine/project.ts";
-import { readCsv, tableFromCsv, tidyName } from "./csv.ts";
+import { insertColumn, insertRow, readBlock, readCsv, removeMatrixColumn, removeRow, tableFromCsv, tableToCsv, tidyName, writeCells } from "./csv.ts";
 
 const file = (name: string) => readFileSync(new URL(`../../examples/data/${name}`, import.meta.url), "utf8");
 
@@ -53,4 +53,49 @@ test("names from a file become names an expression can use", () => {
   const project: any = { ...linefit, data: [tableFromCsv("Sensor voltage (V),pressure\n1,2\n", "c.csv", true)], objective: { sense: "min", source: "offset" } };
   delete project.view;
   assert.equal(parseProject(project).data![0].kind, "columns");
+});
+
+test("a pasted block: tabs from a spreadsheet, CSV, spaces, one value", () => {
+  assert.deepEqual(readBlock("1\t2\r\n3\t-4.5\r\n"), [[1, 2], [3, -4.5]]);
+  assert.deepEqual(readBlock("1,2\n3,4\n\n"), [[1, 2], [3, 4]]);
+  assert.deepEqual(readBlock("1;2"), [[1, 2]]);
+  assert.deepEqual(readBlock(" 1  2\n3 "), [[1, 2], [3]]);
+  assert.deepEqual(readBlock("7"), [[7]]);
+  assert.deepEqual(readBlock('"1e3"\t.5'), [[1000, 0.5]]);
+});
+
+test("a pasted block that is not all numbers changes nothing and says where", () => {
+  assert.throws(() => readBlock("1\t2\n3\tx\n"), /^Error: Line 2 of the pasted text holds "x", which is not a number\. Only numbers can be pasted, so nothing was changed\.$/);
+  assert.throws(() => readBlock("1\t\t3"), /^Error: The pasted text has an empty cell\./);
+  assert.throws(() => readBlock("\n\n"), /There is nothing to paste/);
+});
+
+test("writing cells grows the table with zeros and keeps the lists that do not change", () => {
+  const matrix = { name: "m", kind: "matrix" as const, values: [[1, 2], [3, 4]] };
+  const grown = writeCells(matrix, 1, 1, [[9, 8], [7]], () => "unused");
+  assert.deepEqual(grown, { name: "m", kind: "matrix", values: [[1, 2, 0], [3, 9, 8], [0, 7, 0]] });
+  const one = writeCells(matrix, 0, 0, [[5]], () => "unused") as typeof matrix;
+  assert.deepEqual(one.values, [[5, 2], [3, 4]]);
+  assert.equal(one.values[1], matrix.values[1]);
+
+  let n = 0;
+  const table = { name: "t", kind: "columns" as const, columns: [{ name: "a", unit: "kg", values: [1, 2] }, { name: "b", values: [3, 4] }] };
+  const wider = writeCells(table, 1, 1, [[5, 6]], () => `column_${n++}`);
+  assert.deepEqual(wider, { name: "t", kind: "columns", columns: [{ name: "a", unit: "kg", values: [1, 2] }, { name: "b", values: [3, 5] }, { name: "column_0", values: [0, 6] }] });
+  assert.equal((wider as typeof table).columns[0], table.columns[0]);
+});
+
+test("rows and columns are put in and taken out, and CSV reads back the same table", () => {
+  const table = { name: "t", kind: "columns" as const, columns: [{ name: "a", values: [1, 2] }, { name: "b", values: [3, 4] }] };
+  assert.deepEqual(insertRow(table, 1).columns.map((c) => c.values), [[1, 0, 2], [3, 0, 4]]);
+  assert.deepEqual(removeRow(table, 0).columns.map((c) => c.values), [[2], [4]]);
+  assert.deepEqual(insertColumn(table, 1, () => "c"), { ...table, columns: [table.columns[0], { name: "c", values: [0, 0] }, table.columns[1]] });
+  const matrix = { name: "m", kind: "matrix" as const, values: [[1, 2], [3, 4]] };
+  assert.deepEqual(insertRow(matrix, 2).values, [[1, 2], [3, 4], [0, 0]]);
+  assert.deepEqual(insertColumn(matrix, 0, () => "").values, [[0, 1, 2], [0, 3, 4]]);
+  assert.deepEqual(removeMatrixColumn(matrix, 1).values, [[1], [3]]);
+  assert.deepEqual(removeRow(matrix, 1).values, [[1, 2]]);
+  assert.equal(tableToCsv(table), "a,b\n1,3\n2,4\n");
+  assert.deepEqual(tableFromCsv(tableToCsv(table), "t.csv", true), table);
+  assert.deepEqual(tableFromCsv(tableToCsv({ ...matrix, values: [[0.1, -2e-7]] }), "m.csv", false), { ...matrix, values: [[0.1, -2e-7]] });
 });

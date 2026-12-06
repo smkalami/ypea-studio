@@ -41,6 +41,7 @@ const MESSAGES = [
   "A whole number cannot be raised to a negative power. Write the base as a decimal number, for example 2.0 ** -1.",
   "A list would become too long.",
   "A list cannot have a negative length.",
+  "A `while` loop made more than 10 million rounds. Check that its condition becomes false at some point.",
 ];
 
 /** Zero with the sign of x, as C's copysign(0, x). */

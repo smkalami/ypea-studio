@@ -1,0 +1,53 @@
+{
+ "ypea": "1.0.0",
+ "project": {
+  "format": "ypea-studio-project",
+  "version": 1,
+  "name": "BBO parity",
+  "variables": [
+   {
+    "name": "x",
+    "type": "real",
+    "shape": [
+     3
+    ],
+    "lb": -10,
+    "ub": 10
+   }
+  ],
+  "objective": {
+   "sense": "min",
+   "source": "sum(x ** 2)"
+  },
+  "run": {
+   "method": "bbo",
+   "settings": {
+    "pop_size": 1
+   },
+   "budget": 211,
+   "seed": 126
+  }
+ },
+ "scales": [],
+ "nfe": 211,
+ "traceNfe": [
+  1,
+  2,
+  3
+ ],
+ "traceF": [
+  77.42014517271936,
+  75.51976198508595,
+  63.21357702164005
+ ],
+ "traceV": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "bestCodes": [
+  0.41811085848638574,
+  0.8828561923158507,
+  0.5689147811552192
+ ]
+}

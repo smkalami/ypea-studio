@@ -5,6 +5,7 @@ import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react
 import type { Issue } from "../protocol.ts";
 import { Checkbox, Select } from "./controls.tsx";
 import { Icon } from "./Icon.tsx";
+import { numberText, parseNumber } from "./number.ts";
 
 /** The problems of one part of the editor: its own, and those of the parts inside it. */
 export const issuesAt = (issues: Issue[], where: string) => issues.filter((i) => i.where === where || i.where.startsWith(`${where}.`));
@@ -28,23 +29,31 @@ export interface Tie {
   id: string;
   "aria-describedby"?: string;
   "aria-invalid"?: true;
+  "aria-required"?: true;
 }
 
 interface FieldProps {
   label: string;
+  /** A field that cannot stay empty has a star, and one that may has the word. Fields with a value that is always there have neither. */
+  required?: boolean;
+  optional?: boolean;
   hint?: ReactNode;
   issues?: Issue[];
   className?: string;
   children: (tie: Tie) => ReactNode;
 }
 
-export function Field({ label, hint, issues = [], className = "", children }: FieldProps) {
+export function Field({ label, required, optional, hint, issues = [], className = "", children }: FieldProps) {
   const id = useId();
   const described = [hint ? `${id}-hint` : "", issues.length ? `${id}-problems` : ""].filter(Boolean).join(" ");
   return (
     <div className={`field ${className}`}>
-      <label htmlFor={id} id={`${id}-label`}>{label}</label>
-      {children({ id, "aria-describedby": described || undefined, "aria-invalid": issues.length ? true : undefined })}
+      <label htmlFor={id} id={`${id}-label`}>
+        {label}
+        {required && <span className="required" aria-hidden="true" data-tip="Required"> *</span>}
+        {optional && <span className="optional"> (optional)</span>}
+      </label>
+      {children({ id, "aria-describedby": described || undefined, "aria-invalid": issues.length ? true : undefined, "aria-required": required || undefined })}
       {hint && <p className="hint" id={`${id}-hint`}>{hint}</p>}
       <Problems id={`${id}-problems`} issues={issues} />
     </div>
@@ -67,36 +76,24 @@ export function CheckField({ label, hint, issues = [], checked, onChange }: { la
   );
 }
 
-/**
- * What a number field holds: a number, a list of numbers where lists are allowed, nothing
- * when it is empty, or the text as typed when it is not a number. The check of the project
- * then refuses that text with its own message, and the work in progress is kept.
- */
-export function parseNumber(text: string, list = false): unknown {
-  const trimmed = text.trim();
-  if (trimmed === "") return undefined;
-  const one = (part: string) => (part.trim() === "" ? NaN : Number(part));
-  if (list && trimmed.includes(",")) {
-    const all = trimmed.split(",").map(one);
-    return all.every(Number.isFinite) ? all : trimmed;
-  }
-  return Number.isFinite(one(trimmed)) ? one(trimmed) : trimmed;
-}
+export { parseNumber };
 
-const numberText = (value: unknown) => (value === undefined || value === null ? "" : Array.isArray(value) ? value.join(", ") : String(value));
 const keyOf = (value: unknown) => JSON.stringify(value ?? null);
 
-/** A text field for a number. It keeps what is typed, such as "1." on the way to "1.5". */
+/**
+ * A text field for a number. It keeps what is typed, such as "1." on the way to "1.5", with or
+ * without thousands separators, and shows the grouped form (20,000) once the field is left.
+ */
 export function Num(props: { value: unknown; onChange: (value: unknown) => void; list?: boolean } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "list">) {
-  const { value, onChange, list, ...rest } = props;
-  const [text, setText] = useState(numberText(value));
+  const { value, onChange, list, onBlur, ...rest } = props;
+  const [text, setText] = useState(numberText(value, list));
   const [seen, setSeen] = useState(value);
   // The value changed, by typing here or from outside (a preset, another field). The text is
   // replaced only when it no longer says the same as the value. It is compared with the last
   // value seen, because some values, such as a list of one number, do not read back the same.
   if (keyOf(seen) !== keyOf(value)) {
     setSeen(value);
-    if (keyOf(parseNumber(text, list)) !== keyOf(value)) setText(numberText(value));
+    if (keyOf(parseNumber(text, list)) !== keyOf(value)) setText(numberText(value, list));
   }
   return (
     <input
@@ -108,6 +105,12 @@ export function Num(props: { value: unknown; onChange: (value: unknown) => void;
       onChange={(event) => {
         setText(event.target.value);
         onChange(parseNumber(event.target.value, list));
+      }}
+      onBlur={(event) => {
+        // only a number is rewritten: text that the check refuses stays as it was typed
+        const read = parseNumber(text, list);
+        if (typeof read === "number") setText(numberText(read, list));
+        onBlur?.(event);
       }}
       {...rest}
     />

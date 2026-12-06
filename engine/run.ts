@@ -2,14 +2,16 @@
 // engine's interface for the command line runner and for the web app's worker.
 
 import { measure, scaleOf, type Op } from "./constraints.ts";
-import { Evaluator } from "./evaluator.ts";
+import { type ConstructionOptions, resolveHeuristic } from "./construction.ts";
+import { Evaluator, type Population } from "./evaluator.ts";
+import { ranks, type Context } from "./methods/common.ts";
 import { METHODS, resolveSettings } from "./methods/index.ts";
 import { buildProblem, type PlainSolution, type Problem, type Project, type Solution } from "./project.ts";
 import { deriveSeed, philox, Rng } from "./rng.ts";
 
 export const APP_VERSION = "0.1.0";
 /** The ypea release that exports are tested with. Rerun the parity cases against a new release before moving it. */
-export const YPEA_TESTED = "0.11.0";
+export const YPEA_TESTED = "1.0.0";
 
 const CHECKPOINTS = 100;
 /** Number of random candidates that the constraint scales are taken from. */
@@ -76,6 +78,23 @@ export interface RunOptions {
    * are taken from a random sample.
    */
   scales?: (number | null)[];
+  /** Adds `population` to the result: what the method keeps at the end of the run. */
+  population?: boolean;
+}
+
+/** One member of the population that a method keeps at the end of a run, as the method saw it. */
+export interface Member {
+  /** ypea's rank: 0 for the best, and tied members share the lowest rank. */
+  rank: number;
+  /** The codes in [0, 1] that the method works on. */
+  codes: number[];
+  /** The codes decoded, by variable. */
+  solution: PlainSolution;
+  objective: number;
+  /** The total scaled violation: 0 when every constraint that is on holds. Infinite for a member the budget left unevaluated. */
+  violation: number;
+  /** Both sides of every constraint of the project, left then right, for a member that was evaluated: the breach in each constraint's own unit. Absent in runs stored before it was kept. */
+  sides?: number[];
 }
 
 function inspect(problem: Problem, solution: Solution): Inspection {
@@ -97,7 +116,7 @@ function inspect(problem: Problem, solution: Solution): Inspection {
  * has its own generator stream, so it changes neither the run nor the evaluation count. A
  * constraint that is off takes no part in the sample and gets null.
  */
-function sampleScales(problem: Problem, baseSeed: number, runIndex: number): (number | null)[] {
+export function sampleScales(problem: Problem, baseSeed: number, runIndex: number): (number | null)[] {
   const count = problem.constraints.length;
   if (count === 0) return [];
   const rng = new Rng(philox(runIndex >>> 0, 0xfffffffe, baseSeed >>> 0)[0]);
@@ -135,7 +154,16 @@ export function runProject(project: Project, options: RunOptions = {}) {
     });
   };
 
-  const iterate = method.start({ rng: new Rng(seed), evaluator, dim: problem.dim, settings, budget });
+  const ctx: Context = { rng: new Rng(seed), evaluator, dim: problem.dim, settings, budget };
+  if (settings.x0 === "baseline") {
+    if (!project.baseline) throw new Error("This solver starts from the baseline, and the project has no baseline. Store one under Test a Candidate, or turn the start from the baseline off.");
+    // the codes of ypea's Problem.encode, the same on both sides for every type of variable
+    ctx.x0 = problem.encode(problem.fromPlain(project.baseline.solution));
+  }
+  if (method.params.heuristic?.kind === "heuristic") {
+    ctx.heuristic = resolveHeuristic(settings.heuristic, project.data, problem.variables, settings as unknown as ConstructionOptions);
+  }
+  const iterate = method.start(ctx);
   report();
   while (!evaluator.done) {
     const before = evaluator.nfe;
@@ -158,8 +186,9 @@ export function runProject(project: Project, options: RunOptions = {}) {
     return { label: other.label, objective, feasible: seen?.feasible, difference: evaluator.bestF - objective };
   };
   return {
-    // feasible means every constraint that is on holds in its own unit, which is what the user is shown
-    status: best.feasible ? "Best feasible solution found" : "No feasible solution found",
+    // feasible means every constraint that is on holds in its own unit, which is what the user is shown.
+    // A feasible best whose objective is not finite is no result: no feasible candidate gave a finite value (owner decision 6).
+    status: !best.feasible ? "No feasible solution found" : Number.isFinite(evaluator.bestF) ? "Best feasible solution found" : "No finite objective value was found",
     best: {
       objective: evaluator.bestF,
       violation: evaluator.bestV,
@@ -182,7 +211,22 @@ export function runProject(project: Project, options: RunOptions = {}) {
     scales,
     versions: { app: APP_VERSION, ypeaTested: YPEA_TESTED },
     timeMs: performance.now() - started,
+    ...(options.population && ctx.population ? { population: membersOf(problem, evaluator, ctx.population()) } : {}),
   };
+}
+
+/** The members of a population, read after the run. Nothing here draws a number or counts an evaluation. */
+function membersOf(problem: Problem, evaluator: Evaluator, pop: Population): Member[] {
+  const rank = ranks(evaluator, pop), { dim } = problem, count = problem.constraints.length;
+  return Array.from({ length: pop.n }, (_, i) => ({
+    rank: rank[i],
+    codes: Array.from(pop.X.subarray(i * dim, (i + 1) * dim)),
+    solution: problem.named(problem.decode(pop.X, i * dim)),
+    objective: pop.F[i],
+    violation: pop.V[i],
+    // read again from the definition, outside the evaluator, so nothing is counted
+    ...(Number.isFinite(pop.V[i]) && count > 0 ? { sides: Array.from(problem.sides(problem.decode(pop.X, i * dim), new Float64Array(2 * count), true)) } : {}),
+  }));
 }
 
 export type RunResult = ReturnType<typeof runProject>;

@@ -1,0 +1,1699 @@
+{
+ "runs": [
+  {
+   "name": "ipop_sphere",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {}
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {},
+     "budget": 3011,
+     "seed": 191
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {}
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {},
+     "budget": 4011,
+     "seed": 192
+    }
+   }
+  },
+  {
+   "name": "ipop_plateau_half",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "pop_size_factor": 1.5,
+     "max_restarts": 3
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       3
+      ],
+      "lb": -1,
+      "ub": 1
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x) * 0"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "pop_size_factor": 1.5,
+      "max_restarts": 3
+     },
+     "budget": 3011,
+     "seed": 193
+    }
+   }
+  },
+  {
+   "name": "ipop_plateau",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 2,
+     "tol_fun": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       5
+      ],
+      "lb": -1,
+      "ub": 1
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x) * 0"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 2,
+      "tol_fun": 0
+     },
+     "budget": 3011,
+     "seed": 194
+    }
+   }
+  },
+  {
+   "name": "constrained_ipop",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "sigma0": 0.3
+    }
+   },
+   "scales": [
+    1.75,
+    120.0,
+    0.6
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "Constrained parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       4
+      ],
+      "lb": -3,
+      "ub": 5
+     },
+     {
+      "name": "y",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 4
+     }
+    ],
+    "functions": "def spread(a):\n    total = 0\n    for i in range(len(a) - 1):\n        d = a[i + 1] - a[i]\n        total += d * d\n    return total\n",
+    "objective": {
+     "sense": "min",
+     "source": "(x[0] - 2) * (x[0] - 2) + (x[1] - 1) * (x[1] - 1) + spread(x) + (y - 1.5) * (y - 1.5)"
+    },
+    "constraints": [
+     {
+      "name": "sum",
+      "left": "x[0] + x[1]",
+      "op": "<=",
+      "right": "2"
+     },
+     {
+      "name": "floor",
+      "left": "x[2] * 100",
+      "op": ">=",
+      "right": "50 + y"
+     },
+     {
+      "name": "tie",
+      "left": "x[3] - x[2]",
+      "op": "==",
+      "right": "y / 4",
+      "tolerance": 0.05
+     }
+    ],
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "sigma0": 0.3
+     },
+     "budget": 3015,
+     "seed": 195
+    }
+   }
+  },
+  {
+   "name": "ipop_sphere_s01",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 1
+    }
+   }
+  },
+  {
+   "name": "ipop_sphere_s02",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 2
+    }
+   }
+  },
+  {
+   "name": "ipop_sphere_s03",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 3
+    }
+   }
+  },
+  {
+   "name": "ipop_sphere_s04",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 4
+    }
+   }
+  },
+  {
+   "name": "ipop_sphere_s05",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 5
+    }
+   }
+  },
+  {
+   "name": "ipop_sphere_s06",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 6
+    }
+   }
+  },
+  {
+   "name": "ipop_sphere_s07",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 7
+    }
+   }
+  },
+  {
+   "name": "ipop_sphere_s08",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 8
+    }
+   }
+  },
+  {
+   "name": "ipop_sphere_s09",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 9
+    }
+   }
+  },
+  {
+   "name": "ipop_sphere_s10",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 10
+    }
+   }
+  },
+  {
+   "name": "ipop_sphere_s11",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 11
+    }
+   }
+  },
+  {
+   "name": "ipop_sphere_s12",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 12
+    }
+   }
+  },
+  {
+   "name": "ipop_sphere_s13",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 13
+    }
+   }
+  },
+  {
+   "name": "ipop_sphere_s14",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 14
+    }
+   }
+  },
+  {
+   "name": "ipop_sphere_s15",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 15
+    }
+   }
+  },
+  {
+   "name": "ipop_sphere_s16",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 16
+    }
+   }
+  },
+  {
+   "name": "ipop_sphere_s17",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 17
+    }
+   }
+  },
+  {
+   "name": "ipop_sphere_s18",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 18
+    }
+   }
+  },
+  {
+   "name": "ipop_sphere_s19",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 19
+    }
+   }
+  },
+  {
+   "name": "ipop_sphere_s20",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 20
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock_s01",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 1
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock_s02",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 2
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock_s03",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 3
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock_s04",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 4
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock_s05",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 5
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock_s06",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 6
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock_s07",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 7
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock_s08",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 8
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock_s09",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 9
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock_s10",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 10
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock_s11",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 11
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock_s12",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 12
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock_s13",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 13
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock_s14",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 14
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock_s15",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 15
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock_s16",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 16
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock_s17",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 17
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock_s18",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 18
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock_s19",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 19
+    }
+   }
+  },
+  {
+   "name": "ipop_rosenbrock_s20",
+   "ypea": {
+    "class": "IPOPCMAES",
+    "kwargs": {
+     "max_restarts": 0
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "IPOPCMAES parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "ipop_cmaes",
+     "settings": {
+      "max_restarts": 0
+     },
+     "budget": 4000,
+     "seed": 20
+    }
+   }
+  }
+ ]
+}

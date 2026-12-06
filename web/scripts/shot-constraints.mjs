@@ -97,7 +97,7 @@ try {
       await field("Name", card(2)).fill("Few items");
       await field("Left side", card(2)).fill("sum(take)");
       await field("Right side", card(2)).fill("3");
-      await field("Check this constraint", card(2)).uncheck();
+      await field("Enabled", card(2)).uncheck();
       await shot("constraint-off-in-the-form", card(2));
       if (width < 1180) {
         await button("Show the parts of the project").click();

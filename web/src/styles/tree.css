@@ -1,0 +1,20 @@
+/* The project as a tree in the sidebar, and the tables whose rows open their items (owner decision 44). Tokens only. */
+
+/* The tree: each level is indented by one toggle, and a node without children keeps the place of a toggle, so that names line up. */
+.tree ul { padding-inline-start: var(--space-md); }
+.tree-row { display: flex; align-items: center; gap: var(--space-2xs); }
+.tree-row > .nav-item { flex: 1; min-inline-size: 0; }
+/* The toggle looks like the house quiet icon button, as small as the icon of a node, so that the names keep their indent.
+   It is for the pointer: the keyboard opens and closes a node with the arrow keys on the node (S9.1). */
+.tree-toggle { flex: none; inline-size: var(--icon-md); block-size: var(--icon-md); min-block-size: 0; color: var(--ink-3); cursor: pointer; }
+.tree-toggle .icon { inline-size: var(--icon-sm); block-size: var(--icon-sm); transition: rotate var(--duration-fast) var(--ease); }
+.tree-toggle[data-open="true"] .icon { rotate: 90deg; }
+.part-name { display: inline-flex; align-items: center; gap: var(--space-xs); }
+.part-name .icon { inline-size: var(--icon-sm); block-size: var(--icon-sm); color: var(--ink-3); }
+
+/* Every page heading carries the icon of its node. */
+.panel h3:has(> .icon) { display: flex; align-items: center; gap: var(--space-xs); }
+.panel h3 > .icon { inline-size: var(--icon-md); block-size: var(--icon-md); color: var(--ink-3); }
+
+/* Pages that are ordinary forms keep the width of a form, and lists, tables, code and charts take the room (owner feedback F20). */
+.panel[data-page="overview"] > section:first-child, .panel[data-page^="variable."] > section, .panel[data-page="view"] > section { max-inline-size: var(--form); }

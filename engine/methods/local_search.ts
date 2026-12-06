@@ -4,7 +4,7 @@
 
 import type { Population } from "../evaluator.ts";
 import { ProblemNeighborhood } from "../neighborhoods.ts";
-import { argsort, type Context, type ParamSpec, randomPopulation, take, type VariableKind } from "./common.ts";
+import { argsort, type Context, initialPopulation, type ParamSpec, randomPopulation, take, type VariableKind } from "./common.ts";
 
 /** Every kind of variable has moves of its own. */
 export const ALL_KINDS: VariableKind[] = ["real", "integer", "binary", "ordering"];
@@ -21,11 +21,11 @@ export const localParams = (step: number, stepHelp: string): Record<string, Para
 
 /** The settings of the solvers that run a descent: Hill Climbing, Variable Neighborhood Search and Iterated Local Search. */
 export const descentParams: Record<string, ParamSpec> = {
-  strategy: {
+  improvement: {
     kind: "choice", default: "first", options: ["first", "best"],
     help: "Which better neighbor is taken. With first, neighbors are tried in random order and the first better one is taken. With best, all are tried and the best is taken.",
   },
-  batch: { kind: "number", default: 10, min: 1, max: 1e6, integer: true, help: "Neighbors tried together with the first strategy." },
+  batch: { kind: "number", default: 10, min: 1, max: 1e6, integer: true, help: "Neighbors tried together with the first improvement." },
   step_min: { kind: "number", default: 1e-8, min: 1e-12, max: 1, help: "Smallest step of decimal numbers. Where no neighbor is better, the step is halved down to this. Not above the step." },
 };
 
@@ -50,6 +50,11 @@ export class LocalSearch {
     this.step = step as number;
     this.candidateSize = candidate_size as number;
     this.nb = new ProblemNeighborhood(ctx.evaluator.problem.variables, { realMoves: real_moves as "coordinate" | "gaussian", step: this.step, inversionAttribute });
+  }
+
+  /** The first solution, evaluated: x0 when the run has one (ypea's initial_population(1)), else random. */
+  first(): Population {
+    return initialPopulation(this.ctx, 1);
   }
 
   /** One random solution, evaluated. */
@@ -87,11 +92,11 @@ export class LocalSearch {
    * list is sampled batch by batch, so a pass that finds an improvement early draws only what
    * it evaluates. The draws of a batch happen when the batch is asked for.
    */
-  *chunks(pop: Population, strategy: string, batch: number, level: number | null = null): Generator<Float64Array[], undefined, void> {
+  *chunks(pop: Population, improvement: string, batch: number, level: number | null = null): Generator<Float64Array[], undefined, void> {
     const { rng } = this.ctx, code = pop.X, values = this.nb.values(code), size = this.nb.passSize(values, level);
-    if (strategy === "best" || size <= this.candidateSize) {
-      const { codes } = this.nb.candidates(code, values, this.candidateSize, rng, level, strategy === "first");
-      const count = strategy === "best" ? Math.max(codes.length, 1) : batch;
+    if (improvement === "best" || size <= this.candidateSize) {
+      const { codes } = this.nb.candidates(code, values, this.candidateSize, rng, level, improvement === "first");
+      const count = improvement === "best" ? Math.max(codes.length, 1) : batch;
       for (let start = 0; start < codes.length; start += count) yield codes.slice(start, start + count);
       return;
     }
@@ -104,14 +109,14 @@ export class LocalSearch {
   }
 
   /** One pass over the neighbors of `pop`: the first better one or the best one. Null at a local optimum. */
-  improve(pop: Population, strategy: string, batch: number, level: number | null): Population | null {
+  improve(pop: Population, improvement: string, batch: number, level: number | null): Population | null {
     const { evaluator: ev, dim } = this.ctx;
-    for (const codes of this.chunks(pop, strategy, batch, level)) {
+    for (const codes of this.chunks(pop, improvement, batch, level)) {
       if (ev.done) return null;
       const trial = this.evaluate(codes);
       let i = argsort(ev, trial)[0];
       if (!this.better(trial, i, pop)) continue;
-      if (strategy === "first") for (i = 0; !this.better(trial, i, pop);) i++;
+      if (improvement === "first") for (i = 0; !this.better(trial, i, pop);) i++;
       return take(trial, [i], dim);
     }
     return null;
@@ -127,7 +132,7 @@ export class LocalSearch {
     for (;;) {
       let level = 0;
       while (level < levels.length && !ev.done) {
-        const next = this.improve(pop, settings.strategy as string, settings.batch as number, levels[level]);
+        const next = this.improve(pop, settings.improvement as string, settings.batch as number, levels[level]);
         if (next) [pop, level] = [next, 0];
         else level++;
       }

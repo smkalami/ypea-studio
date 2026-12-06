@@ -51,3 +51,12 @@ export function show(value: unknown): string {
 /** A whole number with separators between the thousands. */
 export const count = (n: unknown) => (typeof n === "number" ? n.toLocaleString("en-US") : String(n));
 export const withUnit = (value: unknown, unit?: string) => `${show(value)}${unit ? ` ${unit}` : ""}`;
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const two = (n: number) => String(n).padStart(2, "0");
+/** A moment as "November 26, 2026, 09:05", in local time. Undefined when it is not a date. The app writes dates the same way. */
+export function dateText(value: number | string | Date | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? undefined : `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}, ${two(d.getHours())}:${two(d.getMinutes())}`;
+}

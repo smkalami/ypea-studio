@@ -7,8 +7,11 @@ import { parseProject, type Project } from "../engine/project.ts";
 import { deriveSeed } from "../engine/rng.ts";
 import { runProject } from "../engine/run.ts";
 import { historyFigure } from "./figures/build.ts";
-import { escapeHtml, html } from "./report-html.ts";
-import { breach, difference, reportHtml, ruleWords } from "./report.ts";
+import { describe, gapToReference } from "./data.ts";
+import { testsOf } from "./stats.ts";
+import { dateText, escapeHtml, html, show } from "./report-html.ts";
+import { breach, difference, experimentReportHtml, NOT_FINITE, OUTCOME_WORDS, outcomeOf, reportHtml, ruleWords } from "./report.ts";
+const linefit = JSON.parse(readFileSync(new URL("../examples/linefit.json", import.meta.url), "utf8"));
 
 const examples = new URL("../examples/", import.meta.url);
 const names = readdirSync(examples).filter((f) => f.endsWith(".json"));
@@ -18,7 +21,7 @@ const runs = (name: string, project: Project, count = 3) => ({ name, project, re
 const withSolver = (project: Project, method: string): Project => ({ ...project, run: { method, settings: {}, budget: project.run.budget, seed: project.run.seed } });
 
 const TAGS = new Set("!doctype html head meta title style body main header section footer h1 h2 h3 p dl dt dd table caption thead tbody tr th td code pre ul li figure figcaption div svg g line text path circle rect strong".split(" "));
-const ATTRIBUTES = new Set("lang charset name content http-equiv class id scope colspan viewBox role aria-labelledby aria-hidden x y x1 x2 y1 y2 cx cy r rx width height d transform text-anchor stroke-dasharray fill stroke stroke-width stroke-linecap stroke-linejoin fill-opacity paint-order font-size font-weight data-series data-tick".split(" "));
+const ATTRIBUTES = new Set("lang charset name content http-equiv class id scope colspan viewBox role aria-labelledby aria-hidden x y x1 x2 y1 y2 cx cy r rx width height d transform text-anchor stroke-dasharray fill stroke stroke-width stroke-linecap stroke-linejoin fill-opacity paint-order font-size font-family font-weight data-series data-tick data-mark".split(" "));
 const POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">`;
 
 /**
@@ -75,14 +78,14 @@ for (const file of names) {
     for (const v of project.variables) has(v.name);
     for (const c of result.best.constraints) has(c.name);
     assert.equal(page.includes("<h3>Constraints</h3>\n<table>\n<thead><tr><th scope=\"col\">Constraint</th><th scope=\"col\">Value</th>"), result.best.constraints.length > 0);
-    assert.equal(page.includes("In use today (baseline): "), result.baseline !== undefined);
-    assert.equal(page.includes("Difference from what is in use today"), result.baseline !== undefined);
-    assert.equal(page.includes("Known answer (reference): "), result.reference !== undefined);
-    assert.equal(page.includes("Difference from the known answer"), result.reference !== undefined);
+    assert.equal(page.includes("Baseline: "), result.baseline !== undefined);
+    assert.equal(page.includes("Difference from the baseline"), result.baseline !== undefined);
+    assert.equal(page.includes("Reference solution: "), result.reference !== undefined);
+    assert.equal(page.includes("Difference from the reference solution"), result.reference !== undefined);
     assert.ok(page.includes("<dt>Evaluations</dt><dd>400 of 400</dd>"));
     assert.match(page, /<dt>Time<\/dt><dd>\d+(\.\d)? m?s<\/dd>/);
     // one run, with its seed
-    has(`This is one run of a randomized solver (${METHODS[project.run.method].name}) with a recorded seed (base seed ${project.run.seed}, run 0).`);
+    has(`This is one run of a randomized solver (${METHODS[project.run.method].name}) with a recorded seed (base seed ${project.run.seed}).`);
     // the definition and the experiment
     has(project.objective.source);
     for (const c of project.constraints ?? []) has(`${c.left} ${c.op} ${c.right}`);
@@ -94,23 +97,48 @@ for (const file of names) {
     // drawings: the history always, and the drawing of the solution when the project has a view
     const pictures = page.match(/<svg /g)?.length ?? 0;
     assert.equal(pictures, project.view ? 2 : 1);
-    assert.equal(page.match(/<svg viewBox="0 0 440 [\d.]+" role="img" aria-labelledby="[\w-]+" font-size="12"><title id="[\w-]+">[^<]+<\/title><rect width="440" height="[\d.]+" fill="#ffffff"\/>/g)?.length, pictures, "every picture has its words");
+    assert.equal(page.match(/<svg viewBox="0 0 440 [\d.]+" role="img" aria-labelledby="[\w-]+" font-size="12" font-family="[^"]+"><title id="[\w-]+">[^<]+<\/title><rect width="440" height="[\d.]+" fill="#ffffff"\/>/g)?.length, pictures, "every picture has its words");
     assert.equal(page.match(/<figcaption>/g)?.length, pictures);
     // the same input gives the same text
     assert.equal(reportHtml({ project, result, finished: new Date(2026, 10, 26, 9, 5) }), page);
   });
 }
 
-test("data tables show their size and their first rows only", () => {
+test("data tables show their size and up to 50 rows", () => {
   const project = quick(example("tsp.json")), page = reportHtml({ project, result: runProject(project) });
   const cities = project.data!.find((t) => t.kind === "columns")!, distance = project.data!.find((t) => t.kind === "matrix")!;
   const rows = (cities as any).columns[0].values.length;
-  assert.ok(rows > 5);
-  assert.ok(page.includes(`</code>: ${rows} rows and 2 columns. The first 5 rows are shown.`));
+  // 30 cities: every row is shown, and of the 30 by 30 table of distances the first 8 columns
+  assert.equal(rows, 30);
+  assert.ok(page.includes(`</code>: ${rows} rows and 2 columns. All of it is shown.`));
   assert.ok(page.includes(`a table of ${(distance as any).values.length} rows by ${(distance as any).values.length} columns`));
-  assert.ok(page.includes("The first 5 rows and 8 columns are shown."));
-  assert.ok(page.length < 40_000, "not thousands of rows");
+  assert.ok(page.includes(`The first ${rows} rows and 8 columns are shown.`));
   assert.ok(page.includes("The date of the run was not recorded."));
+  // 70 rows: the first 50
+  const long = parseProject({
+    format: "ypea-studio-project", version: 1, name: "Long",
+    data: [{ name: "t", kind: "columns", columns: [{ name: "a", values: Array.from({ length: 70 }, (_, i) => i) }] }],
+    variables: [{ name: "x", type: "real", shape: [], lb: 0, ub: 1 }],
+    objective: { sense: "min", source: "x * a[0]" },
+    run: { method: "random", settings: {}, budget: 50, seed: 1 },
+  });
+  const longPage = reportHtml({ project: long, result: runProject(long) });
+  assert.ok(longPage.includes("</code>: 70 rows and 1 column. The first 50 rows are shown."));
+  assert.equal(longPage.match(/<tr><th scope="row" class="num">\d+<\/th><td class="num">/g)?.length, 50);
+  assert.ok(page.length < 120_000, "not thousands of rows");
+});
+
+test("a vector and a number are listed with the data", () => {
+  const project = parseProject({
+    format: "ypea-studio-project", version: 1, name: "Vector and number",
+    data: [{ name: "w", kind: "vector", unit: "kg", values: [1, 2, 3, 4, 5, 6, 7] }, { name: "rate", kind: "number", unit: "1/year", value: 0.25 }],
+    variables: [{ name: "x", type: "real", shape: [7], lb: 0, ub: 1 }],
+    objective: { sense: "min", source: "sum(w * x) * rate" },
+    run: { method: "random", settings: {}, budget: 50, seed: 1 },
+  });
+  const page = reportHtml({ project, result: runProject(project) });
+  assert.ok(page.includes("<code>w</code>: a vector of 7 values, in kg. All of it is shown."));
+  assert.ok(page.includes("<p>Number <code>rate</code>: 0.25 1/year.</p>"));
 });
 
 test("the baseline and the reference are told apart, and a percent appears only when it means something", () => {
@@ -127,8 +155,8 @@ test("the baseline and the reference are told apart, and a percent appears only 
     return text.slice(text.indexOf("<main>"));
   };
   const lower = page(10, 40, 10);
-  assert.ok(lower.includes("<dt>In use today (baseline): Current settings</dt><dd>40 kPa^2</dd>\n<dt>Difference from what is in use today</dt><dd>-30 kPa^2 (75% lower), which is better</dd>"));
-  assert.ok(lower.includes("<dt>Known answer (reference): Least-squares line</dt><dd>10 kPa^2</dd>\n<dt>Difference from the known answer</dt><dd>None: the two values agree</dd>"));
+  assert.ok(lower.includes("<dt>Baseline: Current settings</dt><dd>40 kPa^2</dd>\n<dt>Difference from the baseline</dt><dd>-30 kPa^2 (75% lower), which is better</dd>"));
+  assert.ok(lower.includes("<dt>Reference solution: Least-squares line</dt><dd>10 kPa^2</dd>\n<dt>Difference from the reference solution</dt><dd>None: the two values agree</dd>"));
   assert.ok(page(50, 40, 10).includes("<dd>10 kPa^2 (25% higher), which is worse</dd>"));
   // a comparison value of zero, and values of opposite signs: no percent
   const zero = page(2, 0, -4);
@@ -160,32 +188,46 @@ test("a result that is not feasible says so, in words", () => {
   // the history of such a run holds no results, and the chart says it
   assert.ok(page.includes("No candidate was feasible during this run. The whole line is dashed"));
   // one line only, the dashed gray one, and the legend names it
-  assert.equal(page.match(/<path fill="none" stroke="#1d4ed8"/g), null);
-  assert.match(page, /<path fill="none" stroke="#475569" stroke-width="2" stroke-dasharray="6 4" d="M/);
-  assert.ok(page.includes(">Not a result: the best candidate breaks a constraint</text>"));
+  assert.equal(page.match(/<path fill="none" stroke="#2f5fbf"/g), null);
+  assert.match(page, /<path fill="none" stroke="#475569" stroke-width="1.8" stroke-dasharray="6.66 2.88" d="M/);
+  assert.ok(page.includes(">Not a result: breaks a constraint</text>"));
 });
 
 test("with a comparison: the table and the charts, with the count of feasible runs beside the numbers", () => {
   const knapsack = quick(example("knapsack.json"), 300);
   const impossible: Project = { ...knapsack, constraints: [...knapsack.constraints!, { name: "Impossible", left: "sum(take)", op: "<=", right: "-1" }] };
-  const own = runs("Own solver", knapsack), comparison = summarize([own, runs("Random search", withSolver(knapsack, "random"))]);
+  const own = runs("Own solver", knapsack), comparison = describe([own, runs("Random search", withSolver(knapsack, "random"))]);
   const page = reportHtml({ project: knapsack, result: own.results[0], comparison });
   assertInert(page);
-  assert.ok(page.includes("<h2>Comparison of experiments</h2>"));
-  assert.ok(page.includes("Every experiment was run 3 times, each run with its own seed and with the same budget of 300 evaluations."));
+  assert.ok(page.includes("<h2>Experiment</h2>"));
+  assert.ok(page.includes("Every solver was run 3 times, each run with its own seed and with the same budget of 300 evaluations."));
   for (const e of comparison.experiments) {
-    assert.ok(page.includes(`<th scope="row">${e.name}</th>\n<td>${METHODS[e.method].name}</td>\n<td>${e.feasibleRuns} of 3</td>\n<td>300 of 300</td>`));
-    assert.ok(page.includes(`<strong>${e.name}.</strong> Feasible runs: ${e.feasibleRuns} of 3.`));
+    assert.ok(page.includes(`<th scope="row">${e.name}</th>\n<td>${METHODS[e.method].name}</td>\n<td class="num">${e.feasibleRuns} of 3</td>\n<td class="num">300</td>`));
+    // the columns of the table in the app: best, median, mean, standard deviation, worst, quartiles
+    const s = e.spread!, o = e.objective!, sd = s.sd === undefined ? "One run" : show(s.sd);
+    assert.ok(page.includes([o.best, o.median, s.mean].map((v) => `<td class="num">${show(v)}</td>`).join("") + `<td class="num">${sd}</td><td class="num">${show(s.worst)}</td><td class="num">${show(o.q1)} to ${show(o.q3)}</td>`), e.name);
+    // the gap of the median to the reference, which the knapsack has
+    assert.ok(page.includes(`<td class="num">${show(o.q1)} to ${show(o.q3)}</td><td class="num">${show(gapToReference(o.median, comparison.reference!, comparison.sense))}</td>`), e.name);
+    assert.ok(page.includes(`${e.name}: the median went from`) && page.includes(`${e.name}: 3 counted runs, lowest`), e.name);
   }
-  assert.equal(page.match(/<svg /g)?.length, 2 + comparison.experiments.filter((e) => e.feasibleRuns > 0).length);
-  // no verdict of any kind
-  assert.doesNotMatch(page.replace("They name no winner and they are not a test of significance", ""), /winner|significan|p-value|p =|outperform|wins\b|ranked|rank\b/i);
-  assert.equal(reportHtml({ project: knapsack, result: own.results[0] }).includes("Comparison of experiments"), false);
+  assert.ok(comparison.reference !== undefined && page.includes("Gap to reference ($)"));
+  // the drawing, the history, then the four charts of the experiment
+  assert.equal(page.match(/<svg /g)?.length, 6);
+  // the tests are in their own part, with the test named and SciPy's rule for the p-value
+  const at = page.indexOf("<h3>Statistical tests</h3>"), tests = testsOf(comparison);
+  assert.ok(at > 0 && page.includes("Wilcoxon rank-sum test (Mann-Whitney U), two-sided"));
+  comparison.experiments.forEach((e, i) => {
+    if (i !== tests.best) assert.ok(page.includes(`<td class="num">${show(tests.tests[i]!.u)}</td><td class="num">${show(Number(tests.tests[i]!.p.toPrecision(4)))}</td><td>Exact</td>`), e.name);
+  });
+  // before that part, no verdict of any kind
+  assert.doesNotMatch(page.slice(0, at).replace("and name no winner", ""), /winner|significan|p-value|p =|outperform|wins\b|ranked|rank\b/i);
+  assert.equal(reportHtml({ project: knapsack, result: own.results[0] }).includes("<h2>Experiment</h2>"), false);
 
-  const none = summarize([runs("Never feasible", impossible)]);
+  const none = describe([runs("Never feasible", impossible)]);
   const empty = reportHtml({ project: impossible, result: runProject(impossible), comparison: none });
-  assert.ok(empty.includes(`<td>0 of 3</td>\n<td>300 of 300</td>\n<td colspan="3">No numbers, because no run was feasible</td>`));
-  assert.ok(empty.includes("No experiment has a feasible run, so there is no chart."));
+  assert.ok(empty.includes(`<td class="num">0 of 3</td>\n<td class="num">300</td>\n<td colspan="7">No numbers, because no run was feasible with a finite value</td>`));
+  assert.ok(empty.includes("No solver has a counted run, so there is no chart."));
+  assert.equal(empty.includes("<h3>Statistical tests</h3>"), false);
 });
 
 test("the history of a run is two lines: results, and values of candidates that break a constraint", () => {
@@ -214,6 +256,26 @@ test("better and worse are said only of two feasible solutions", () => {
   assert.equal(difference(8, other, "min", false, "km"), "-2 km (20% lower)");
   assert.equal(difference(8, { ...other, feasible: false }, "min", true, "km"), "-2 km (20% lower)");
   assert.equal(difference(10, { ...other, difference: 0 }, "min", true), "None: the two values agree");
+});
+
+test("a value that is not finite is not comparable, and a run is a success only with a finite objective", () => {
+  const not = "Not comparable: a value is not a finite number";
+  // the case of the scenario walk: a baseline of -Infinity against 10.74 was called "the two values agree"
+  assert.equal(difference(10.74, { objective: -Infinity, difference: Infinity }, "min", true), not);
+  assert.equal(difference(Infinity, { objective: NaN, difference: NaN }, "min", true), not);
+  assert.equal(difference(Infinity, { objective: 10, difference: Infinity }, "min", true), not);
+  assert.equal(difference(10, { objective: null, difference: null }, "min", true), "Not available");
+  assert.equal(outcomeOf({ feasible: true, objective: 617 }), "found");
+  assert.equal(outcomeOf({ feasible: true, objective: Infinity }), "not finite");
+  assert.equal(outcomeOf({ feasible: true, objective: NaN }), "not finite");
+  assert.equal(outcomeOf({ feasible: false, objective: Infinity }), "infeasible");
+  const project = parseProject({ ...linefit, objective: { ...linefit.objective, source: "ops.log(-1 - offset * offset)" } });
+  const result = runProject(project);
+  assert.equal(result.status, OUTCOME_WORDS["not finite"]);
+  const page = reportHtml({ project, result });
+  assert.ok(page.includes(`<p class="outcome">No finite objective value was found.</p>`));
+  assert.ok(page.includes(NOT_FINITE));
+  assert.doesNotMatch(page, /the two values agree/);
 });
 
 test("a breach is phrased in the unit, with a percentage of the limit unless the limit is zero", () => {
@@ -412,4 +474,37 @@ test("a hostile stored result cannot run script either", () => {
   const page = reportHtml({ project, result, comparison });
   assertInert(page);
   assert.ok(page.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+});
+
+test("one date format: the report and the app write a moment the same way", () => {
+  assert.equal(dateText(new Date(2026, 10, 26, 9, 5)), "November 26, 2026, 09:05");
+  assert.equal(dateText("not a date"), undefined);
+  const project = quick(example("knapsack.json"));
+  assert.ok(reportHtml({ project, result: runProject(project), finished: new Date(2026, 10, 26, 9, 5) }).includes("The run finished on November 26, 2026, 09:05."));
+});
+
+test("the report of an experiment: its numbers, charts and tests, what ran with every seed and readable setting names, and the definition", () => {
+  const knapsack = quick(example("knapsack.json"), 300);
+  const own = runs("GA 1", knapsack), random = runs("Random Search (reference)", withSolver(knapsack, "random"));
+  const comparison = describe([own, random]);
+  const ran = [own, random].map((e) => ({ name: e.name, method: e.results[0].method, settings: e.results[0].settings, seed: e.results[0].seed.base, seeds: e.results.map((r) => r.seed.run) }));
+  const page = experimentReportHtml({ project: knapsack, comparison, ran, finished: 0, versions: own.results[0].versions, number: 4 });
+  assertInert(page);
+  assert.ok(page.includes("<title>0/1 knapsack: experiment 4 report</title>") && page.includes("Report of Experiment 4: 2 solvers, each run 3 times."));
+  assert.ok(page.includes("<h2>Experiment</h2>") && page.includes("<h3>Statistical tests</h3>") && page.includes("<h2>What Ran</h2>"));
+  assert.ok(page.includes(`<dt>Seeds of runs 0 to 2</dt><dd>${[0, 1, 2].map((k) => deriveSeed(knapsack.run.seed, k)).join(", ")}</dd>`));
+  // a setting by its readable name, with ypea's key beside it
+  assert.ok(page.includes("<th scope=\"row\">Population size <code>pop_size</code></th>"));
+  // the definition, without the scales of one run, because each run has its own
+  assert.ok(page.includes("<h2>Definition</h2>") && page.includes("<th scope=\"col\">In these runs</th>") && !page.includes("Scale in this run"));
+  assert.equal(page.match(/<svg /g)?.length, 4);
+});
+
+test("the report of a run draws the solution when the project has a view", () => {
+  const knapsack = quick(example("knapsack.json"), 300);
+  assert.ok(knapsack.view);
+  const page = reportHtml({ project: knapsack, result: runProject(knapsack) });
+  assert.ok(page.includes("<title id=\"drawing-title\">") && page.includes("items are chosen"));
+  const { view: _, ...plain } = knapsack;
+  assert.equal(reportHtml({ project: plain, result: runProject(plain) }).includes("drawing-title"), false);
 });

@@ -8,17 +8,23 @@ import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/components.css";
 import "./styles/app.css";
-import { Alert, Checkbox, Disclosure, IconButton, Loading, Select, ThemeSwitch } from "./ui/controls.tsx";
-import { ConfirmDialog, NameDialog } from "./ui/Dialog.tsx";
+import { Code } from "./ui/Code.tsx";
+import { Alert, Checkbox, Disclosure, IconButton, Loading, type Option, Select, ThemeSwitch } from "./ui/controls.tsx";
+import { ConfirmDialog, NameDialog, PickerDialog } from "./ui/Dialog.tsx";
 import { CheckField, Field, FileButton, Num, Pick, Problems } from "./ui/fields.tsx";
 import { Icon, type IconName } from "./ui/Icon.tsx";
+import { Grip, moved, useReorder } from "./ui/Reorder.tsx";
 import { startTooltips } from "./ui/tooltip.ts";
 
 const ICONS: IconName[] = [
   "check", "chevron-down", "chevron-left", "chevron-right", "circle-check", "circle-exclamation-point", "copy", "download", "info",
   "loader-circle", "menu", "monitor", "moon", "pencil", "play", "plus", "square", "sun", "trash", "triangle-exclamation-point", "upload", "x",
 ];
-const FRUIT = [{ value: "a", label: "First choice" }, { value: "b", label: "Second choice" }, { value: "c", label: "A third choice with a longer name" }];
+const KINDS: Option[] = [
+  { value: "real", label: "A number in a range", description: "A temperature between 20 and 90.", icon: "type-real" },
+  { value: "permutation", label: "An order of items", description: "The order in which cities are visited.", icon: "type-permutation" },
+];
+const FRUIT: Option[] = [{ value: "a", label: "First choice", icon: "target" }, { value: "b", label: "Second choice" }, { value: "c", label: "A third choice with a longer name" }];
 
 function Part({ heading, note, children }: { heading: string; note?: string; children: ReactNode }) {
   return (
@@ -33,10 +39,14 @@ function Part({ heading, note, children }: { heading: string; note?: string; chi
 function Catalog() {
   const [choice, setChoice] = useState("a");
   const [number, setNumber] = useState<unknown>(12.5);
+  const [code, setCode] = useState("sum((pressure - offset)\n  ** )");
   const [checked, setChecked] = useState(true);
   const [dialog, setDialog] = useState<ReactNode>();
   const [last, setLast] = useState("");
   const [current, setCurrent] = useState("variables");
+  const [kind, setKind] = useState("real");
+  const [order, setOrder] = useState(["Total weight", "Total volume", "Seven items"]);
+  const reorder = useReorder((from, to) => setOrder(moved(order, from, to)));
   const direction = () => (document.documentElement.dir = document.documentElement.dir === "rtl" ? "ltr" : "rtl");
 
   return (
@@ -89,7 +99,7 @@ function Catalog() {
           {(tie) => <textarea {...tie} className="textarea" rows={2} defaultValue="Several lines of plain text." />}
         </Field>
         <Field label="Code field" className="wide" issues={[{ where: "", message: "Expected a value here.", line: 2, column: 6 }]}>
-          {(tie) => <textarea {...tie} className="textarea code" rows={3} spellCheck={false} defaultValue={"sum((pressure - offset)\n  ** )"} />}
+          {(tie) => <Code tie={tie} mode="lines" rows={3} value={code} onChange={setCode} names={{ variables: ["offset"], data: ["pressure"], functions: [] }} issues={[{ where: "", message: "Expected a value here.", line: 2, column: 6 }]} />}
         </Field>
         <div className="row">
           <Field label="Name of column 0" hint={<>2 places still use the old name <code>weight</code>. <button type="button" className="btn btn-quiet btn-compact">Rename there too</button></>}>
@@ -116,6 +126,9 @@ function Catalog() {
           <Field label="Disabled">
             {(tie) => <Select {...tie} value="b" options={FRUIT} onChange={() => {}} disabled />}
           </Field>
+          <Field label="With descriptions">
+            {(tie) => <Select {...tie} value={kind} options={KINDS} onChange={setKind} />}
+          </Field>
           <Pick label="A name that is gone" value="old_name" options={["offset", "gain"]} onChange={() => {}} />
           <Pick label="Nothing to choose" value="" options={[]} onChange={() => {}} />
         </div>
@@ -128,7 +141,7 @@ function Catalog() {
           <label className="check"><Checkbox checked disabled readOnly />Disabled</label>
         </div>
         <CheckField label="elitism" hint="A setting with its help below." checked={checked} onChange={setChecked} />
-        <CheckField label="Check this constraint" hint="A check box that turns a part of the project on and off. The item it belongs to says in words when it is off." checked={checked} onChange={setChecked} />
+        <CheckField label="Enabled" hint="A check box that turns a part of the project on and off. The item it belongs to says in words when it is off." checked={checked} onChange={setChecked} />
       </Part>
 
       <Part heading="Disclosure">
@@ -167,6 +180,17 @@ function Catalog() {
           >
             Ask before removing something that is used
           </button>
+          <button
+            type="button" className="btn btn-secondary"
+            onClick={() => setDialog(
+              <PickerDialog
+                heading="What are you deciding?" value={kind} onPick={setKind} onClose={() => setDialog(undefined)}
+                groups={[{ title: "Numbers", text: "One sentence on the group.", choices: KINDS.map((k) => ({ value: k.value, icon: k.icon!, title: k.label, text: k.description })) }]}
+              />,
+            )}
+          >
+            Browse choices
+          </button>
         </div>
       </Part>
 
@@ -192,7 +216,8 @@ function Catalog() {
         <div className="run-status" data-state="error"><Icon name="circle-exclamation-point" /><p>This project cannot run yet. Add at least one variable.</p></div>
         <p className="outcome feasible"><Icon name="circle-check" />Best feasible solution found.</p>
         <p className="outcome"><Icon name="triangle-exclamation-point" />No feasible solution found.</p>
-        <span className="saving" data-state="saved"><Icon name="check" />All changes saved</span>
+        <p className="outcome failed"><Icon name="circle-exclamation-point" />No finite objective value was found.</p>
+        <span className="saving" data-state="saved"><Icon name="check" />Saved in this browser</span>
         <span className="saving" data-state="saving"><Icon name="loader-circle" />Saving</span>
         <span className="saving" data-state="failed"><Icon name="circle-exclamation-point" />Could not save. Download the project to keep it.</span>
       </Part>
@@ -235,6 +260,15 @@ function Catalog() {
           </div>
           <p>One item of a list that is being edited.</p>
         </fieldset>
+      </Part>
+
+      <Part heading="Reorder" note="Drag an item by its grip. The arrow buttons stay the way to move it with the keyboard.">
+        {order.map((name, i) => (
+          <fieldset key={name} className="item compact" {...reorder.item(i)}>
+            <legend className="visually-hidden">{name}</legend>
+            <div className="item-head"><Grip {...reorder.grip(i)} /><span className="item-title">{name}</span></div>
+          </fieldset>
+        ))}
       </Part>
 
       <Part heading="Sidebar navigation" note="The selected entry has a wash, accent text and more weight. Hover and focus look different from it and from each other.">

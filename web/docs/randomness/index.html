@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Randomness in metaheuristics: seeds, repeated runs, the median and the quartiles, and how to compare solvers fairly in YPEA Studio." />
+    %DOCS_HEAD%
+  </head>
+  <body>
+    <!-- A chapter of the documentation. The build puts the shared frame around it (docs-frame.ts). -->
+    %DOCS_TOP%
+        <p>
+          A metaheuristic makes random choices: where to start, which candidates to combine, which move to try. So its result is not
+          one fixed number. This chapter explains how to work with that honestly: how to repeat a run, why one run says little about
+          a solver, and what a fair comparison needs.
+        </p>
+
+        <h3 id="seed">A run can be repeated</h3>
+        <p>
+          Every random choice of a run comes from its seed. Studio stores the seed with every result, together with the solver, its
+          settings, the budget and the definition of the problem as it was at that moment. So a result is never just a number. It is
+          a number together with the recipe that produces it again.
+        </p>
+        <ul>
+          <li>The same project, solver, settings, budget and seed give the same run again. A colleague who opens your project file gets the same run too.</li>
+          <li>Later edits of the project never change what a stored result refers to. A result made before an edit is marked as belonging to an earlier definition.</li>
+          <li>The exported Python script repeats the run outside the app, with the same seed. <a href="./docs/export/">Chapter 16</a> says how closely the two agree.</li>
+        </ul>
+
+        <h3 id="sample">One run is one sample</h3>
+        <p>
+          Change the seed, and the same solver on the same problem ends somewhere else. In the knapsack example, the Genetic Algorithm
+          with seed 1 finds a value of 617 $. Ten runs with ten seeds gave values with a median of 610.5 $, and half of them between
+          589 and 617 $. Any single one of those runs could have been "the result".
+        </p>
+        <p>
+          So a single run answers one question: what can this solver find? It does not answer "is solver A better than solver B on my
+          problem?". If A reaches 617 in one run and B reaches 605 in one run, the difference may be the solvers or it may be luck. To
+          tell them apart, each solver must run several times, and the comparison must look at all the runs.
+        </p>
+        <figure class="drawing">
+          <img src="./docs-img/result-note.png" alt="A note under a result in Studio: This is one run of a randomized solver (Genetic Algorithm) with a recorded seed (seed 1, run 0). A run with another seed can give a different answer. Running again adds a new run and keeps this one. Beside it is the button Run again with a new seed." />
+          <figcaption>Studio says this under every result, and offers a new seed in one click.</figcaption>
+        </figure>
+
+        <h3 id="describe">Describing many runs</h3>
+        <p>
+          The results of repeated runs are a list of numbers. Three values describe such a list well, also when a few runs are very
+          bad or very good:
+        </p>
+        <ul>
+          <li>The <strong>median</strong>: half of the runs are better and half are worse. It is the typical run.</li>
+          <li>The <strong>first and the third quartile</strong>: a quarter of the runs lie below the first, and a quarter above the third. Between them lies the middle half of the runs, which shows how much the results spread.</li>
+          <li>The <strong>best value</strong>: what the luckiest run found.</li>
+        </ul>
+        <p>
+          Studio finds the quartiles by linear interpolation between the sorted values, as NumPy's <code>percentile</code> does. With
+          <math><mi>n</mi></math> sorted values <math><mrow><msub><mi>y</mi><mn>0</mn></msub><mo>≤</mo><mo>…</mo><mo>≤</mo><msub><mi>y</mi><mrow><mi>n</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow></math>, the quantile
+          <math><mi>p</mi></math> (0.25, 0.5 or 0.75) sits at the position <math><mi>t</mi></math>, counted from 0:
+        </p>
+        <math display="block" tabindex="0"><mrow><mi>t</mi><mo>=</mo><mo stretchy="false">(</mo><mi>n</mi><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo><mi>p</mi><mo>,</mo><mspace width="1.5em"/><mi>k</mi><mo>=</mo><mo stretchy="false">⌊</mo><mi>t</mi><mo stretchy="false">⌋</mo><mo>,</mo><mspace width="1.5em"/><msub><mi>q</mi><mi>p</mi></msub><mo>=</mo><msub><mi>y</mi><mi>k</mi></msub><mo>+</mo><mo stretchy="false">(</mo><mi>t</mi><mo>−</mo><mi>k</mi><mo stretchy="false">)</mo><mo stretchy="false">(</mo><msub><mi>y</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>−</mo><msub><mi>y</mi><mi>k</mi></msub><mo stretchy="false">)</mo></mrow></math>
+        <p>
+          For the four values 3, 5, 8 and 10, the median is at position 1.5, halfway between 5 and 8, so it is 6.5. The first
+          quartile is at position 0.75, three quarters of the way from 3 to 5, so it is 4.5. The third quartile is at position 2.25,
+          so it is 8 + 0.25 × 2 = 8.5.
+        </p>
+        <p>
+          When a problem has constraints, a run may end without a feasible solution. The objective of such a run is not a result, so
+          Studio computes the median, the quartiles and the best value over the feasible runs only, and always shows the count of
+          feasible runs beside them, for example "10 of 10".
+        </p>
+
+        <h3 id="fair">What makes a comparison fair</h3>
+        <ul>
+          <li><strong>The same problem.</strong> Every solver gets the same definition: the same variables, data, objective and constraints. In Studio this holds by design, because the problem is defined once.</li>
+          <li><strong>The same budget.</strong> Every run of every solver gets the same number of evaluations. When the chosen experiments have different budgets, the app asks for one budget and gives it to all of them.</li>
+          <li><strong>Several runs with different seeds.</strong> A comparison in Studio starts with 10 runs of each solver, and papers in this field usually report 20 to 30.</li>
+          <li><strong>Seeds fixed in advance.</strong> The seed of each run is derived from the seed of the experiment and the number of the run. You cannot pick the seeds that happen to look good, and anyone can repeat every run.</li>
+          <li><strong>A simple reference.</strong> Random Search only tries random candidates. A solver that does not clearly beat it with the same budget has learned nothing about the problem. Studio can add it to any comparison.</li>
+          <li><strong>Settings said openly.</strong> A solver with tuned settings against one with defaults is not the same test as defaults against defaults. Studio lists the settings and the seeds of every experiment under the summary.</li>
+        </ul>
+        <figure class="drawing">
+          <img src="./docs-img/compare.png" alt="The summary of a comparison in Studio. Two experiments, the Genetic Algorithm and Simulated Annealing, were each run 10 times with 20,000 evaluations. The table gives for each the feasible runs (10 of 10), the evaluations used, the median (610.5 and 585 dollars), the first to third quartile and the best value (617 and 605 dollars). Below are two charts of the best value during the runs, each with a thick line for the median and a shaded band for the middle half of the runs." />
+          <figcaption>
+            Two solvers on the knapsack example, 10 runs each. The table and the bands describe all the runs, not one. The Genetic
+            Algorithm ran with the settings of the example and Simulated Annealing with its defaults, so this picture shows what a
+            summary looks like and is not a verdict on the two solvers.
+          </figcaption>
+        </figure>
+
+        <h3 id="conclude">Reading a comparison with care</h3>
+        <p>
+          Studio describes the runs and stops there. It names no winner, ranks nothing and prints no statistical test, so the conclusion
+          is yours. A few habits help.
+        </p>
+        <ul>
+          <li>Look at the spread before the median. Two bands that overlap widely do not support "A is better than B".</li>
+          <li>Read the number of feasible runs first. A fine median over 3 feasible runs of 10 is not a fine result.</li>
+          <li>With few runs the quartiles say little. More runs give a steadier picture.</li>
+          <li>A conclusion holds for this problem and this budget. Another budget can turn the order around: a solver that explores for long may lose at 5,000 evaluations and win at 50,000.</li>
+        </ul>
+        <figure class="drawing">
+          <img src="./figures/experiment.svg" alt="Three charts of an experiment with three solvers and 10 runs each: the median and the middle half of the runs against evaluations, a box plot of the final error of each run, and the average rank of each solver." />
+          <figcaption>
+            An experiment in the ypea package: three solvers, 10 runs each. The first chart is the kind Studio draws. The box plot and
+            the average ranks are made by ypea in Python and are not part of Studio. Figure from the documentation of ypea.
+          </figcaption>
+        </figure>
+
+        <h3 id="learned">What you learned</h3>
+        <ul>
+          <li>A run is repeatable through its seed, and Studio stores everything that is needed to repeat it.</li>
+          <li>One run is one sample. Comparing solvers needs several runs of each, with different seeds.</li>
+          <li>The median, the quartiles and the best value describe the runs, counted over the feasible runs only.</li>
+          <li>A fair comparison uses the same problem, the same budget, seeds fixed in advance, and settings said openly.</li>
+        </ul>
+        <p>
+          This ends Part 1. Part 2 puts it to work. <a href="./docs/first-project/">Chapter 7</a> takes one project from the start
+          page to its result.
+        </p>
+
+          %DOCS_BOTTOM%
+  </body>
+</html>

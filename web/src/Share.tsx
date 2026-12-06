@@ -4,18 +4,20 @@
 // The report, the script and the drawing of the solution are written by the helper worker,
 // because each of them translates the text of the project.
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Comparison } from "../../engine/compare.ts";
 import type { Project } from "../../engine/project.ts";
-import { comparisonCsv, historyCsv, resultJson, solutionCsv } from "../../export/data.ts";
+import { historyCsv, resultJson, solutionCsv } from "../../export/data.ts";
 import { historyFigure } from "../../export/figures/build.ts";
 import { figureSvg } from "../../export/figures/figure.ts";
-import { sameProblem, type StoredComparison } from "./compare.ts";
-import { summaryOf } from "./Compare.tsx";
-import { type Experiment, experimentsOf } from "./draft.ts";
+import { dateText } from "../../export/report-html.ts";
+import { comparisonChanged, sameProblem, type StoredComparison } from "./compare.ts";
+import { comparisonFiles, seriesOf, summaryOf } from "./Compare.tsx";
+import { setupChanges, setupOfExperiment, setupOfRun } from "./Experiment.tsx";
+import { definitionOf, type Experiment, experimentsOf, plural, projectFor } from "./draft.ts";
 import type { HelpReply, HelpRequest } from "./protocol.ts";
-import { comparisonSvg, download, fileName, pngOf, saveFile } from "./share.ts";
-import { projectWithResults, type StoredResult } from "./storage.ts";
+import { download, downloadFolder, fileName, pngOf, saveFile } from "./share.ts";
+import { DETACHED, loadRuns, projectWithResults, type StoredResult } from "./storage.ts";
 import { Alert, Select } from "./ui/controls.tsx";
 import { CheckField, Field } from "./ui/fields.tsx";
 import { Icon } from "./ui/Icon.tsx";
@@ -31,7 +33,7 @@ async function written(help: Help, request: HelpRequest): Promise<string> {
 }
 
 /** The files of one stored result. `comparison` goes into the report and the result file when it is given. */
-function resultFiles(help: Help, stored: StoredResult, name: string, comparison?: Comparison) {
+export function resultFiles(help: Help, stored: StoredResult, name: string, comparison?: Comparison) {
   const base = fileName(stored.project.name, name), { project, result } = stored, unit = project.objective.unit;
   const report = () => written(help, { type: "report", input: { project, result, finished: stored.finished, experiment: name, curve: stored.curve, comparison } });
   const drawing = async () => (await written(help, { type: "drawing", project, solution: result.best.solution, curve: stored.curve })) || fail("This result has no drawing that can be saved.");
@@ -81,8 +83,8 @@ function useWork() {
   return { failure, work };
 }
 
-const Save = ({ label, onClick }: { label: string; onClick: () => void }) => (
-  <button type="button" className="btn btn-secondary btn-compact" onClick={onClick}><Icon name="download" />{label}</button>
+const Save = ({ label, onClick }: { label: ReactNode; onClick: () => void }) => (
+  <button type="button" className="btn btn-secondary btn-compact" onClick={onClick}><Icon name="download" /><span>{label}</span></button>
 );
 
 /** The comparison, when it ran on the problem of this result. Another state of the project does not belong in the same report. */
@@ -125,14 +127,28 @@ function Group({ heading, children }: { heading: string; children: ReactNode }) 
 interface ShareProps {
   project: Project;
   results: Record<string, StoredResult>;
-  comparison?: StoredComparison;
+  /** The newest kept comparison, with its number. */
+  comparison?: StoredComparison & { number?: number };
   /** The experiment whose result is shared, as last chosen. */
   experimentId: string;
   setExperimentId: (id: string) => void;
   help: Help;
+  /** Shows an experiment, to edit it or to run it again. */
+  onShow: (experimentId: string) => void;
 }
 
-export function SharePanel({ project, results, comparison, experimentId, setExperimentId, help }: ShareProps) {
+/** Says whether what is about to be saved is of the project as it is now. A result or a comparison of an earlier definition is still offered, as what it is. */
+function Freshness({ stale, what, children }: { stale: boolean; what: string; children?: ReactNode }) {
+  return stale ? (
+    <Alert kind="warning">
+      <strong>Earlier definition:</strong> the project or a solver has changed since {what}. Its files hold it as it was stored, with the definition it ran, and not the project as it is now. {children}
+    </Alert>
+  ) : (
+    <p className="ok"><Icon name="circle-check" />Current definition: nothing has changed since {what}.</p>
+  );
+}
+
+export function SharePanel({ project, results, comparison, experimentId, setExperimentId, help, onShow }: ShareProps) {
   const { failure, work } = useWork();
   const [include, setInclude] = useState(true);
   const [leftOut, setLeftOut] = useState(0);
@@ -140,56 +156,90 @@ export function SharePanel({ project, results, comparison, experimentId, setExpe
   const experiment = withResult.find((e) => e.id === experimentId) ?? withResult[0];
   const stored = experiment && results[experiment.id];
   const summary = useMemo(() => summaryOf(comparison).comparison, [comparison]);
-  const charts = useMemo(() => summary && comparisonSvg(summary), [summary]);
+  const compared = useMemo(() => comparison && summary && comparisonFiles(help, comparison, summary, { series: seriesOf(comparison.experiments.map((e) => e.name), project) }), [help, comparison, summary, project]);
   const fits = useMemo(() => stored && fitting(stored, comparison), [stored, comparison]);
   const files = stored && resultFiles(help, stored, experiment.name, include ? fits : undefined);
-  const kept = [...withResult.map((e) => results[e.id]), comparison].filter(Boolean).length;
+  // every run kept in this browser, of every solver, oldest first: the folder and the project with results hold them all
+  const projectId = Object.values(results)[0]?.projectId ?? comparison?.projectId;
+  const [runs, setRuns] = useState<StoredResult[]>([]);
+  // the runs of deleted solvers stay in this browser, and the files below do not carry them
+  const [detached, setDetached] = useState(0);
+  useEffect(() => {
+    if (!projectId) return void (setRuns([]), setDetached(0));
+    let live = true;
+    loadRuns(projectId, DETACHED).then((left) => live && setDetached(left.length), () => {});
+    Promise.all(experimentsOf(project).map((e) => loadRuns(projectId, e.id)))
+      // in the order they ran across the project, so that a file opened elsewhere numbers them in the same order
+      .then((all) => live && setRuns(all.flat().sort((a, b) => (a.number ?? 0) - (b.number ?? 0))), () => {});
+    return () => void (live = false);
+  }, [projectId, project.experiments, results]);
+  const kept = runs.length + (comparison ? 1 : 0);
+  const holds = [plural(runs.length, "run"), comparison && "1 experiment"].filter(Boolean).join(", ");
+  // as on the rest of the app: a run is of an earlier definition when the problem changed, or the algorithm, settings or budget of its solver. A new seed or name is not a change.
+  const problemOf = (p: Project) => definitionOf({ ...p, run: undefined } as unknown as Project);
+  const staleOf = (e: Experiment) => problemOf(results[e.id].project) !== problemOf(project) || setupChanges({ ...setupOfRun(results[e.id]), seed: 0 }, { ...setupOfExperiment(e), seed: 0 }).length > 0;
+  const staleComparison = comparison !== undefined && comparisonChanged(comparison, project);
   return (
     <section aria-labelledby="panel-heading">
-      <h3 id="panel-heading" tabIndex={-1}>Share</h3>
+      <h3 id="panel-heading" tabIndex={-1}>Export and Share</h3>
       <p className="lead">Every file is made in this browser and saved to this computer. Nothing is sent anywhere.</p>
       {failure && <Alert kind="danger" role="alert"><strong>Problem:</strong> {failure}</Alert>}
 
       <Group heading="The project">
         <p className="lead">
-          A project file holds the whole definition and every experiment. With results, it also carries the stored result of each experiment and
-          the comparison, each with the definition that produced it. A colleague opens the file with "Open a project" and can run it again.
+          A project file holds the whole definition and every solver. With results, it also carries every run of its solvers kept in this browser and the
+          newest experiment, each with the definition that produced it. A colleague opens the file with "Open a Project" and can run it again.
+          As a folder, it is a zip file with the project file, each data table as CSV and every kept run as a result file. Studio does not open
+          the zip file itself: open the project file inside it.
         </p>
         <div className="row actions">
-          <Save label="Download the project" onClick={() => download(project.name, project)} />
+          <Save label={<>Project (<code>.ypea.json</code>)</>} onClick={() => download(project.name, project)} />
+          <Save label={<>Project as Folder (<code>.ypea.zip</code>, {plural(runs.length, "run")})</>} onClick={work("The folder", () => downloadFolder(project, runs))} />
           {kept > 0 && (
             <Save
-              label="Download the project with results"
+              label={<>Project with Results (<code>.ypea.json</code>, {holds})</>}
               onClick={work("The project file", () => {
-                const made = projectWithResults(project, withResult.map((e) => results[e.id]), comparison);
+                const made = projectWithResults(project, runs, comparison);
                 setLeftOut(made.leftOut);
                 download(`${project.name} with results`, made.file);
               })}
             />
           )}
         </div>
+        {detached > 0 && (
+          <p className="hint">
+            {detached === 1 ? "One run of a deleted solver is" : `${plural(detached, "run")} of deleted solvers are`} kept in this browser, under Runs, and
+            these files do not carry {detached === 1 ? "it" : "them"}.
+          </p>
+        )}
         {leftOut > 0 && <Alert kind="warning"><strong>Note:</strong> {leftOut} of the {kept} stored results could not be put into the file and {leftOut === 1 ? "was" : "were"} left out.</Alert>}
       </Group>
 
       {!files ? (
-        <p className="empty">No experiment has a result yet. Press Run to get one. Its report, its Python script and its charts are then offered here.</p>
+        <p className="empty">No solver has a result yet. Press Run to get one. Its report, its Python script and its charts are then offered here.</p>
       ) : (
         <>
-          <Group heading="The result of one experiment">
-            <Field label="Result to share" hint={`From the run that finished ${new Date(stored.finished).toLocaleString()}.`}>
-              {(tie) => <Select {...tie} value={experiment.id} options={withResult.map((e) => ({ value: e.id, label: e.name || "Unnamed" }))} onChange={setExperimentId} />}
+          <Group heading="The result of one solver">
+            <Field label="Result to share" hint={`From the run that finished ${dateText(stored.finished)}.`}>
+              {(tie) => <Select {...tie} value={experiment.id} options={withResult.map((e) => ({ value: e.id, label: `${e.name || "Unnamed"} (${staleOf(e) ? "earlier" : "current"} definition)` }))} onChange={setExperimentId} />}
             </Field>
+            <Freshness stale={staleOf(experiment)} what={`the run of "${experiment.name}"`}>
+              <button type="button" className="btn btn-quiet btn-compact" onClick={() => onShow(experiment.id)}>Return to the run</button>
+            </Freshness>
           </Group>
 
           <Group heading="Report">
             <p className="lead">One page with the result, its drawings and the definition that produced it. It needs nothing but a browser, and it prints well.</p>
             {fits ? (
-              <CheckField label="Include the comparison in the report and in the result file" checked={include} onChange={setInclude} />
+              <CheckField
+                label="Include the experiment in the report and in the result file" checked={include} onChange={setInclude}
+                hint={staleComparison ? "The experiment is of an earlier definition too." : undefined}
+              />
             ) : comparison && (
-              <p className="hint">The comparison ran on another state of the project than this result, so the report leaves it out.</p>
+              <p className="hint">The experiment ran on another state of the project than this result, so the report leaves it out.</p>
             )}
             <div className="row actions">
-              <Save label="Download the report" onClick={work("The report", files.report)} />
+              <Save label={<>Report (<code>.html</code>)</>} onClick={work("The report", files.report)} />
               <button type="button" className="btn btn-secondary btn-compact" onClick={work("The report", files.print)}>Open the report to print</button>
             </div>
             <p className="hint">The report opens in a new tab. Print it from there with the print command of the browser.</p>
@@ -198,10 +248,10 @@ export function SharePanel({ project, results, comparison, experimentId, setExpe
           <Group heading="Python script">
             <p className="lead">
               One file that repeats this run with the <code>ypea</code> package: the same solver, settings, budget and seed. The Python run follows
-              the app closely: number for number with most solvers, and within the last digits with CMA-ES or with functions such as exp and log.
+              the app closely: number for number with most solvers, and within the last digits with CMA-ES, IPOP-CMA-ES, FA, or functions such as exp and log.
               The start of the script says exactly how.
             </p>
-            <div className="row actions"><Save label="Download the Python script" onClick={work("The Python script", files.python)} /></div>
+            <div className="row actions"><Save label={<>Python Script (<code>.py</code>)</>} onClick={work("The Python script", files.python)} /></div>
           </Group>
 
           <Group heading="Results as data">
@@ -216,21 +266,26 @@ export function SharePanel({ project, results, comparison, experimentId, setExpe
             <div className="row actions">
               <Save label="History chart (SVG)" onClick={work("The chart", files.historySvg)} />
               <Save label="History chart (PNG)" onClick={work("The chart", files.historyPng)} />
-              {stored.project.view && <Save label="Drawing of the solution (SVG)" onClick={work("The drawing", files.drawingSvg)} />}
-              {stored.project.view && <Save label="Drawing of the solution (PNG)" onClick={work("The drawing", files.drawingPng)} />}
+              {stored.project.view && <Save label="Solution visualization (SVG)" onClick={work("The solution visualization", files.drawingSvg)} />}
+              {stored.project.view && <Save label="Solution visualization (PNG)" onClick={work("The solution visualization", files.drawingPng)} />}
             </div>
             <p className="hint">Pictures are saved in the light theme, whatever theme the app has, so that they read well in a document.</p>
           </Group>
         </>
       )}
 
-      {summary && (
-        <Group heading="The comparison">
+      {compared && (
+        <Group heading={comparison?.number ? `Experiment ${comparison.number}, the Newest` : "The Experiment"}>
+          <Freshness stale={staleComparison} what="the experiment" />
           <div className="row actions">
-            <Save label="Summary (CSV)" onClick={work("The summary file", () => saveFile(`${fileName(project.name)}-comparison.csv`, comparisonCsv(summary), "text/csv"))} />
-            {charts && <Save label="Comparison charts (SVG)" onClick={work("The chart", () => saveFile(`${fileName(project.name)}-comparison.svg`, charts, "image/svg+xml"))} />}
-            {charts && <Save label="Comparison charts (PNG)" onClick={work("The chart", async () => saveFile(`${fileName(project.name)}-comparison.png`, await pngOf(charts), "image/png"))} />}
+            <Save label="Report of This Experiment (HTML)" onClick={work("The report", compared.report)} />
+            <Save label="Python Script" onClick={work("The Python script", compared.python)} />
+            <Save label="Summary (CSV)" onClick={work("The summary file", compared.csv)} />
+            <Save label="Runs (CSV)" onClick={work("The runs file", compared.runs)} />
+            {compared.svg && <Save label="All Charts (SVG)" onClick={work("The charts", compared.svg)} />}
+            {compared.png && <Save label="All Charts (PNG)" onClick={work("The charts", compared.png)} />}
           </div>
+          <p className="hint">Each experiment has the same downloads on its own page.</p>
         </Group>
       )}
     </section>

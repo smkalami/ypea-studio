@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Codes and decoding in YPEA Studio: how numbers between 0 and 1 become decimal numbers, whole numbers, orderings, selections, groups and shares of a total." />
+    %DOCS_HEAD%
+  </head>
+  <body>
+    <!-- A chapter of the documentation. The build puts the shared frame around it (docs-frame.ts). -->
+    %DOCS_TOP%
+        <p>
+          Most metaheuristics were invented for decimal numbers. The formulas of Particle Swarm Optimization in chapter 4 add and
+          scale positions, which has no meaning for a route through cities. Still, in Studio almost every solver can work on every type
+          of variable (GRASP and the ant colony solvers, which build discrete solutions, are the exceptions). The idea that makes this possible comes from the <code>ypea</code> package, and this chapter explains it.
+        </p>
+
+        <h3 id="idea">One search space for all types</h3>
+        <p>
+          The solver never sees your variables. It searches lists of plain numbers between 0 and 1, called <em>codes</em>. Each type of
+          variable has a rule that turns codes into one of its own values. This is <em>decoding</em>. To evaluate a candidate, Studio
+          decodes its codes and then computes your objective and your constraints from the decoded values.
+        </p>
+        <math display="block" tabindex="0"><mrow><mi>u</mi><mo>∈</mo><msup><mrow><mo stretchy="false">[</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo stretchy="false">]</mo></mrow><mi>d</mi></msup></mrow><mspace width="1em"/><mtext>is decoded to</mtext><mspace width="1em"/><mrow><mi>x</mi><mo>∈</mo><mi>X</mi></mrow><mspace width="1em"/><mtext>and evaluated as</mtext><mspace width="1em"/><mrow><mi>f</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo></mrow></math>
+        <p>
+          Every list of codes decodes to a valid value. A solver can therefore add, scale and mix codes freely, and whatever comes out
+          is still a route, a selection or a set of shares. Codes that leave the range are first put back to the nearest end, 0 or 1.
+        </p>
+        <figure class="drawing">
+          <img src="./figures/encoding.svg" alt="A table of seven types of variable. For each, a row of codes between 0 and 1, the rule of the type, and the decoded value: decimal numbers by scaling, whole numbers by equal bins, yes or no by a threshold, an ordering by sorting, a selection by sorting and taking the first, groups by sorting and cutting at separators, and a fixed total by dividing by the sum." />
+          <figcaption>Codes between 0 and 1 and the values they stand for, for seven types of variable. The names are those of the ypea package. Figure from the documentation of ypea.</figcaption>
+        </figure>
+        <p>
+          The figures of this chapter come from the documentation of ypea and use its names for the types:
+          <code>Real</code>, <code>Integer</code>, <code>Binary</code>, <code>Permutation</code>, <code>Selection</code>,
+          <code>BinarySelection</code>, <code>Partition</code>, <code>BinaryPartition</code> and <code>FixedSum</code>. Chapter 2 gives
+          the name of each on the screen of Studio. All of them use the same five codes, 0.70, 0.10, 0.40, 0.90 and 0.20, so you can
+          follow each rule by hand.
+        </p>
+
+        <h3 id="numbers">Numbers</h3>
+        <p>
+          A decimal number between a lowest value <math><mi>l</mi></math> and a highest value <math><mi>h</mi></math> is the simplest case. Its code
+          <math><mi>u</mi></math> is scaled into the range:
+        </p>
+        <math display="block" tabindex="0"><mrow><mi>x</mi><mo>=</mo><mi>l</mi><mo>+</mo><mi>u</mi><mo stretchy="false">(</mo><mi>h</mi><mo>−</mo><mi>l</mi><mo stretchy="false">)</mo></mrow></math>
+        <figure class="drawing">
+          <img src="./figures/encode-real.svg" alt="Five codes on a line from 0 to 1 and, below, the same five points on a line from minus 10 to 10. The code 0.10 becomes minus 8, 0.20 becomes minus 6, 0.40 becomes minus 2, 0.70 becomes 4 and 0.90 becomes 8." />
+          <figcaption>Decimal numbers between −10 and 10: the code 0.70 becomes −10 + 0.70 × 20 = 4.</figcaption>
+        </figure>
+        <p>
+          For a whole number, the range from 0 to 1 is cut into equal bins, one for each possible value. There are
+          <math><mrow><mi>h</mi><mo>−</mo><mi>l</mi><mo>+</mo><mn>1</mn></mrow></math> values, so:
+        </p>
+        <math display="block" tabindex="0"><mrow><mi>x</mi><mo>=</mo><mi>l</mi><mo>+</mo><mi>min</mi><mo stretchy="false">(</mo><mo stretchy="false">⌊</mo><mo stretchy="false">(</mo><mi>h</mi><mo>−</mo><mi>l</mi><mo>+</mo><mn>1</mn><mo stretchy="false">)</mo><mi>u</mi><mo stretchy="false">⌋</mo><mo>,</mo><mspace width="0.3em"/><mi>h</mi><mo>−</mo><mi>l</mi><mo stretchy="false">)</mo></mrow></math>
+        <p>
+          The brackets <math><mrow><mo stretchy="false">⌊</mo><mspace width="0.3em"/><mo stretchy="false">⌋</mo></mrow></math> round down, and the <math><mi>min</mi></math> keeps the code 1 at the
+          highest value. Every value gets a bin of the same width, so every value is equally likely under random codes.
+        </p>
+        <figure class="drawing">
+          <img src="./figures/encode-integer.svg" alt="The range from 0 to 1 cut into six equal bins numbered 1 to 6. The five codes fall into bins: 0.70 gives 5, 0.10 gives 1, 0.40 gives 3, 0.90 gives 6 and 0.20 gives 2." />
+          <figcaption>Whole numbers from 1 to 6: the code 0.70 gives 1 + ⌊6 × 0.70⌋ = 5.</figcaption>
+        </figure>
+        <p>A yes or no value is a whole number from 0 to 1, so it has two bins: 0 when the code is below 0.5, and 1 from 0.5 on.</p>
+        <figure class="drawing">
+          <img src="./figures/encode-binary.svg" alt="The range from 0 to 1 cut into two halves. Codes below 0.5 give 0 and codes of 0.5 or more give 1. The five codes give the values 1, 0, 0, 1, 0." />
+          <figcaption>Yes or no values: the codes 0.70 and 0.90 give 1, and the other three give 0.</figcaption>
+        </figure>
+
+        <h3 id="orderings">Orderings and selections</h3>
+        <p>
+          An ordering of <math><mi>n</mi></math> items has <math><mi>n</mi></math> codes, one for each item. The items are sorted by their codes, smallest
+          first, and that order is the value. Only the ranks of the codes count, not their sizes. Two equal codes keep the order of
+          their positions.
+        </p>
+        <figure class="drawing">
+          <img src="./figures/encode-permutation.svg" alt="Five items, 0 to 4, with the codes 0.70, 0.10, 0.40, 0.90 and 0.20. Sorted by code they stand in the order 1, 4, 2, 0, 3, which is the ordering." />
+          <figcaption>An ordering: item 1 has the smallest code and comes first, then items 4, 2, 0 and 3. The value is [1, 4, 2, 0, 3].</figcaption>
+        </figure>
+        <p>
+          A selection of <math><mi>k</mi></math> out of <math><mi>n</mi></math> items sorts in the same way and keeps the first <math><mi>k</mi></math>. As a list,
+          the value is those items in their sorted order. As yes or no values, it is a list with a 1 at each of them.
+        </p>
+        <figure class="drawing">
+          <img src="./figures/encode-selection.svg" alt="The same five codes sorted. The two items with the smallest codes, 1 and 4, are the selection." />
+          <figcaption>Two of five as a list: the two smallest codes belong to items 1 and 4, so the value is [1, 4].</figcaption>
+        </figure>
+        <figure class="drawing">
+          <img src="./figures/encode-binary-selection.svg" alt="The same five codes sorted. The two items with the smallest codes, 1 and 4, get a 1 in a list of five, and the others get a 0: 0, 1, 0, 0, 1." />
+          <figcaption>Two of five as yes or no values: [0, 1, 0, 0, 1].</figcaption>
+        </figure>
+
+        <h3 id="groups">Groups</h3>
+        <p>
+          To divide <math><mi>n</mi></math> items among <math><mi>k</mi></math> groups, <math><mrow><mi>k</mi><mo>−</mo><mn>1</mn></mrow></math> separators join the
+          items. Items and separators are sorted together by their codes, and each separator ends a group. So this type has
+          <math><mrow><mi>n</mi><mo>+</mo><mi>k</mi><mo>−</mo><mn>1</mn></mrow></math> codes. Two separators next to each other leave a group empty.
+        </p>
+        <figure class="drawing">
+          <img src="./figures/encode-partition.svg" alt="Four items with the codes 0.70, 0.10, 0.40 and 0.90, and one separator with the code 0.20. Sorted by code: item 1, the separator, then items 2, 0 and 3. The separator cuts the row into group 0 with item 1 and group 1 with items 2, 0 and 3." />
+          <figcaption>Four items in two ordered groups: the separator has the second smallest code, so group 0 is [1] and group 1 is [2, 0, 3].</figcaption>
+        </figure>
+        <p>Groups without order are decoded in the same way and then written as a table of 0 and 1, with one row for each group.</p>
+        <figure class="drawing">
+          <img src="./figures/encode-binary-partition.svg" alt="A table with two rows, group 0 and group 1, and four columns, item 0 to item 3. Group 0 has a 1 at item 1. Group 1 has a 1 at items 0, 2 and 3." />
+          <figcaption>The same two groups as a table: every column holds exactly one 1.</figcaption>
+        </figure>
+
+        <h3 id="shares">Shares of a total</h3>
+        <p>Amounts that add up to a total <math><mi>T</mi></math> are the codes, each divided by their sum and multiplied by the total:</p>
+        <math display="block" tabindex="0"><mrow><msub><mi>x</mi><mi>i</mi></msub><mo>=</mo><mi>T</mi><mfrac><msub><mi>u</mi><mi>i</mi></msub><mrow><munder><mo>∑</mo><mi>j</mi></munder><msub><mi>u</mi><mi>j</mi></msub></mrow></mfrac></mrow></math>
+        <figure class="drawing">
+          <img src="./figures/encode-fixed-sum.svg" alt="On the left, five bars with the heights of the codes 0.7, 0.1, 0.4, 0.9 and 0.2, which add up to 2.3. On the right, one bar from 0 to 1 divided into five parts of 0.304, 0.043, 0.174, 0.391 and 0.087." />
+          <figcaption>Five shares of the total 1: the codes add up to 2.3, so the first share is 0.7 / 2.3 = 0.304.</figcaption>
+        </figure>
+        <p>In a table with row totals, the same rule is applied to each row, and with column totals to each column.</p>
+
+        <h3 id="count">How many codes a project has</h3>
+        <div class="table-box">
+          <table class="table">
+            <thead><tr><th>Type</th><th>Codes</th></tr></thead>
+            <tbody>
+              <tr><th>Decimal numbers, whole numbers, yes or no values</th><td>One for each value of the list or the table</td></tr>
+              <tr><th>An ordering, and both kinds of selection, of n items</th><td>n</td></tr>
+              <tr><th>n items in k groups, with or without order</th><td>n + k − 1</td></tr>
+              <tr><th>Shares of a total</th><td>One for each value</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          The codes of all variables stand one after another, in the order of the variables in the project. Their number is the
+          dimension <math><mi>d</mi></math> of the search. The knapsack example has 20 codes, the route through 30 cities has 30, and
+          "Vehicle routing" with 15 customers and 4 vehicles has 15 + 4 − 1 = 18. Because the order of the variables is the order of the
+          codes, moving a variable up or down in its list changes what a seeded run does.
+        </p>
+
+        <h3 id="native">Codes or the values themselves</h3>
+        <p>
+          Codes make every solver usable on every type. They are not always the best way. In an ordering, a small change of one code
+          can move one item a long way, and mixing the codes of two good routes does not have to give a route that looks like either.
+        </p>
+        <p>So some solvers can also work on the decoded values, with moves made for each type:</p>
+        <ul>
+          <li>The Genetic Algorithm and Simulated Annealing have the setting "Work on", with the choices "Codes between 0 and 1" and "The values themselves". On the values, an ordering is changed as an ordering: two items are swapped, one item is moved, or a part is reversed.</li>
+          <li>Hill Climbing, Tabu Search, Variable Neighborhood Search and Iterated Local Search always move through the values.</li>
+          <li>The other solvers always search the codes.</li>
+        </ul>
+        <p>
+          The worked examples with routes use the values: "Traveling salesman" and "Vehicle routing" run Simulated Annealing on the
+          values themselves. <a href="./docs/solvers/">Chapter 13</a> comes back to this choice.
+        </p>
+
+        <h3 id="learned">What you learned</h3>
+        <ul>
+          <li>A solver searches codes between 0 and 1, and each type of variable decodes them into its own values.</li>
+          <li>Numbers are scaled or put into equal bins. Orderings, selections and groups come from sorting the codes. Shares come from dividing by the sum.</li>
+          <li>Every list of codes gives a valid value, so no solver can produce an impossible candidate.</li>
+          <li>Some solvers can work on the values themselves, which often suits orderings and groups better.</li>
+        </ul>
+        <p>Next, <a href="./docs/randomness/">chapter 6</a> closes the foundations with the role of chance: why one run is not enough.</p>
+
+          %DOCS_BOTTOM%
+  </body>
+</html>

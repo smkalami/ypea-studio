@@ -56,7 +56,8 @@ def to_json(value):
 
 
 def run(env, expression, functions):
-    scope = {"__builtins__": BUILTINS, "ops": ops, **{k: to_python(v) for k, v in ENVS[env].items()}}
+    # np is real NumPy, as in an exported script, never the ops module: np.<name> must mean the same by itself
+    scope = {"__builtins__": BUILTINS, "ops": ops, "np": np, **{k: to_python(v) for k, v in ENVS[env].items()}}
     exec(functions, scope)  # noqa: S102
     return eval(expression, scope)  # noqa: S307
 

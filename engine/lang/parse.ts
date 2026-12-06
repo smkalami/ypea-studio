@@ -30,7 +30,7 @@ export interface Token {
 
 /** One node of an expression. Which fields are set depends on `k`. */
 export interface Expr {
-  /** num, bool, name, ops (ops.<id>), un, bin, cmp, logic, call, index, list, slice */
+  /** num, bool, name, ops (ops.<id> or np.<id>, with `op` the prefix), un, bin, cmp, logic, cond, call, index, list, comp, slice */
   k: string;
   line: number;
   col: number;
@@ -44,19 +44,26 @@ export interface Expr {
   b?: Expr;
   /** cmp: the operators between the operands in `xs`. */
   ops?: string[];
-  /** cmp operands, call arguments, list elements, index positions. */
+  /**
+   * cmp operands, call arguments, list elements, index positions, the condition of a cond, the
+   * conditions of a comp. A cond is `a if xs[0] else b`. A comp is `a for id in b if xs...`, and
+   * its `op` is "[" when it is written in square brackets.
+   */
   xs?: Expr[];
   axis?: Expr;
 }
 
 export interface Stmt {
-  /** assign, if, for, return */
+  /** assign, if, for, while, break, continue, pass, return */
   k: string;
   line: number;
   col: number;
   name?: string;
   /** assign: "=", "+=", "-=", "*=" or "/=". */
   op?: string;
+  /** assign: what is assigned to, each a name or an element (a[i]), and one value for each. */
+  targets?: Expr[];
+  values?: Expr[];
   e?: Expr;
   branches?: { cond: Expr; body: Stmt[] }[];
   orelse?: Stmt[];
@@ -113,14 +120,14 @@ const REFUSED: Record<string, string> = {
 
 // Python keywords outside the subset, each with what to say about it.
 const KEYWORDS: Record<string, string> = {
-  import: "`import` is not supported. Only the built-in functions and `ops` are available.",
-  from: "`import` is not supported. Only the built-in functions and `ops` are available.",
-  while: "`while` loops are not supported. Use `for ... in range(...)`.",
+  import: "`import` is not supported. Only the built-in functions and `ops` are available, and most of `ops` can also be written np.<name>.",
+  from: "`import` is not supported. Only the built-in functions and `ops` are available, and most of `ops` can also be written np.<name>.",
+  while: "`while` can only start a line inside a function.",
   class: "`class` is not supported.",
   lambda: "`lambda` is not supported. Define a function with `def` in the functions field.",
-  break: "`break` is not supported. Use `return` to leave a function early.",
-  continue: "`continue` is not supported. Use `if` to skip the rest of the loop body.",
-  pass: "`pass` is not supported. Every block needs a real statement.",
+  break: "`break` can only be used inside a loop, on a line of its own.",
+  continue: "`continue` can only be used inside a loop, on a line of its own.",
+  pass: "`pass` can only be used inside a function, on a line of its own.",
   global: "`global` is not supported.",
   nonlocal: "`nonlocal` is not supported.",
   try: "`try` is not supported.",
@@ -256,6 +263,8 @@ class Parser {
   private readonly field: string;
   private i = 0;
   private nesting = 0;
+  /** How many loops enclose the statement being read. */
+  private loops = 0;
 
   constructor(tokens: Token[], field: string) {
     this.tokens = tokens;
@@ -308,11 +317,33 @@ class Parser {
   /** A whole expression. Also catches the two Python forms that start after one. */
   expr(): Expr {
     this.deeper();
-    const e = this.or();
-    if (this.word("if")) this.fail("A conditional expression (a if c else b) is not supported. Use ops.where(c, a, b), or `if` and `else` inside a function.");
-    if (this.word("for")) this.fail("Comprehensions (... for ... in ...) are not supported. Use ops functions on whole lists, or a `for` loop inside a function.");
+    let e = this.or();
+    if (this.word("if")) {
+      const at = this.take(), cond = this.or();
+      if (!this.word("else")) this.fail(`A conditional expression needs both parts: a if c else b. Expected "else", but found ${this.describe()}.`);
+      this.take();
+      const b = this.expr();
+      e = this.node("cond", at, { a: e, b, xs: [cond] }, [e, b, cond]);
+    }
     this.nesting--;
     return e;
+  }
+
+  /** The rest of a comprehension, after its element: for name in values, and any conditions. */
+  private comprehension(element: Expr, op: string): Expr {
+    const at = this.take(), name = this.tok;
+    if (name.t !== "name" || Object.hasOwn(KEYWORDS, name.v) || name.v === "True" || name.v === "False") this.fail(`Expected the name of the loop variable after for, but found ${this.describe()}.`);
+    this.take();
+    if (this.is(",")) this.fail("A comprehension with several loop variables is not supported.");
+    if (!this.word("in")) this.fail(`Expected "in" after the loop variable, but found ${this.describe()}.`);
+    this.take();
+    const values = this.or(), conds: Expr[] = [];
+    while (this.word("if")) {
+      this.take();
+      conds.push(this.or());
+    }
+    if (this.word("for")) this.fail("A comprehension with two `for` parts is not supported. Use a `for` loop inside a function.");
+    return this.node("comp", at, { a: element, b: values, id: name.v, xs: conds, op }, [element, values, ...conds]);
   }
 
   private or(): Expr {
@@ -388,9 +419,11 @@ class Parser {
     for (;;) {
       if (this.is(".")) {
         const dot = this.take();
-        if (!(e.k === "name" && e.id === "ops")) this.fail("Attributes and methods (a.b) are not supported. The only form with a dot is ops.<name>.", dot);
-        if (this.tok.t !== "name") this.fail(`Expected a name after "ops.", but found ${this.describe()}.`);
-        e = this.node("ops", e, { id: this.take().v }, []);
+        if (!(e.k === "name" && (e.id === "ops" || e.id === "np"))) this.fail("Attributes and methods (a.b) are not supported. The only forms with a dot are ops.<name> and np.<name>.", dot);
+        const ns = e.id!;
+        if (this.tok.t !== "name") this.fail(`Expected a name after "${ns}.", but found ${this.describe()}.`);
+        // np.<name> is another spelling of ops.<name>, for the names whose NumPy meaning is the same (check.ts)
+        e = this.node("ops", e, { id: this.take().v, op: ns }, []);
       } else if (this.is("(")) {
         if (e.k !== "name" && e.k !== "ops") this.fail("Only a function can be called: a built-in, an ops function, or one from the functions field.");
         e = this.call(e);
@@ -418,6 +451,12 @@ class Parser {
       } else {
         if (axis) this.fail("axis= must be the last argument.");
         xs.push(this.expr());
+        if (this.word("for")) {
+          // sum(v * v for v in a): the comprehension is the only argument
+          if (xs.length > 1) this.fail("A comprehension without square brackets must be the only argument.");
+          xs[0] = this.comprehension(xs[0], "(");
+          if (!this.is(")")) this.fail("A comprehension without square brackets must be the only argument.");
+        }
       }
       if (!this.is(")")) this.expect(",", "between arguments");
     }
@@ -463,6 +502,7 @@ class Parser {
       this.take();
       if (this.is(")")) this.fail("Empty parentheses are not a value.", t);
       const e = this.expr();
+      if (this.word("for")) this.fail("Write a comprehension in square brackets, or directly inside sum(...), min(...) or max(...).");
       if (this.is(",")) this.fail("Several values in parentheses (a tuple) are not supported.");
       this.expect(")", "to close the parenthesis");
       return e;
@@ -472,6 +512,11 @@ class Parser {
       const xs: Expr[] = [];
       while (!this.is("]")) {
         xs.push(this.expr());
+        if (xs.length === 1 && this.word("for")) {
+          const comp = this.comprehension(xs[0], "[");
+          this.expect("]", "to close the comprehension");
+          return comp;
+        }
         if (!this.is("]")) this.expect(",", "between the elements of a list");
       }
       this.take();
@@ -499,7 +544,7 @@ class Parser {
     while (this.tok.t !== "end") {
       if (this.tok.t === "indent") this.fail("This line is indented, but it is not inside a function.");
       if (!this.word("def")) {
-        if (this.tok.t === "name" && Object.hasOwn(KEYWORDS, this.tok.v) && !["if", "for", "return", "elif", "else"].includes(this.tok.v)) this.fail(KEYWORDS[this.tok.v]);
+        if (this.tok.t === "name" && Object.hasOwn(KEYWORDS, this.tok.v) && !["if", "for", "while", "break", "continue", "pass", "return", "elif", "else"].includes(this.tok.v)) this.fail(KEYWORDS[this.tok.v]);
         this.fail("Only function definitions (def name(...):) are allowed in the functions field. Put this line inside a function.");
       }
       out.push(this.def());
@@ -526,6 +571,7 @@ class Parser {
       if (!this.is(")")) this.expect(",", "between parameters");
     }
     this.take();
+    this.loops = 0;
     const body = this.block("the function");
     return { name: name.v, params, body, line: at.line, col: at.col };
   }
@@ -584,23 +630,53 @@ class Parser {
       if (!this.word("in")) this.fail(`Expected "in" after the loop variable, but found ${this.describe()}.`);
       this.take();
       const e = this.expr();
+      this.loops++;
       const body = this.block("the `for`");
+      this.loops--;
       if (this.word("else")) this.fail("`else` after a `for` loop is not supported.");
       return { k: "for", line: at.line, col: at.col, name: name.v, e, body };
     }
-    const target = this.expr();
-    if (this.is(",")) this.fail("Assigning to several names at once (a, b = ...) is not supported. Use one line for each name.");
-    if (!(this.tok.t === "op" && ["=", "+=", "-=", "*=", "/="].includes(this.tok.v))) {
-      this.fail("This line does nothing. A line inside a function must assign (name = ...), return, or start an `if` or a `for`.", at);
+    if (this.word("while")) {
+      this.take();
+      const e = this.expr();
+      this.loops++;
+      const body = this.block("the `while`");
+      this.loops--;
+      if (this.word("else")) this.fail("`else` after a `while` loop is not supported.");
+      return { k: "while", line: at.line, col: at.col, e, body };
     }
-    if (target.k === "index") this.fail("Assigning to an element (a[i] = ...) is not supported. Lists and tables cannot be changed. Build a new value instead.", at);
-    if (target.k !== "name") this.fail("Only a plain name can be assigned to.", at);
+    if (this.word("break") || this.word("continue") || this.word("pass")) {
+      const k = this.take().v;
+      if (k !== "pass" && this.loops === 0) this.fail(`\`${k}\` can only be used inside a \`for\` or \`while\` loop.`, at);
+      this.endOfLine();
+      return { k, line: at.line, col: at.col };
+    }
+    const list = (): Expr[] => {
+      const xs = [this.expr()];
+      while (this.is(",")) {
+        this.take();
+        xs.push(this.expr());
+      }
+      return xs;
+    };
+    const targets = list();
+    if (!(this.tok.t === "op" && ["=", "+=", "-=", "*=", "/="].includes(this.tok.v))) {
+      this.fail("This line does nothing. A line inside a function must assign (name = ...), return, or start an `if`, a `for` or a `while`.", at);
+    }
+    for (const target of targets) {
+      if (target.k !== "name" && target.k !== "index") this.fail("Only a name or an element (a[i]) can be assigned to.", target);
+      if (target.k === "index" && target.xs!.some((x) => x.k === "slice")) this.fail("Assigning to a slice (a[i:j] = ...) is not supported. Change one element at a time, in a loop.", target);
+    }
     const op = this.take().v;
-    const e = this.expr();
+    if (op !== "=" && targets.length > 1) this.fail(`${op} can only change one name or element.`, at);
+    const values = list();
     if (this.is("=")) this.fail("Assigning to several names at once (a = b = ...) is not supported.");
-    if (this.is(",")) this.fail("Several values separated by commas (a tuple) are not supported.");
+    if (targets.length === 1 && values.length > 1) this.fail("Several values separated by commas (a tuple) are not supported.", values[1]);
+    if (targets.length !== values.length) {
+      this.fail("Write as many values on the right as there are names on the left, as in a, b = b, a. Taking a list or a result apart this way is not supported.", at);
+    }
     this.endOfLine();
-    return { k: "assign", line: at.line, col: at.col, name: target.id, op, e };
+    return { k: "assign", line: at.line, col: at.col, op, targets, values };
   }
 }
 

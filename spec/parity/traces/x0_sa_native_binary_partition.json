@@ -1,0 +1,177 @@
+{
+ "ypea": "1.0.0",
+ "project": {
+  "format": "ypea-studio-project",
+  "version": 1,
+  "name": "Native operators parity",
+  "data": [
+   {
+    "name": "customers",
+    "kind": "columns",
+    "columns": [
+     {
+      "name": "demand",
+      "values": [
+       12,
+       7,
+       18,
+       6,
+       8,
+       12,
+       6,
+       17
+      ]
+     }
+    ]
+   },
+   {
+    "name": "cost",
+    "kind": "matrix",
+    "values": [
+     [
+      18,
+      27,
+      22,
+      6,
+      4,
+      19,
+      19,
+      21
+     ],
+     [
+      7,
+      12,
+      4,
+      18,
+      23,
+      3,
+      19,
+      2
+     ],
+     [
+      20,
+      7,
+      16,
+      22,
+      18,
+      14,
+      25,
+      11
+     ]
+    ]
+   }
+  ],
+  "variables": [
+   {
+    "name": "assign",
+    "type": "binary_partition",
+    "n": 8,
+    "k": 3
+   }
+  ],
+  "objective": {
+   "sense": "min",
+   "source": "sum(sum(cost * assign)) + max(ops.sum(assign * demand, axis=1))"
+  },
+  "run": {
+   "method": "sa",
+   "settings": {
+    "pop_size": 5,
+    "initial_temp": 20,
+    "final_temp": 0.1,
+    "space": "native",
+    "selection": "chain",
+    "x0": "baseline"
+   },
+   "budget": 2505,
+   "seed": 125
+  },
+  "baseline": {
+   "label": "Today",
+   "solution": {
+    "assign": [
+     [
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      1
+     ],
+     [
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      1,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   }
+  }
+ },
+ "scales": [],
+ "nfe": 2505,
+ "traceNfe": [
+  1,
+  4,
+  7,
+  15,
+  37,
+  71,
+  87,
+  161,
+  212,
+  350
+ ],
+ "traceF": [
+  186.0,
+  160.0,
+  158.0,
+  142.0,
+  134.0,
+  131.0,
+  120.0,
+  114.0,
+  110.0,
+  103.0
+ ],
+ "traceV": [
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0
+ ],
+ "bestCodes": [
+  0.45,
+  0.85,
+  0.55,
+  0.05,
+  0.15,
+  0.65,
+  0.25,
+  0.95,
+  0.35,
+  0.75
+ ]
+}

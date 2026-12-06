@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Writing the objective and the constraints in YPEA Studio: expressions, Python code, presets, tolerances of equalities, turning a constraint off, and how a breach reads." />
+    %DOCS_HEAD%
+  </head>
+  <body>
+    <!-- A chapter of the documentation. The build puts the shared frame around it (docs-frame.ts). -->
+    %DOCS_TOP%
+        <p>
+          The variables and the data are the nouns of a problem. The objective and the constraints are its sentences. In Studio each
+          is a short piece of text in a limited Python: usually one expression, and a few lines of code when a formula is not enough.
+          <a href="./docs/feasibility/">Chapter 3</a> gave the ideas. This chapter shows the forms.
+        </p>
+
+        <h3 id="objective">The objective</h3>
+        <figure class="drawing">
+          <img src="./docs-img/objective.png" alt="The Objective part of the knapsack project: the goal Maximize, the unit dollar, the switch between Expression and Python code set to Expression, the expression sum(value * take) in a code editor, the link What can I write?, the message Checked: this gives one number, and the closed part Write the expression from a preset." />
+          <figcaption>The objective of the knapsack example.</figcaption>
+        </figure>
+        <ul>
+          <li><strong>"Goal"</strong> is "Minimize" or "Maximize".</li>
+          <li><strong>"Unit"</strong> is an optional label, shown beside the objective in results and on the axes of charts.</li>
+          <li><strong>The expression</strong> must give one number. It can use the variables, the data and your functions by name, and <code>sum</code>, <code>min</code>, <code>max</code>, <code>abs</code>, <code>len</code> and the helpers of <code>ops</code>.</li>
+        </ul>
+        <p>
+          Arithmetic on a list works on every element, so most objectives need no loop. Three objectives of the worked examples show
+          the style:
+        </p>
+        <pre class="sample" tabindex="0">sum(value * take)                                   # 0/1 knapsack: total value
+sum((pressure - (offset + gain * voltage)) ** 2)    # Calibration line fit: squared error
+sum(distance[route, ops.roll(route, -1)])           # Traveling salesman: length of the round trip</pre>
+        <p>
+          The third one deserves a second look. <code>ops.roll(route, -1)</code> is the route moved one place toward the start, so that
+          each city stands beside the one that follows it, and the last beside the first. <code>distance[route, ...]</code> then reads
+          the distance of each such pair, and <code>sum</code> adds them. In symbols, for a route <math><mi>r</mi></math> through <math><mi>n</mi></math> cities
+          and the distances <math><mi>D</mi></math>:
+        </p>
+        <math display="block" tabindex="0"><mrow><mi>f</mi><mo stretchy="false">(</mo><mi>r</mi><mo stretchy="false">)</mo><mo>=</mo><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>0</mn></mrow><mrow><mi>n</mi><mo>−</mo><mn>1</mn></mrow></munderover><msub><mi>D</mi><mrow><msub><mi>r</mi><mi>i</mi></msub><mo>,</mo><mspace width="0.2em"/><msub><mi>r</mi><mrow><mo stretchy="false">(</mo><mi>i</mi><mo>+</mo><mn>1</mn><mo stretchy="false">)</mo><mspace width="0.3em"/><mi>mod</mi><mspace width="0.3em"/><mi>n</mi></mrow></msub></mrow></msub></mrow></math>
+        <p>
+          Under the field the app reports what it found. "Checked: this gives one number." means the objective is sound. Otherwise a
+          message says what is wrong, for example a name that does not exist or an expression that gives a list where one number is
+          needed.
+        </p>
+
+        <h3 id="editor">The code editor</h3>
+        <p>
+          Every place for code is a real code editor: the objective, both sides of a constraint, and the functions. It has line
+          numbers, colors for the parts of the code, matching brackets and automatic indentation. Start a name and the editor offers
+          the ones the text may use, which are your variables, data and functions, the built-in names, and the helpers after
+          <code>ops.</code>. Press Enter to take the marked one, or Ctrl+Space to see the list at any time. A problem that names a line
+          is also marked on that line. "What can I write?" opens a short guide to the language in a dialog.
+        </p>
+
+        <h3 id="presets">Presets</h3>
+        <p>
+          "Write the expression from a preset" writes the common objectives for you. You name the variable and the data it should
+          use, and the preset writes the text:
+        </p>
+        <ul>
+          <li>"Weighted sum": the values of a variable, each times a weight from a data column.</li>
+          <li>"Route cost": the length of a round trip, from an ordering and a table of distances.</li>
+          <li>"Total length of several routes": the same for ordered groups, each route leaving and returning to a depot.</li>
+          <li>"Total of selected items": the knapsack objective, from a yes or no variable and a column of values.</li>
+          <li>"Assignment cost": the cost of an assignment, from an ordering and a table of costs.</li>
+          <li>"Squared error of a straight line": the objective of a line fit, from two columns, an offset and a gain.</li>
+        </ul>
+        <p>
+          What a preset writes is ordinary text that you can read and edit. A preset is a good way to learn how such an objective is
+          written.
+        </p>
+
+        <h3 id="code">Expression or Python code</h3>
+        <p>
+          The objective and the left side of each constraint have a switch between "Expression" and "Python code". With "Python
+          code", the field holds a whole function that returns one number. It gets the variables as its arguments.
+        </p>
+        <figure class="drawing">
+          <img src="./docs-img/objective-code.png" alt="The Objective part with the switch set to Python code. The editor holds a function: def objective(take): return sum(value * take). A hint says that the function returns one number, gets the variables as its arguments, and is one of the functions of the project." />
+          <figcaption>The same objective as Python code. The switch wrote the function from the expression.</figcaption>
+        </figure>
+        <p>
+          Nothing special happens behind the switch. The code is stored as one of the functions of the project, and the objective is a
+          call of it, here <code>objective(take)</code>. You see the same function in the Functions part. Use code when the objective
+          needs steps: a loop over time, a running total, or a decision by cases.
+        </p>
+
+        <h3 id="constraints">Constraints</h3>
+        <p>
+          A constraint has a name, an optional unit, a left side, a comparison and a right side. The comparison is "at most (&lt;=)",
+          "at least (&gt;=)" or "equal to (==)". Both sides are expressions, so the limit can be a number or can depend on the
+          variables and the data. A project without constraints allows every candidate.
+        </p>
+        <figure class="drawing">
+          <img src="./docs-img/tolerance.png" alt="Constraint 0 of the example Economic dispatch: name Power balance, unit MW, left side sum(power), comparison equal to, right side 1263 + losses(power). Below: Tolerance set to Within a fixed amount, Fixed amount (MW) 0.000101, and the sentence The two sides may differ by 0.000101 MW (tolerance 0.000101, relative tolerance 0)." />
+          <figcaption>An "equal to" constraint with a tolerance, in the example "Economic dispatch". The right side calls a function of the project.</figcaption>
+        </figure>
+        <ul>
+          <li>
+            <strong>Give it a name and a unit.</strong> Results list every constraint by its name, with both sides in its unit. "Total
+            weight, 50 kg, at most 50 kg" reads better than an unnamed row.
+          </li>
+          <li>
+            <strong>Put the quantity on the left and the limit on the right.</strong> A breach is shown as a percentage of the right side,
+            so <code>sum(weight * take) &lt;= 50</code> reads better than <code>sum(weight * take) - 50 &lt;= 0</code>, whose limit of 0
+            has no percentage.
+          </li>
+          <li>
+            <strong>Presets.</strong> "Add a constraint from a preset" writes a "Capacity limit" (the total size of the chosen items is at
+            most a limit) or a "Largest load of a group at most a limit" (for ordered groups, such as vehicles).
+          </li>
+        </ul>
+
+        <h3 id="tolerance">The tolerance of "equal to"</h3>
+        <p>Only an "equal to" constraint has a tolerance. The list "Tolerance" offers:</p>
+        <ul>
+          <li>"Exact", which a new constraint starts with.</li>
+          <li>"Within 0.1% of the right side" and "Within 1% of the right side".</li>
+          <li>"Within a fixed amount", in the unit of the constraint.</li>
+          <li>"Both, typed by hand", which shows the two plain fields.</li>
+        </ul>
+        <p>
+          The rule is the one of <a href="./docs/feasibility/#tolerance">chapter 3</a>: the two sides may differ by the fixed amount
+          plus the fraction times the size of the right side. A sentence under the list always says the rule in the numbers of the
+          constraint. A percentage of a right side of 0 allows nothing, and the form says so.
+        </p>
+
+        <h3 id="off">Turning a constraint off</h3>
+        <p>
+          Clear "Enabled" to turn a constraint off without removing it. Runs and the candidate test then skip it. The
+          sidebar counts it as off, and every result says which constraints were not checked. This is the quick way to answer "what
+          would I gain without this limit?": turn it off, run, and compare the two results.
+        </p>
+
+        <h3 id="breach">How a breach reads</h3>
+        <p>
+          Results show each constraint with both sides in its own unit, whether it holds, and its breach: the difference between the
+          two sides, and that difference as a percentage of the limit.
+        </p>
+        <div class="table-box">
+          <table class="table">
+            <thead><tr><th>Comparison</th><th>Left side</th><th>Right side</th><th>Breach</th></tr></thead>
+            <tbody>
+              <tr><th>at most</th><td>53 kg</td><td>50 kg</td><td>Over by 3 kg (6% of the limit)</td></tr>
+              <tr><th>at least</th><td>3 kg</td><td>5 kg</td><td>Short by 2 kg (40% of the limit)</td></tr>
+              <tr><th>equal to</th><td>4.5 kg</td><td>5 kg</td><td>Apart by 0.5 kg (10% of the limit)</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>The percentage is left out when the limit is 0. A constraint that holds has the breach "None".</p>
+
+        <h3 id="learned">What you learned</h3>
+        <ul>
+          <li>The objective is a goal, a unit and one expression that gives one number. Presets write the common ones.</li>
+          <li>The objective and the left side of a constraint can be Python code instead, which is stored as a function of the project.</li>
+          <li>A constraint is a named comparison of two expressions. Only "equal to" has a tolerance, chosen from a list.</li>
+          <li>A constraint can be turned off without removing it, and a breach reads in the unit of the constraint and as a percentage of the limit.</li>
+        </ul>
+        <p>Next, <a href="./docs/functions/">chapter 11</a> is about functions, and about what the language allows.</p>
+
+          %DOCS_BOTTOM%
+  </body>
+</html>

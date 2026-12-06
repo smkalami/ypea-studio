@@ -16,19 +16,19 @@ The exporter has no dependencies and uses no Node or browser API, so the app can
 ## What a script holds
 
 1. A header: the app version, the ypea version the export was tested with, the Python version ypea needs, the install command, and how closely the Python run follows the app.
-2. The `ops` functions (the text of `spec/language/ops.py`), made inside a function so that they live only in `ops`.
-3. The data as NumPy float arrays, with units as comments.
-4. The user's functions, unchanged apart from the line ends.
-5. The objective and both sides of every constraint as the user wrote them, with the variables taken from the solution (`offset = sol.offset`).
-6. For a project with constraints: the list of constraints with the tolerance, the relative tolerance and the scale of each, the rule in one function (`gap`, the rule of `engine/constraints.ts` in the same order of arithmetic), and what ypea calls, which returns `(f, g)` with one `g = gap / scale` for each constraint. The scales are those of the result.
-7. The constraints that were off in the app, as comments with their text. ypea does not get them. When every constraint was off, ypea gets the objective alone, as for a project without constraints.
-8. `main()`: a note when the installed ypea is not the release the script names, the variables as ypea variables, the problem (with `constraint_scaling=False` when there are constraints and the release is 0.7.0 or later, because the scales of the script are the app's and ypea must not scale again), the solver with every setting of the result (two settings that ypea takes as one pair, such as the tenure of Tabu Search, are written as that pair), `max_nfe` as the budget, the seed as `ypea.StudioRng(ypea.derive_seed(base_seed, run_index))`, and the lines that print the result: the status, the objective, every variable, both sides of every constraint that was on (computed again in Python), the names of the constraints that were off, the evaluations used, and the baseline and reference values of the app. A broken constraint is printed with its breach, in the words of `breach` in `report.ts`: the difference between the two sides in the constraint's unit, and as a percentage of the limit unless the limit is 0. Python prints these two numbers with six and three significant digits in its own notation.
+2. The data as NumPy float arrays (a column, a matrix or a vector), and each number of the data as a NumPy float (`np.float64`, so that division by zero and `sum` behave as in the app), with units as comments.
+3. The user's functions, unchanged apart from the line ends.
+4. The objective and both sides of every constraint as the user wrote them, with the variables taken from the solution (`offset = sol.offset`).
+5. For a project with constraints: the list of constraints with the tolerance, the relative tolerance and the scale of each, the rule in one function (`gap`, the rule of `engine/constraints.ts` in the same order of arithmetic), and what ypea calls, which returns `(f, g)` with one `g = gap / scale` for each constraint. The scales are those of the result.
+6. The constraints that were off in the app, as comments with their text. ypea does not get them. When every constraint was off, ypea gets the objective alone, as for a project without constraints.
+7. `main()`: a note when the installed ypea is not the release the script names, the variables as ypea variables, the problem (with `constraint_scaling=False` when there are constraints and the release is 0.7.0 or later, because the scales of the script are the app's and ypea must not scale again), the solver with every setting of the result (two settings that ypea takes as one pair, such as the tenure of Tabu Search, are written as that pair), `max_nfe` as the budget, the seed as `ypea.StudioRng(ypea.derive_seed(base_seed, run_index))`, and the lines that print the result: the status, the objective, every variable, both sides of every constraint that was on (computed again in Python), the names of the constraints that were off, the evaluations used, and the baseline and reference values of the app. A broken constraint is printed with its breach, in the words of `breach` in `report.ts`: the difference between the two sides in the constraint's unit, and as a percentage of the limit unless the limit is 0. Python prints these two numbers with six and three significant digits in its own notation.
+8. The `ops` functions (the text of `spec/language/ops.py` without its pointer to the language document), made inside a function so that they live only in `ops`. They come last, after the problem, and `ops` is made at the top level before the guard of `main()`, so the file also works when it is imported. The function takes `locals` from `builtins`, because a name of the data may hide it.
 
 With the environment variable `YPEA_STUDIO_JSON` set, a script prints one more line at the end: `result.to_dict()` of ypea as JSON, with every digit. The tests read that line.
 
 ## What the exporter guarantees
 
-**The same run.** For every solver except CMA-ES, the script finds the same improvements at the same evaluations and ends on the same solution as the app, bit for bit. For CMA-ES the best value so far agrees within the bounds of `engine/methods/cmaes.test.ts` (a relative 1e-10 at 500 evaluations, 1e-8 at 1000, 1e-6 at 2000). Beyond 2000 evaluations no bound is set, and the tests only report the difference. A project that uses `ops.exp`, `ops.log`, `ops.sin`, `ops.cos`, `ops.tan`, `ops.dot`, a power other than 2, or `** 2` of a single number can differ in the last digit (`spec/language.md`, section 7), and the header of every script says so.
+**The same run.** For every solver except CMA-ES, IPOP-CMA-ES and FA, the script finds the same improvements at the same evaluations and ends on the same solution as the app, bit for bit. For CMA-ES the best value so far agrees within the bounds of `engine/methods/cmaes.test.ts` (a relative 1e-10 at 500 evaluations, 1e-8 at 1000, 1e-6 at 2000). Beyond 2000 evaluations no bound is set, and the tests only report the difference. IPOP-CMA-ES runs CMA-ES again at each restart and agrees within the bounds of `engine/methods/ipop_cmaes.test.ts` (1e-10 at 500 evaluations, 1e-8 at 1000, 1e-5 at 2000). Its restarts came at the same evaluations as in ypea in 40 of 40 measured runs. For FA, whose attraction uses `exp`, it agrees within the bounds of `engine/methods/fa.test.ts` (a relative 2e-15 at 500 evaluations, 2e-14 at 1000, 3e-14 at 2000, 4e-14 at 3000) (`engine/methods/fa.test.ts`). A project that uses `ops.exp`, `ops.log`, `ops.sin`, `ops.cos`, `ops.tan`, `ops.dot`, a power other than 2, or `** 2` of a single number can differ in the last digit (`spec/language.md`, section 7), and the header of every script says so.
 
 **No text of a project runs as code unless it is a code field.** A project file and a stored result may come from a stranger.
 
@@ -54,8 +54,8 @@ The second group needs the project's `.venv` folder with the pinned ypea (`YPEA_
 
 ```
 python -m venv .venv
-.venv/Scripts/python -m pip install ypea==0.11.0     (Windows)
-.venv/bin/python -m pip install ypea==0.11.0         (elsewhere)
+.venv/Scripts/python -m pip install ypea==1.0.0      (Windows)
+.venv/bin/python -m pip install ypea==1.0.0          (elsewhere)
 ```
 
 Without it, or with another ypea version in it, these tests are skipped and each one says why.

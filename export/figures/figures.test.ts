@@ -8,10 +8,10 @@ import { test } from "node:test";
 import { summarize } from "../../engine/compare.ts";
 import { parseProject, type Project } from "../../engine/project.ts";
 import { runProject } from "../../engine/run.ts";
-import { comparisonFigures, historyFigure, LABEL_LIMIT, solutionFigure } from "./build.ts";
+import { experimentFigures, historyFigure, LABEL_LIMIT, routeSeries, runsFigure, solutionFigure } from "./build.ts";
 import { type Figure, figureCss, figureSvg, PAINTS, SERIES_COLORS, seriesStyle, type Shape, stack } from "./figure.ts";
 import { type Box, crosses, everyNth, LabelPlacer, type Mark, type Segment, textWidth } from "./labels.ts";
-import { logText, logTicks, niceStep, niceTicks, tickText, useLog } from "./scale.ts";
+import { binsFor, logTicks, logViewOf, maxNTicks, minorText, minus, powerText, PT, scalarLabels, tickText, useLog, viewOf } from "./scale.ts";
 
 const example = (name: string) => JSON.parse(readFileSync(new URL(`../../examples/${name}.json`, import.meta.url), "utf8"));
 const figureOf = (project: Project, solution: Record<string, unknown>): Figure => {
@@ -22,41 +22,45 @@ const figureOf = (project: Project, solution: Record<string, unknown>): Figure =
 const texts = (figure: Figure) => figure.shapes.flatMap((shape) => (shape.kind === "text" ? [shape] : []));
 const overlap = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-test("ticks: round steps of 1, 2 or 5 times a power of ten, that cover the range, at least three", () => {
-  assert.deepEqual(niceTicks(0, 20000).ticks, [0, 5000, 10000, 15000, 20000]);
-  assert.deepEqual(niceTicks(0, 50000).ticks, [0, 10000, 20000, 30000, 40000, 50000]);
-  assert.deepEqual(niceTicks(0.5, 4.5).ticks, [0, 1, 2, 3, 4, 5]);
-  assert.deepEqual(niceTicks(14.2, 113.6).ticks, [0, 20, 40, 60, 80, 100, 120]);
-  // no noise from binary fractions
-  assert.deepEqual(niceTicks(0.1, 0.3).ticks, [0.1, 0.15, 0.2, 0.25, 0.3]);
-  assert.deepEqual(niceTicks(-1.33, 2.28, 3).ticks, [-2, 0, 2, 4]);
-  // a flat range gets room on both sides
-  assert.deepEqual(niceTicks(547.15, 547.15).ticks, [450, 500, 550, 600, 650]);
-  assert.deepEqual(niceTicks(0, 0).ticks, [-1, -0.5, 0, 0.5, 1]);
-  for (const [low, high] of [[0, 1], [3, 7], [-250, 990], [1e-9, 3e-9], [12345, 12346], [0, 2_000_000_000], [-0.004, 0.0031], [665.01, 547.15].sort((a, b) => a - b)]) {
-    for (const target of [3, 4, 5]) {
-      const { ticks, step } = niceTicks(low, high, target);
-      const part = step / 10 ** Math.floor(Math.log10(step) + 1e-9);
-      assert.ok([1, 2, 5].some((m) => Math.abs(part - m) < 1e-9), `step ${step} of ${low} to ${high}`);
-      assert.ok(ticks.length >= 3 && ticks.length <= 2 * target + 2, `${ticks.length} ticks for ${low} to ${high}`);
-      assert.ok(ticks[0] <= low && ticks.at(-1)! >= high, `the ticks cover ${low} to ${high}`);
-      for (let i = 1; i < ticks.length; i++) assert.ok(Math.abs(ticks[i] - ticks[i - 1] - step) < step * 1e-9);
+const matplotlib = JSON.parse(readFileSync(new URL("../../spec/figures/ticks.json", import.meta.url), "utf8"));
+const near = (a: number, b: number) => Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(b));
+
+test("axes as matplotlib lays them out: the view with its margin, the ticks and their labels, as matplotlib itself wrote them", () => {
+  // spec/figures/ticks.json is written by spec/figures/make_ticks.py with the pinned matplotlib
+  for (const { data, view } of matplotlib.view) {
+    const [low, high] = viewOf(data[0], data[1]);
+    assert.ok(near(low, view[0]) && near(high, view[1]), `the view of ${data}: ${low}, ${high} against ${view}`);
+  }
+  for (const want of matplotlib.ticks) {
+    const ticks = maxNTicks(want.view[0], want.view[1], want.bins), { labels, offset } = scalarLabels(ticks, want.view[0], want.view[1]);
+    assert.equal(ticks.length, want.ticks.length, JSON.stringify(want));
+    ticks.forEach((t, i) => assert.ok(Math.abs(t - want.ticks[i]) <= 1e-9 * Math.max(1, Math.abs(want.ticks[i])), JSON.stringify(want)));
+    assert.deepEqual(labels, want.labels, JSON.stringify(want));
+    assert.equal(offset, want.offset, JSON.stringify(want));
+  }
+  for (const { points, x, y } of matplotlib.bins) {
+    assert.equal(binsFor(points * PT, "x"), Math.min(9, Math.max(1, x)));
+    assert.equal(binsFor(points * PT, "y"), Math.min(9, Math.max(1, y)));
+  }
+  for (const want of matplotlib.log) {
+    const [lo, hi] = logViewOf(want.data[0], want.data[1]), { major, minor } = logTicks(lo, hi, Math.min(9, Math.max(2, Math.floor(want.points / 20))));
+    assert.ok(Math.abs(10 ** lo / want.view[0] - 1) < 1e-9 && Math.abs(10 ** hi / want.view[1] - 1) < 1e-9, JSON.stringify(want));
+    for (const [mine, theirs] of [[major, want.major], [minor, want.minor]]) {
+      assert.equal(mine.length, theirs.length, JSON.stringify(want));
+      mine.forEach((e: number, i: number) => assert.ok(Math.abs(e - Math.log10(theirs[i])) < 1e-9, JSON.stringify(want)));
     }
   }
-  assert.equal(niceStep(100, 5), 20);
-  assert.equal(niceStep(7, 5), 2);
+  // Studio asks for three ticks where matplotlib would take two, so that an axis has three labels
+  assert.ok(maxNTicks(0.95, 1.05, 1, 3).length >= 3);
 });
 
-test("tick text: thousands separators, only the decimals the step needs, and an exponent at the extremes", () => {
+test("tick text: matplotlib's minus, powers of ten with a raised exponent, and minor ticks as a multiple of one", () => {
+  assert.equal(minus("-2.5"), "−2.5");
+  assert.equal(powerText(3), "10³");
+  assert.equal(powerText(-12), "10⁻¹²");
+  assert.equal(minorText(Math.log10(500)), "5×10²");
+  // the scale bar of a map keeps its plain number
   assert.equal(tickText(20000, 5000), "20,000");
-  assert.equal(tickText(0, 5000), "0");
-  assert.equal(tickText(0.5, 0.5), "0.5");
-  assert.equal(tickText(1, 0.5), "1.0");
-  assert.equal(tickText(0.15, 0.05), "0.15");
-  assert.equal(tickText(-2, 2), "-2");
-  assert.equal(tickText(2_000_000_000, 500_000_000), "2e9");
-  assert.equal(tickText(1.5e-9, 5e-10), "1.5e-9");
-  assert.equal(logText(-12), "1e-12");
 });
 
 test("a logarithmic value axis: only for positive values that span more than three powers of ten", () => {
@@ -72,13 +76,6 @@ test("a logarithmic value axis: only for positive values that span more than thr
   assert.equal(useLog([5000, Number.NaN]), false);
   // the rule reads the values only: a maximized objective that grows through many powers of ten gets it too
   assert.equal(useLog([0.01, 3, 80000]), true);
-  assert.deepEqual(logTicks(3.97e-12, 2551.3), [-12, -9, -6, -3, 0, 3, 6]);
-  assert.deepEqual(logTicks(0.002, 900), [-3, -2, -1, 0, 1, 2, 3]);
-  assert.deepEqual(logTicks(1e-40, 1e40), [-40, -20, 0, 20, 40]);
-  for (const [low, high] of [[1e-12, 1e3], [1e-300, 1e300], [0.5, 800]]) {
-    const ticks = logTicks(low, high);
-    assert.ok(ticks.length >= 3 && ticks.length <= 8 && 10 ** ticks[0] <= low * (1 + 1e-9) && 10 ** ticks.at(-1)! >= high * (1 - 1e-9), `${low} to ${high}: ${ticks}`);
-  }
 });
 
 test("labels: two points that nearly coincide get two labels that keep apart", () => {
@@ -200,26 +197,37 @@ test("routes: every route has its color, its name on the map and its legend entr
   const figure = figureOf(project, result.best.solution);
   const routes = (result.best.solution.routes as number[][]).flatMap((stops, g) => (stops.length ? [g] : []));
   for (const g of routes) {
-    const mine = figure.shapes.filter((shape) => "series" in shape && shape.series === g);
+    const mine = figure.shapes.filter((shape) => "series" in shape && shape.series === routeSeries(g));
     // the line on the map, the line in the legend, the name beside the line, and the words of the legend
     assert.deepEqual(mine.map((shape) => shape.kind).sort(), ["line", "path", "text", "text"], `route ${g}`);
     assert.ok(mine.some((shape) => shape.kind === "text" && shape.text === `Route ${g}` && shape.bold));
     const stroke = mine.flatMap((shape) => (shape.kind === "path" || shape.kind === "line" ? [shape.stroke] : []));
-    assert.deepEqual(stroke, [seriesStyle(g).paint, seriesStyle(g).paint]);
+    assert.deepEqual(stroke, [seriesStyle(routeSeries(g)).paint, seriesStyle(routeSeries(g)).paint]);
   }
   // the lengths of the legend are the ones of the objective: together they are the result
-  const lengths = [...figure.words.matchAll(/Route \d+: \d+ stops?, ([\d.]+) km, in this order/g)].map((m) => Number(m[1]));
+  const lengths = [...figure.words.matchAll(/Route \d+: \d+ stops?, ([\d.]+) km, \d+ kg, in this order/g)].map((m) => Number(m[1]));
   assert.equal(lengths.length, routes.length);
   assert.ok(Math.abs(lengths.reduce((sum, v) => sum + v, 0) - result.best.objective) < 0.05 * routes.length, `${lengths} against ${result.best.objective}`);
-  assert.match(figure.caption.map((part) => (typeof part === "string" ? part : part.code)).join(""), /and its length, read from the data table distance\./);
+  assert.match(figure.caption.map((part) => (typeof part === "string" ? part : part.code)).join(""), /and its length, read from the data table distance, and its load, the sum of demand over its stops\. The numbers at the dots are the rows of x and y, .* The depot is row 0, so item i of routes is row i \+ 1\./);
+  // the load of each route is the sum of the demand of its stops, in kg, and the loads add up to all the demand (S5.2)
+  const loads = [...figure.words.matchAll(/, (\d+) kg, in this order/g)].map((m) => Number(m[1]));
+  const demand = json.data[1].columns[0].values as number[];
+  assert.deepEqual(loads, routes.map((g) => (result.best.solution.routes as number[][])[g].reduce((sum, i) => sum + demand[i], 0)));
+  // a stop is named by its row in the data: with the depot in row 0, item i is row i + 1
+  const first = (result.best.solution.routes as number[][])[routes[0]];
+  assert.ok(figure.words.includes(`in this order: ${first.map((i) => i + 1).join(", ")}.`), figure.words);
+  // two routes in a row never share a color, and the first seven take seven colors
+  const paints = [0, 1, 2, 3, 4, 5, 6].map((g) => seriesStyle(routeSeries(g)).paint);
+  assert.equal(new Set(paints).size, 7);
   // the depot is named, and no two texts of the map overlap by the estimate of their widths
   assert.ok(texts(figure).some((t) => t.text === "Depot" && t.bold));
   const boxes = texts(figure).map((t) => ({ t, box: { x: t.x, y: t.y - 11, w: textWidth(t.text, 12, t.bold), h: 14 } }));
   for (let i = 0; i < boxes.length; i++) for (let j = 0; j < i; j++) assert.equal(overlap(boxes[i].box, boxes[j].box), false, `"${boxes[i].t.text}" and "${boxes[j].t.text}"`);
 
-  // without a table of distances: the number of stops only, and no length anywhere
+  // without a table of distances and a demand: the number of stops only, and no length or load anywhere
   const plain = structuredClone(json);
   delete plain.view.distance;
+  delete plain.view.demand;
   const bare = figureOf(parseProject(plain), result.best.solution);
   assert.match(bare.words, /^4 routes from the depot and back\. Route 0: \d+ stops?, in this order: /);
   assert.equal(texts(bare).some((t) => /Route \d+: .* km/.test(t.text)), false);
@@ -230,7 +238,7 @@ test("routes: every route has its color, its name on the map and its legend entr
   many.variables[0].k = 9;
   many.baseline.solution.routes = [[0, 1], [2, 3], [4, 5], [6, 7], [8, 9], [10], [11], [12, 13], [14]];
   const nine = figureOf(parseProject(many), many.baseline.solution);
-  const dashes = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((g) => (nine.shapes.find((shape) => shape.kind === "path" && shape.series === g) as Extract<Shape, { kind: "path" }>).dash);
+  const dashes = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((g) => (nine.shapes.find((shape) => shape.kind === "path" && shape.series === routeSeries(g)) as Extract<Shape, { kind: "path" }>).dash);
   assert.deepEqual(dashes.slice(0, 7), Array(7).fill(undefined));
   assert.ok(dashes[7] && dashes[8]);
   // an empty group is not drawn, and the caption counts it
@@ -259,7 +267,14 @@ test("every chart has at least three ticks on each axis, inside the figure and a
   }
   const knapsack = parseProject(example("knapsack")), quick = { ...knapsack, run: { ...knapsack.run, budget: 600 } };
   const comparison = summarize([{ name: "Quick run", project: quick, results: [0, 1, 2].map((runIndex) => runProject(quick, { runIndex })) }]);
-  for (const chart of comparisonFigures(comparison)!) figures.push(["comparison", chart.figure!]);
+  const charts = experimentFigures(comparison)!;
+  figures.push(["experiment lines", charts.overlay!], ["experiment ECDF", charts.ecdf!]);
+  // the rows of the box plot and of the means are solvers, so only their value axis has ticks
+  for (const [name, figure] of [["box plot", charts.box!], ["means", charts.means!]] as const) {
+    assert.ok(texts(figure).filter((t) => t.tick === "x").length >= 3, name);
+    assert.deepEqual(texts(figure).filter((t) => t.tick === "y").map((t) => t.text), ["Quick run"]);
+  }
+  figures.push(["solvers", runsFigure([{ name: "Quick run", series: 0, result: runProject(quick) }, { name: "Again", series: 1, result: runProject(quick, { runIndex: 1 }) }], "$")!]);
   for (const [name, figure] of figures) {
     for (const axis of ["x", "y"] as const) {
       const ticks = texts(figure).filter((t) => t.tick === axis);
@@ -277,9 +292,14 @@ test("every chart has at least three ticks on each axis, inside the figure and a
   // the benchmark history falls through many powers of ten, and its axis says that it is logarithmic
   const benchmark = parseProject(example("benchmark")), history = historyFigure(runProject(benchmark), undefined)!;
   assert.ok(texts(history).some((t) => t.text === "Best value, log scale"));
-  assert.deepEqual(texts(history).filter((t) => t.tick === "y").map((t) => t.text), ["1e-12", "1e-9", "1e-6", "1e-3", "1e0", "1e3"]);
-  assert.deepEqual(texts(history).filter((t) => t.tick === "x").map((t) => t.text), ["0", "5,000", "10,000", "15,000", "20,000"]);
-  assert.match(history.caption.join(""), /The value axis is logarithmic: each mark is 1,000 times the one below it\./);
+  assert.deepEqual(texts(history).filter((t) => t.tick === "y").map((t) => t.text), ["10⁻¹²", "10⁻¹⁰", "10⁻⁸", "10⁻⁶", "10⁻⁴", "10⁻²", "10⁰", "10²"]);
+  assert.deepEqual(texts(history).filter((t) => t.tick === "x").map((t) => t.text), ["0", "5000", "10000", "15000", "20000"]);
+  assert.match(history.caption.join(""), /The value axis is logarithmic: each labeled mark is 100 times the one below it\./);
+  // the same run stopped at 0.01: every power of ten has its label, as matplotlib writes it
+  const ran = runProject(benchmark), stopped = { ...ran, history: { ...ran.history, best: ran.history.best.map((v) => Math.max(v as number, 0.01)) } };
+  const plain = historyFigure(stopped, undefined)!;
+  assert.ok(texts(plain).some((t) => t.text === "Best value, log scale"));
+  assert.deepEqual(texts(plain).filter((t) => t.tick === "y").map((t) => t.text), ["10⁻²", "10⁻¹", "10⁰", "10¹", "10²"]);
   // a reader can step through the checkpoints: each has its place and its words, and one can be marked
   assert.equal(history.probes!.length, 100);
   assert.match(history.probes![99].text, /^After 20,000 evaluations: 3\.97294e-12$/);
@@ -292,7 +312,7 @@ test("a saved picture stands on its own, the report writes its colors out, and t
     const figure = figureOf(project, result.best.solution);
     for (const drawn of [figure, historyFigure(result, project.objective.unit)!]) {
       const file = figureSvg(drawn, "file", "drawing");
-      assert.match(file, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 440 \d+" width="440" height="\d+" role="img" aria-labelledby="drawing-title drawing-desc" font-size="12" font-family="system-ui, [^"]+"><title id="drawing-title">[^<]+<\/title><desc id="drawing-desc">[^<]+<\/desc><rect width="440" height="\d+" fill="#ffffff"\/>/);
+      assert.match(file, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 440 \d+" width="440" height="\d+" role="img" aria-labelledby="drawing-title drawing-desc" font-size="12" font-family="'DejaVu Sans', [^"]+"><title id="drawing-title">[^<]+<\/title><desc id="drawing-desc">[^<]+<\/desc><rect width="440" height="\d+" fill="#ffffff"\/>/);
       // no style variable, no class, no style block, no reference to anything outside the file
       assert.doesNotMatch(file, /var\(|class=|<style|style=|currentColor|url\(|href|<script|<image|<use|@import|inherit/);
       assert.deepEqual([...new Set([...file.matchAll(/https?:[^"]*/g)].map((m) => m[0]))], ["http://www.w3.org/2000/svg"]);

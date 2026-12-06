@@ -8,6 +8,7 @@ export const hillClimbing: Method = {
   id: "hill_climbing",
   name: "Hill Climbing",
   ypea: "HillClimbing",
+  renamed: { strategy: ["improvement"] },
   suits: ALL_KINDS,
   params: {
     ...descentParams,
@@ -16,14 +17,15 @@ export const hillClimbing: Method = {
   },
   start(ctx) {
     const { evaluator: ev, dim } = ctx;
-    const { strategy, batch, step_min, restart } = ctx.settings as { strategy: string; batch: number; step_min: number; restart: boolean };
+    const { improvement, batch, step_min, restart } = ctx.settings as { improvement: string; batch: number; step_min: number; restart: boolean };
     const search = new LocalSearch(ctx), nb = search.nb;
-    let pop = search.random();
+    let pop = search.first();
+    ctx.population = () => pop;
     // the batches of the pass over the neighbors of the current solution, and the next of them
     let chunks: Generator<Float64Array[], undefined, void>, next: Float64Array[] | null;
     const advance = () => void (next = chunks.next().value ?? null);
     const scan = () => {
-      chunks = search.chunks(pop, strategy, batch);
+      chunks = search.chunks(pop, improvement, batch);
       advance();
     };
     scan();
@@ -44,7 +46,7 @@ export const hillClimbing: Method = {
       const trial = search.evaluate(next);
       const good = Array.from({ length: trial.n }, (_, i) => i).filter((i) => search.better(trial, i, pop));
       if (good.length) {
-        pop = take(trial, [strategy === "best" ? argsort(ev, trial)[0] : good[0]], dim);
+        pop = take(trial, [improvement === "best" ? argsort(ev, trial)[0] : good[0]], dim);
         scan();
       } else if (search.lost(pop) && restart) {
         // no information around a non-finite solution: the next iteration restarts

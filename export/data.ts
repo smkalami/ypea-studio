@@ -20,7 +20,9 @@
 // older list: only the constraints that were applied, without the newer fields. `scales` has one
 // entry for every constraint, null for one that was off. A file written before these fields
 // existed has `best.constraints` and `scales` only, and every constraint in it was applied.
-//   comparison  the descriptive summary of several experiments (absent when there is none)
+//   comparison  the descriptive summary of several experiments (absent when there is none). Each
+//               experiment may have `spread`: the mean, the sample standard deviation and the
+//               worst of the final values of its feasible runs (`describe` below)
 // JSON has no way to write a number that is not finite. Such a number (an objective that could
 // not be computed, for example) is written as null, and a reader must take null as "no number".
 //
@@ -36,7 +38,7 @@
 // cell made from a number value is a number, and a cell made from text is text, also when that
 // text looks like a number (a unit written as "-5" becomes "'-5").
 
-import { type Comparison, feasibleAt } from "../engine/compare.ts";
+import { type Comparison, counted, type ExperimentRuns, type ExperimentSummary, feasibleAt, summarize } from "../engine/compare.ts";
 import { parseProject, type Project } from "../engine/project.ts";
 import type { RunResult } from "../engine/run.ts";
 
@@ -158,16 +160,76 @@ export function historyCsv(result: RunResult): string {
 }
 
 /**
- * The descriptive summary, one experiment per line, in the order of the summary. The median, the
- * quartiles and the best value are over the feasible runs only, and they are empty for an
- * experiment with no feasible run.
+ * A standard deviation below this share of the size of the mean is taken as 0. Sums of equal
+ * values in binary fractions leave a spread of about 1e-15 of the mean, which is rounding and
+ * not a difference between runs. Its value is the owner's to change.
  */
-export function comparisonCsv(comparison: Comparison): string {
+export const SPREAD_NOISE = 1e-12;
+
+/** The mean, the sample standard deviation (absent with one run) and the worst of the final values of the counted runs (feasible, with a finite value). */
+export interface Spread { mean: number; sd?: number; worst: number }
+
+/** The spread of the final values, with rounding noise shown as no spread (`SPREAD_NOISE`). Undefined when there is no value. */
+export function spreadOf(values: number[], sense: "min" | "max"): Spread | undefined {
+  if (values.length === 0) return undefined;
+  const same = values.every((v) => v === values[0]);
+  const mean = same ? values[0] : values.reduce((a, b) => a + b, 0) / values.length;
+  const sd = values.length > 1 ? Math.sqrt(values.reduce((a, b) => a + (b - mean) * (b - mean), 0) / (values.length - 1)) : undefined;
+  return { mean, sd: sd === undefined ? undefined : same || sd <= SPREAD_NOISE * Math.abs(mean) ? 0 : sd, worst: sense === "min" ? Math.max(...values) : Math.min(...values) };
+}
+
+/**
+ * The summary of a comparison with the spread of each experiment, as the app, the report and the CSV file show it.
+ * `reference` is the objective value of the project's reference solution, when the runs recorded a finite one.
+ */
+export type DescribedComparison = Omit<Comparison, "experiments"> & { experiments: (ExperimentSummary & { spread?: Spread })[]; reference?: number };
+
+/** How far a median is from the reference value, in the direction that is worse: 0 when it reaches the reference, positive when it falls short. */
+export const gapToReference = (median: number, reference: number, sense: "min" | "max") => (sense === "min" ? median - reference : reference - median);
+
+/** The summary of the runs with the spread of each experiment. Throws as `summarize` does. */
+export function describe(runs: ExperimentRuns[]): DescribedComparison {
+  const comparison = summarize(runs);
+  const reference = runs.flatMap((e) => e.results.map((r) => r.reference?.objective)).find((v): v is number => Number.isFinite(v));
+  return {
+    ...comparison,
+    ...(reference !== undefined && { reference }),
+    experiments: comparison.experiments.map((e, n) => ({
+      ...e,
+      // in the order of the runs, as the exported script adds them
+      spread: spreadOf(runs[n].results.filter(counted).map((r) => r.best.objective as number), comparison.sense),
+    })),
+  };
+}
+
+/**
+ * The descriptive summary, one experiment per line, in the order of the summary. The values are
+ * over the counted runs only (feasible, with a finite value), and they are empty for an experiment
+ * with none. The mean, the standard deviation and the worst value come next, empty in a summary
+ * without them, then the count of counted runs, the reference value and the gap of the median to it.
+ */
+export function comparisonCsv(comparison: DescribedComparison): string {
   return toCsv([
-    ["experiment", "solver", "runs", "feasible_runs", "budget", "evaluations_used_min", "evaluations_used_max", "median", "first_quartile", "third_quartile", "best", "unit"],
+    ["experiment", "solver", "runs", "feasible_runs", "budget", "evaluations_used_min", "evaluations_used_max", "median", "first_quartile", "third_quartile", "best", "unit", "mean", "standard_deviation", "worst", "counted_runs", "reference", "median_gap_to_reference"],
     ...comparison.experiments.map((e) => [
       e.name, e.method, e.runs, e.feasibleRuns, e.evaluations.budget, e.evaluations.usedMin, e.evaluations.usedMax,
-      e.objective?.median, e.objective?.q1, e.objective?.q3, e.objective?.best, comparison.unit,
+      e.objective?.median, e.objective?.q1, e.objective?.q3, e.objective?.best, comparison.unit, e.spread?.mean, e.spread?.sd, e.spread?.worst,
+      e.values.length, comparison.reference, e.objective && comparison.reference !== undefined ? gapToReference(e.objective.median, comparison.reference, comparison.sense) : undefined,
     ]),
+  ]);
+}
+
+/**
+ * Every run of an experiment, one per line, in the order of the experiment and then of the runs:
+ * the solver, its algorithm, the run index, the base seed and the seed of the run, the final
+ * objective value, whether the run ended feasible, whether the numbers count it (feasible with a
+ * finite value), and the evaluations used. With it a reader can run any test of their own.
+ */
+export function runsCsv(runs: ExperimentRuns[], unit?: string): string {
+  return toCsv([
+    ["solver", "algorithm", "run_index", "base_seed", "seed", "objective", "unit", "feasible", "counted", "evaluations"],
+    ...runs.flatMap((e) => e.results.map((r) => [
+      e.name, r.method, r.seed.runIndex, r.seed.base, r.seed.run, r.best.objective, unit, r.best.feasible ? "yes" : "no", counted(r) ? "yes" : "no", r.evaluations.used,
+    ])),
   ]);
 }

@@ -73,15 +73,16 @@ let compiled = 0;
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const SHAPES = ["number", "list", "table", "groups"] as const;
 // Every identifier the generator may write. The check below is a second lock on the security rule of spec/language.md.
-const VOCABULARY = /^(?:const|let|for|if|else|return|function|length|[DQdrc]|r_[A-Za-z0-9]+|[tlfeavdsq]\d+)$/;
+const VOCABULARY = /^(?:const|let|for|if|else|return|break|continue|function|length|[DQdrc]|r_[A-Za-z0-9]+|[tlfeavdsq]\d+)$/;
 
 /** Data tables of a project as inputs. Every value counts as a decimal number, as np.genfromtxt reads them. */
 export function dataInputs(tables: DataTable[] = []): DataSpec[] {
-  return tables.flatMap((t): DataSpec[] =>
-    t.kind === "matrix"
-      ? [{ name: t.name, kind: "float", shape: [t.values.length, t.values[0]?.length ?? 0], values: t.values }]
-      : t.columns.map((c) => ({ name: c.name, kind: "float", shape: [c.values.length], values: c.values })),
-  );
+  return tables.flatMap((t): DataSpec[] => {
+    if (t.kind === "matrix") return [{ name: t.name, kind: "float", shape: [t.values.length, t.values[0]?.length ?? 0], values: t.values }];
+    if (t.kind === "vector") return [{ name: t.name, kind: "float", shape: [t.values.length], values: t.values }];
+    if (t.kind === "number") return [{ name: t.name, kind: "float", shape: [], values: t.value }];
+    return t.columns.map((c) => ({ name: c.name, kind: "float", shape: [c.values.length], values: c.values }));
+  });
 }
 
 /**

@@ -1,0 +1,466 @@
+{
+ "runs": [
+  {
+   "name": "abc_sphere_defaults",
+   "ypea": {
+    "class": "ABC",
+    "kwargs": {}
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "ABC parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "abc",
+     "settings": {},
+     "budget": 3011,
+     "seed": 171
+    }
+   }
+  },
+  {
+   "name": "abc_paper_negative",
+   "ypea": {
+    "class": "ABC",
+    "kwargs": {
+     "pop_size": 20,
+     "trial_limit": 15
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "ABC parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       5
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2) - 50"
+    },
+    "run": {
+     "method": "abc",
+     "settings": {
+      "pop_size": 20,
+      "trial_limit": 15
+     },
+     "budget": 3011,
+     "seed": 172
+    }
+   }
+  },
+  {
+   "name": "abc_rank_scout",
+   "ypea": {
+    "class": "ABC",
+    "kwargs": {
+     "pop_size": 20,
+     "fitness": "rank",
+     "trial_limit": 10,
+     "max_acceleration": 0.5
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "ABC parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       6
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(100 * (x[1:] - x[:-1] * x[:-1]) * (x[1:] - x[:-1] * x[:-1]) + (1 - x[:-1]) * (1 - x[:-1]))"
+    },
+    "run": {
+     "method": "abc",
+     "settings": {
+      "pop_size": 20,
+      "fitness": "rank",
+      "trial_limit": 10,
+      "max_acceleration": 0.5
+     },
+     "budget": 3011,
+     "seed": 173
+    }
+   }
+  },
+  {
+   "name": "abc_no_onlookers",
+   "ypea": {
+    "class": "ABC",
+    "kwargs": {
+     "pop_size": 10,
+     "onlooker_count": 0,
+     "trial_limit": 20
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "ABC parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       3
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "abc",
+     "settings": {
+      "pop_size": 10,
+      "onlooker_count": 0,
+      "trial_limit": 20
+     },
+     "budget": 2011,
+     "seed": 174
+    }
+   }
+  },
+  {
+   "name": "abc_many_onlookers",
+   "ypea": {
+    "class": "ABC",
+    "kwargs": {
+     "pop_size": 5,
+     "onlooker_count": 17
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "ABC parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [],
+      "lb": -4,
+      "ub": 6
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "(x - 1.25) * (x - 1.25)"
+    },
+    "run": {
+     "method": "abc",
+     "settings": {
+      "pop_size": 5,
+      "onlooker_count": 17
+     },
+     "budget": 1003,
+     "seed": 175
+    }
+   }
+  },
+  {
+   "name": "constrained_abc",
+   "ypea": {
+    "class": "ABC",
+    "kwargs": {
+     "pop_size": 20
+    }
+   },
+   "scales": [
+    1.75,
+    120.0,
+    0.6
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "Constrained parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       4
+      ],
+      "lb": -3,
+      "ub": 5
+     },
+     {
+      "name": "y",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 4
+     }
+    ],
+    "functions": "def spread(a):\n    total = 0\n    for i in range(len(a) - 1):\n        d = a[i + 1] - a[i]\n        total += d * d\n    return total\n",
+    "objective": {
+     "sense": "min",
+     "source": "(x[0] - 2) * (x[0] - 2) + (x[1] - 1) * (x[1] - 1) + spread(x) + (y - 1.5) * (y - 1.5)"
+    },
+    "constraints": [
+     {
+      "name": "sum",
+      "left": "x[0] + x[1]",
+      "op": "<=",
+      "right": "2"
+     },
+     {
+      "name": "floor",
+      "left": "x[2] * 100",
+      "op": ">=",
+      "right": "50 + y"
+     },
+     {
+      "name": "tie",
+      "left": "x[3] - x[2]",
+      "op": "==",
+      "right": "y / 4",
+      "tolerance": 0.05
+     }
+    ],
+    "run": {
+     "method": "abc",
+     "settings": {
+      "pop_size": 20
+     },
+     "budget": 3015,
+     "seed": 176
+    }
+   }
+  },
+  {
+   "name": "constrained_abc_paper",
+   "ypea": {
+    "class": "ABC",
+    "kwargs": {
+     "pop_size": 20,
+     "fitness": "paper",
+     "trial_limit": 25
+    }
+   },
+   "scales": [
+    1.75,
+    120.0,
+    0.6
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "Constrained parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       4
+      ],
+      "lb": -3,
+      "ub": 5
+     },
+     {
+      "name": "y",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 4
+     }
+    ],
+    "functions": "def spread(a):\n    total = 0\n    for i in range(len(a) - 1):\n        d = a[i + 1] - a[i]\n        total += d * d\n    return total\n",
+    "objective": {
+     "sense": "min",
+     "source": "(x[0] - 2) * (x[0] - 2) + (x[1] - 1) * (x[1] - 1) + spread(x) + (y - 1.5) * (y - 1.5)"
+    },
+    "constraints": [
+     {
+      "name": "sum",
+      "left": "x[0] + x[1]",
+      "op": "<=",
+      "right": "2"
+     },
+     {
+      "name": "floor",
+      "left": "x[2] * 100",
+      "op": ">=",
+      "right": "50 + y"
+     },
+     {
+      "name": "tie",
+      "left": "x[3] - x[2]",
+      "op": "==",
+      "right": "y / 4",
+      "tolerance": 0.05
+     }
+    ],
+    "run": {
+     "method": "abc",
+     "settings": {
+      "pop_size": 20,
+      "fitness": "paper",
+      "trial_limit": 25
+     },
+     "budget": 3015,
+     "seed": 177
+    }
+   }
+  },
+  {
+   "name": "route_abc",
+   "ypea": {
+    "class": "ABC",
+    "kwargs": {
+     "pop_size": 20,
+     "trial_limit": 30
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "Route parity",
+    "data": [
+     {
+      "name": "distance",
+      "kind": "matrix",
+      "values": [
+       [
+        0.0,
+        7.62,
+        6.08,
+        12.73,
+        5.39,
+        8.54,
+        7.07,
+        9.06
+       ],
+       [
+        7.62,
+        0.0,
+        6.71,
+        6.32,
+        2.24,
+        6.4,
+        2.83,
+        2.83
+       ],
+       [
+        6.08,
+        6.71,
+        0.0,
+        8.54,
+        5.66,
+        2.83,
+        4.12,
+        9.43
+       ],
+       [
+        12.73,
+        6.32,
+        8.54,
+        0.0,
+        8.06,
+        6.08,
+        5.66,
+        8.0
+       ],
+       [
+        5.39,
+        2.24,
+        5.66,
+        8.06,
+        0.0,
+        6.32,
+        3.0,
+        4.12
+       ],
+       [
+        8.54,
+        6.4,
+        2.83,
+        6.08,
+        6.32,
+        0.0,
+        3.61,
+        9.22
+       ],
+       [
+        7.07,
+        2.83,
+        4.12,
+        5.66,
+        3.0,
+        3.61,
+        0.0,
+        5.66
+       ],
+       [
+        9.06,
+        2.83,
+        9.43,
+        8.0,
+        4.12,
+        9.22,
+        5.66,
+        0.0
+       ]
+      ]
+     }
+    ],
+    "variables": [
+     {
+      "name": "route",
+      "type": "permutation",
+      "n": 8
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(distance[route, ops.roll(route, -1)])"
+    },
+    "run": {
+     "method": "abc",
+     "settings": {
+      "pop_size": 20,
+      "trial_limit": 30
+     },
+     "budget": 2015,
+     "seed": 178
+    }
+   }
+  }
+ ]
+}

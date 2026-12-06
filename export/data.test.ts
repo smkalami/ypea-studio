@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { summarize } from "../engine/compare.ts";
 import { parseProject, type Project } from "../engine/project.ts";
 import { runProject } from "../engine/run.ts";
-import { comparisonCsv, historyCsv, parseResultFile, RESULT_FORMAT, resultJson, solutionCsv, toCsv } from "./data.ts";
+import { comparisonCsv, describe, historyCsv, parseResultFile, RESULT_FORMAT, resultJson, runsCsv, solutionCsv, spreadOf, toCsv } from "./data.ts";
 
 const examples = new URL("../examples/", import.meta.url);
 const names = readdirSync(examples).filter((f) => f.endsWith(".json"));
@@ -76,9 +76,11 @@ test("CSV: hostile names and units of a project cannot become formulas", () => {
   const table = readCsv(comparisonCsv(summary));
   assert.equal(table[1][0], "'=1+1");
   assert.equal(table[2][0], `'@a,"b"`);
-  assert.equal(table[1].at(-1), "'+SUM(A1:A9)");
+  assert.equal(table[1][11], "'+SUM(A1:A9)");
   // every cell of every table: one that starts with a formula sign is a plain number
-  for (const text of [solutionCsv(project, result), historyCsv(result), comparisonCsv(summary)]) {
+  const runs = runsCsv([{ name: "=1+1", project, results: [result] }], "+SUM(A1:A9)");
+  assert.equal(readCsv(runs)[1][0], "'=1+1");
+  for (const text of [solutionCsv(project, result), historyCsv(result), comparisonCsv(summary), runs]) {
     for (const value of readCsv(text).flat()) if (/^[=+\-@\t\r]/.test(value)) assert.match(value, /^-\d+(\.\d+)?(e[+-]\d+)?$/, value);
   }
 });
@@ -154,7 +156,7 @@ test("a result that is not feasible: the history says so, and the file reads bac
   const history = readCsv(historyCsv(result));
   assert.ok(history.slice(1).every((row) => row[2] === "no"));
   const summary = summarize([{ name: "GA", project, results: [result] }]);
-  assert.deepEqual(readCsv(comparisonCsv(summary))[1], ["GA", "ga", "1", "0", "300", "300", "300", "", "", "", "", "$"]);
+  assert.deepEqual(readCsv(comparisonCsv(summary))[1], ["GA", "ga", "1", "0", "300", "300", "300", "", "", "", "", "$", "", "", "", "0", "", ""]);
   const file = parseResultFile(resultJson({ project, result, comparison: summary }));
   assert.equal(file.result.status, "No feasible solution found");
   assert.equal(file.result.best.feasible, false);
@@ -218,4 +220,38 @@ test("a file that is not a result is refused", () => {
   assert.throws(() => parseResultFile({ ...good(), result: { status: "fine" } }), /"result" is not the result of a run/);
   assert.throws(() => parseResultFile({ ...good(), finished: 5 }), /"finished" must be text/);
   assert.throws(() => parseResultFile(project), /"format" must be/);
+});
+
+test("the spread of a comparison: rounding noise is no spread, and the CSV holds what the app shows", () => {
+  assert.deepEqual(spreadOf([5, 5, 5], "min"), { mean: 5, sd: 0, worst: 5 });
+  // three runs that found the same point, apart in the last digits only (seen in the app as 1.7585e-14)
+  assert.equal(spreadOf([9.967286268906307, 9.967286268906303, 9.967286268906317], "min")!.sd, 0);
+  // a small spread that is not rounding stays
+  assert.ok(spreadOf([1, 1 + 1e-9], "min")!.sd! > 0);
+  assert.ok(spreadOf([0, 1e-9], "min")!.sd! > 0);
+  assert.equal(spreadOf([3], "max")!.sd, undefined);
+  assert.deepEqual([spreadOf([1, 2, 3], "max")!.worst, spreadOf([1, 2, 3], "min")!.worst], [1, 3]);
+  assert.equal(spreadOf([], "min"), undefined);
+  const project = quick(example("linefit.json"));
+  const described = describe([{ name: "A", project, results: [0, 1, 2].map((runIndex) => runProject(project, { runIndex })) }]);
+  const table = readCsv(comparisonCsv(described)), spread = described.experiments[0].spread!;
+  assert.deepEqual(table[0].slice(12), ["mean", "standard_deviation", "worst", "counted_runs", "reference", "median_gap_to_reference"]);
+  assert.deepEqual(table[1].slice(12, 16).map(Number), [spread.mean, spread.sd, spread.worst, 3]);
+  // the reference of the runs, and the median's gap to it
+  const reference = described.reference;
+  assert.deepEqual(table[1].slice(16), reference === undefined ? ["", ""] : [String(reference), String(described.experiments[0].objective!.median - reference)]);
+});
+
+test("the runs table has one line for every run, with its seeds and whether the numbers count it", () => {
+  const project = quick(example("knapsack.json"));
+  const results = [0, 1, 2].map((runIndex) => runProject(project, { runIndex }));
+  // a feasible run without a finite value: on its line, and not counted
+  const odd = { ...results[2], best: { ...results[2].best, feasible: true, objective: Infinity } };
+  const table = readCsv(runsCsv([{ name: "GA 1", project, results: [results[0], results[1], odd] }], "$"));
+  assert.deepEqual(table[0], ["solver", "algorithm", "run_index", "base_seed", "seed", "objective", "unit", "feasible", "counted", "evaluations"]);
+  assert.equal(table.length, 4);
+  results.slice(0, 2).forEach((r, i) => assert.deepEqual(table[i + 1], [
+    "GA 1", r.method, String(i), String(r.seed.base), String(r.seed.run), String(r.best.objective), "$", r.best.feasible ? "yes" : "no", r.best.feasible ? "yes" : "no", String(r.evaluations.used),
+  ]));
+  assert.deepEqual(table[3].slice(5, 9), ["", "$", "yes", "no"]);
 });

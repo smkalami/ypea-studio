@@ -5,7 +5,7 @@
 
 import type { Population } from "../evaluator.ts";
 import { npSum } from "../numpy.ts";
-import { argsort, type Context, copyRow, randomPopulation } from "./common.ts";
+import { argsort, type Context, copyRow, initialPopulation } from "./common.ts";
 
 export interface Variant {
   /** The population size at the start. */
@@ -77,7 +77,8 @@ export function historyMemory(ctx: Context, H: number, lshade: boolean): Pick<Va
 export function adaptiveDE(ctx: Context, variant: Variant): () => void {
   const { rng, evaluator: ev, dim: d } = ctx;
   const sign = ev.problem.sign;
-  let pop = randomPopulation(ctx, variant.size);
+  let pop = initialPopulation(ctx, variant.size);
+  ctx.population = () => pop;
   let archive: Float64Array[] = [];
 
   return () => {

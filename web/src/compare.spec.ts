@@ -10,15 +10,15 @@ import { checkComparable, summarize } from "../../engine/compare.ts";
 import { parseProject, type Project } from "../../engine/project.ts";
 import { deriveSeed } from "../../engine/rng.ts";
 import { runProject, type RunResult } from "../../engine/run.ts";
-import { comparisonFigures, historyFigure } from "../../export/figures/build.ts";
+import { experimentFigures, historyFigure } from "../../export/figures/build.ts";
 import { figureSvg } from "../../export/figures/figure.ts";
 import { comparisonCharts } from "../../export/report-drawings.ts";
-import { comparableRun, comparisonChanged, jobsOf, planComparison, poolSize, readComparison, REFERENCE, runsOf, type StoredComparison } from "./compare.ts";
+import { comparableRun, comparisonChanged, jobsOf, keptWords, planComparison, plannedWords, poolSize, readComparison, REFERENCE, runsOf, type StoredComparison } from "./compare.ts";
 import { experimentsOf, projectFor, withExperiment, withoutExperiment } from "./draft.ts";
 import { handleHelp, handleRun, runJobs, type RunMessage, type RunRequest, type WorkerLike } from "./protocol.ts";
 import { comparisonSvg, fileName } from "./share.ts";
 import {
-  deleteProject, loadComparison, loadResults, projectWithResults, readProjectFile, RESULT_VERSION, saveComparison, saveProject, saveResult, type StoredResult,
+  deleteComparison, deleteProject, loadComparison, loadComparisons, loadResults, projectWithResults, readProjectFile, RESULT_VERSION, saveComparison, saveProject, saveResult, type StoredResult,
 } from "./storage.ts";
 
 // a small knapsack with two experiments, so that the runs are quick
@@ -69,6 +69,16 @@ test("a plan gives every experiment the budget of the comparison, keeps their or
   assert.equal(planComparison(project, [], 4, 600, true).experiments.length, 0);
 });
 
+test("the run bar says what a comparison will run, and what a kept one ran from its own record", () => {
+  // the setups disagree on the budget, so the form's own budget counts, and Random Search is in the total
+  assert.equal(plannedWords(chosen, { left: [], runs: 4, budget: 600, reference: true }), "2 solvers and Random Search × 4 runs, 600 evaluations per run, 7,200 evaluations planned");
+  assert.equal(plannedWords(chosen, { left: ["e2"], runs: 1, reference: false }), "1 solver × 1 run, 600 evaluations per run, 600 evaluations planned");
+  assert.equal(plannedWords(chosen, { left: [], runs: 0, budget: 600, reference: false }), "Nothing planned yet. The form below says what is missing.");
+  // a kept comparison reads its plan, not the project: a setup changed afterwards does not change the words
+  const kept = { experiments: plan.experiments.map((e) => ({ ...e, results: [{}, {}, {}, {}] as never[] })) };
+  assert.equal(keptWords(kept), `2 solvers and Random Search × 4 runs, 600 evaluations per run, base seeds ${base.run.seed}, 7`);
+});
+
 test("the number of workers leaves a core to the page and never passes eight or the number of runs", () => {
   assert.deepEqual([poolSize(undefined, 30), poolSize(1, 30), poolSize(4, 30), poolSize(32, 30), poolSize(16, 3)], [1, 1, 3, 8, 3]);
 });
@@ -112,7 +122,12 @@ test("a stored comparison goes with its project, and one from another build read
   const { id } = await saveProject(project);
   assert.equal(await loadComparison(id), undefined);
   await saveComparison({ ...stored, projectId: id });
-  assert.deepEqual(await loadComparison(id), { ...stored, projectId: id });
+  assert.deepEqual(await loadComparison(id), { ...stored, projectId: id, number: 1, key: `${id}/*comparison/000001` });
+  // each comparison is kept under the next number, and one can be deleted
+  const second = await saveComparison({ ...stored, projectId: id });
+  assert.deepEqual((await loadComparisons(id)).map((c) => c.number), [1, 2]);
+  await deleteComparison(second.key);
+  assert.deepEqual((await loadComparisons(id)).map((c) => c.number), [1]);
   // it is not taken for the result of an experiment
   assert.deepEqual(await loadResults(id), []);
   await deleteProject(id);
@@ -196,22 +211,25 @@ test("a file with results is untrusted: one bad part refuses the whole file", as
   bad((f) => (f.results = {}), /holds results that cannot be read/);
   bad((f) => (f.results[0].project = 1), /holds a result that cannot be read/);
   bad((f) => (f.results[0].experiment = "nobody"), /holds a result that cannot be read/);
-  bad((f) => f.results.push(f.results[0]), /holds a result that cannot be read/);
+  // two results of one experiment are two of its runs, oldest first
+  const twice: any = JSON.parse(JSON.stringify(file));
+  twice.results.push(twice.results[0]);
+  assert.deepEqual(readProjectFile(JSON.stringify(twice))[0].results.map((r) => r.experiment), ["", ""]);
   bad((f) => (f.results[0].curve = ["a"]), /holds a result that cannot be read/);
   bad((f) => (f.results[0].file.format = "x"), /Result file: "format"/);
   bad((f) => (f.results[0].file.project.run.budget = 0), /run\.budget/);
   bad((f) => delete f.results[0].file.finished, /holds a result that cannot be read/);
   bad((f) => delete f.results[0].file.result.scales, /holds a result that cannot be read/);
   bad((f) => (f.results[0].file.result.best.objective = null), /holds a result that cannot be read/);
-  bad((f) => (f.comparisons[0].finished = "soon"), /holds a comparison that cannot be read/);
-  bad((f) => (f.comparisons[0].experiments[0].results[0].history = 1), /holds a comparison that cannot be read/);
+  bad((f) => (f.comparisons[0].finished = "soon"), /holds an experiment that cannot be read/);
+  bad((f) => (f.comparisons[0].experiments[0].results[0].history = 1), /holds an experiment that cannot be read/);
   bad((f) => (f.comparisons[0].definition.variables = []), /"variables" must be a non-empty list/);
   bad((f) => (f.comparisons[0].experiments[1].setup.seed = -1), /seed/);
   // runs that are not what they say they are: another budget, a seed that does not follow, a run twice
   bad((f) => (f.comparisons[0].experiments[0].results[1].evaluations.budget = 5), /Experiment "GA": run 1 had a budget of 5/);
   bad((f) => (f.comparisons[0].experiments[0].results[1].seed.run = 1), /the seed of run 1 does not follow/);
   bad((f) => (f.comparisons[0].experiments[2].results[3] = f.comparisons[0].experiments[2].results[0]), /run 0 is there twice/);
-  bad((f) => f.comparisons.push(f.comparisons[0]), /holds a comparison that cannot be read/);
+  bad((f) => f.comparisons.push(f.comparisons[0]), /holds an experiment that cannot be read/);
 });
 
 test("the helper writes the script, the report and the drawing of a stored result", () => {
@@ -230,8 +248,8 @@ test("the helper writes the script, the report and the drawing of a stored resul
 
 test("a chart as a file of its own: colors written out, a background, a title and a description", async () => {
   const result = runProject(project), history = figureSvg(historyFigure(result, "$")!, "file", "history");
-  assert.match(history, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 440 338" width="440" height="338" role="img" aria-labelledby="history-title history-desc" font-size="12" font-family="system-ui, [^"]+"><title id="history-title">Best value against evaluations<\/title><desc id="history-desc">The best value went from /);
-  assert.match(history, /<\/desc><rect width="440" height="338" fill="#ffffff"\/>/);
+  assert.match(history, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 440 294" width="440" height="294" role="img" aria-labelledby="history-title history-desc" font-size="12" font-family="'DejaVu Sans', [^"]+"><title id="history-title">Best value against evaluations<\/title><desc id="history-desc">The best value went from /);
+  assert.match(history, /<\/desc><rect width="440" height="294" fill="#ffffff"\/>/);
   assert.doesNotMatch(history, /var\(|class=|<style|style=|currentColor|<script|href|<figure|<figcaption/);
   // the helper writes the drawing of a solution as such a file too
   const drawing = handleHelp({ type: "drawing", project, solution: result.best.solution });
@@ -239,23 +257,26 @@ test("a chart as a file of its own: colors written out, a background, a title an
 
   const comparison = summarize(runsOf(await compare(2, () => 0)));
   const charts = comparisonSvg(comparison)!;
-  // one picture, with each chart moved down under the one before
+  // one picture with the four charts of the experiment, each moved down under the one before
   assert.equal((charts.match(/<svg /g) ?? []).length, 1);
-  assert.equal((charts.match(/<g transform="translate\(0 \d+\)">/g) ?? []).length, 3);
+  assert.equal((charts.match(/<g transform="translate\(0 \d+\)">/g) ?? []).length, 4);
   assert.equal((charts.match(/<title/g) ?? []).length, 1);
-  assert.match(charts, /<desc id="comparison-desc">[^<]*Feasible runs: /);
+  for (const heading of ["Median of the best value during the runs", "Final values of the counted runs", "Mean and standard deviation of the final values", "Empirical cumulative distribution of the final values"]) {
+    assert.ok(charts.includes(`>${heading}`), heading);
+  }
   assert.doesNotMatch(charts, /var\(|class=|<style|<figure|<strong/);
-  for (const e of comparison.experiments) assert.ok(charts.includes(`${e.name.replace("(", "(")}: ${e.feasibleRuns} of ${e.runs} runs feasible`));
-  assert.equal(Number(charts.match(/ height="(\d+)"/)![1]), 12 + 3 * (20 + 260 + 12));
-  // the app and the report draw the same charts, one for each experiment
-  assert.equal(comparisonFigures(comparison)!.length, comparison.experiments.length);
-  assert.equal(comparisonCharts(comparison, "c").text.split("<figure>").length - 1, comparison.experiments.length);
-  // an experiment with no feasible run has a sentence in place of its chart, and no chart at all is no file
-  const none = { ...comparison, experiments: comparison.experiments.map((e, n) => (n ? e : { ...e, feasibleRuns: 0, objective: undefined, curve: { ...e.curve, median: e.curve.median.map(() => null), q1: e.curve.q1.map(() => null), q3: e.curve.q3.map(() => null) } })) };
-  assert.match(comparisonSvg(none)!, /GA: 0 of 4 runs feasible<\/text><text fill="#475569" x="8" y="\d+">No run was feasible/);
+  // every solver is named in the charts
+  for (const e of comparison.experiments) assert.ok(charts.includes(`>${e.name}`), e.name);
+  // the app and the report draw the same charts
+  const figures = experimentFigures(comparison)!;
+  assert.ok(figures.overlay && figures.box && figures.means && figures.ecdf);
+  assert.equal(comparisonCharts(comparison, "c").text.split("<figure>").length - 1, 4);
+  // a solver with no counted run has no row, and no counted run at all is no file
+  const none = { ...comparison, experiments: comparison.experiments.map((e, n) => (n ? e : { ...e, feasibleRuns: 0, objective: undefined, values: [] })) };
+  assert.ok(!comparisonSvg(none)!.includes(`>${comparison.experiments[0].name}<`));
   assert.equal(comparisonSvg({ ...none, experiments: [none.experiments[0]] }), undefined);
   // a name from a shared file cannot become markup
-  assert.ok(comparisonSvg({ ...comparison, experiments: [{ ...comparison.experiments[0], name: "<svg onload=x>" }] })!.includes("&lt;svg onload=x&gt;: "));
+  assert.ok(comparisonSvg({ ...comparison, experiments: [{ ...comparison.experiments[0], name: "<svg onload=x>" }] })!.includes("&lt;svg onload=x&gt;"));
 });
 
 test("file names hold no character that a file system refuses", () => {

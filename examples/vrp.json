@@ -436,7 +436,8 @@
     "x": "x",
     "y": "y",
     "depot": 0,
-    "distance": "distance"
+    "distance": "distance",
+    "demand": "demand"
   },
   "run": {
     "name": "Quick run",

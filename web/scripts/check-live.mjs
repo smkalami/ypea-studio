@@ -23,13 +23,16 @@ try {
   });
   await page.goto(address, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Calibration line fit" }).click();
+  // a project opens on its Overview: Run is on the page of the setup that the run bar names
+  const setup = (await page.locator(".runbar .setup strong").innerText()).trim();
+  await page.locator(".sidebar").getByRole("button", { name: new RegExp(`^${setup}`) }).first().click();
   await page.getByRole("button", { name: "Run", exact: true }).click();
   const result = page.locator(".result");
   await result.waitFor();
   const text = await result.innerText();
   assert.match(text, /Best feasible solution found/);
-  assert.match(text, /Known answer: Least-squares line/);
-  await page.getByRole("link", { name: "Guide", exact: true }).click();
+  assert.match(text, /Reference solution: Least-squares line/);
+  await page.getByRole("link", { name: "Documentation", exact: true }).click();
   await page.getByRole("heading", { name: "What YPEA Studio is" }).waitFor();
   assert.deepEqual(problems, []);
   console.log(`${address}: the line fit ran, and the guide opens. ${text.split("\n").slice(1, 5).join(" | ")}`);

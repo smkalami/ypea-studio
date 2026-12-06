@@ -12,9 +12,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { METHODS } from "../engine/methods/index.ts";
 import { parseProject, type Project } from "../engine/project.ts";
 import { runProject, YPEA_TESTED, type RunResult } from "../engine/run.ts";
+import { BENCHMARKS, benchmarkProject, type Transforms } from "../web/src/benchmarks.ts";
 
 const UPDATE = process.env.UPDATE_EXPECTED === "1";
 const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
@@ -28,7 +30,8 @@ if (UPDATE) {
   writeFileSync(path("./ops_py.ts"), `// A copy of spec/language/ops.py, which an exported script carries. Do not edit it here: a test\n// compares the two, and the command at the top of python.test.ts writes this file again.\nexport const OPS_PY = \`${text}\`;\n`);
 }
 // loaded here, after the copy above may have been written again
-const { exportPython, pythonLiteral, comment } = await import("./python.ts");
+const { exportPython, exportExperimentPython, pythonLiteral, comment } = await import("./python.ts");
+const { describe: describeRuns } = await import("./data.ts");
 const { OPS_PY } = await import("./ops_py.ts");
 const { breach } = await import("./report.ts");
 
@@ -85,6 +88,7 @@ test("the header names the versions, the Python version and how closely the runs
   assert.match(script, new RegExp(`^# Exported from YPEA Studio ${result.versions.app.replaceAll(".", "\\.")}\\. Tested with ypea ${YPEA_TESTED.replaceAll(".", "\\.")}, which needs Python 3\\.12 or newer\\.$`, "m"));
   assert.ok(script.includes(`# Install it with: pip install ypea==${YPEA_TESTED}\n`));
   assert.match(script, /CMA-ES .* agree within a small tolerance/);
+  assert.match(script, /IPOP-CMA-ES \(ypea\.IPOPCMAES\) the same holds/);
   assert.match(script, /every other solver the two runs are the same/);
   assert.match(script, /exp, log, sin, cos and tan.*\n.*last digit/);
 });
@@ -94,7 +98,9 @@ test("no line of a script is longer than a careful person would write, except th
     const { project, result } = exampleRun(name);
     const own = [...(project.functions ?? "").split("\n"), project.objective.source, project.baseline?.label, project.reference?.label,
       ...(project.constraints ?? []).flatMap((c) => [c.name, c.left, c.right])].filter((text) => text?.trim()).map((text) => text!.trim());
-    for (const line of exportPython(project, result).split("\n")) {
+    // with a start from the baseline too, whose values are written out (eil51 has a route of 51 cities)
+    const scripts = [exportPython(project, result), ...(project.baseline ? [exportPython(project, { ...result, settings: { ...result.settings, x0: "baseline" } })] : [])];
+    for (const line of scripts.join("\n").split("\n")) {
       assert.equal(line, line.trimEnd(), `${name}: a line ends in spaces`);
       if (!own.some((text) => line.includes(text))) assert.ok(line.length <= 100, `${name}: ${line.length} columns: ${line}`);
     }
@@ -310,6 +316,26 @@ test("every variable type becomes its ypea type", () => {
   ]) assert.ok(script.includes(`            ${line}\n`), `missing: ${line}`);
 });
 
+/**
+ * A project with a vector and a number, used in the objective and in a constraint. The sum over
+ * rate is 4.5 with a plain Python float and 4.500000000000001 with a NumPy one, as in the app.
+ */
+const VECTOR_AND_NUMBER = () => small({
+  data: [
+    { name: "w", kind: "vector", unit: "kg", values: [2, 0.5, 3] },
+    { name: "limit", kind: "number", unit: "kg", value: 4 },
+    { name: "rate", kind: "number", value: 0.1 },
+  ],
+  objective: { sense: "min", source: "sum(w * x) + len(w) * w[1] + sum(rate * i for i in range(10))" },
+  constraints: [{ name: "c", left: "sum(w * x * x)", op: "<=", right: "limit" }],
+}, { method: "de", settings: { pop_size: 20 }, budget: 500 });
+
+test("a vector is written as a NumPy array and a number as a NumPy float", () => {
+  const script = exportPython(VECTOR_AND_NUMBER(), runProject(VECTOR_AND_NUMBER()));
+  assert.ok(script.includes("# Vector w\nw = np.array([2, 0.5, 3], dtype=float)  # kg\n"));
+  assert.ok(script.includes("# Number limit\nlimit = np.float64(4)  # kg\n"));
+});
+
 test("every kind of setting is written, with the budget and the seed", () => {
   assert.deepEqual([null, true, false, 3, 0.25, -0, 1e-7, 1e21, 'a"b\\'].map(pythonLiteral), ["None", "True", "False", "3", "0.25", "-0.0", "1e-7", "1e+21", '"a\\"b\\\\"']);
   assert.throws(() => pythonLiteral(Infinity));
@@ -327,7 +353,8 @@ test("every kind of setting is written, with the budget and the seed", () => {
 
   // every setting of every solver the app has is written, whatever the list is
   for (const method of Object.values(METHODS)) {
-    const project = small({}, { method: method.id });
+    // a solver that builds discrete solutions (GRASP) gets whole numbers
+    const project = small(method.suits.includes("real") ? {} : { variables: [{ name: "x", type: "integer", shape: [3], lb: -5, ub: 5 }] }, { method: method.id });
     const text = exportPython(project, runProject(project));
     assert.ok(text.includes(`    solver = ypea.${method.ypea}(\n`));
     const pairOf = (key: string) => Object.keys(method.pairs ?? {}).find((argument) => method.pairs![argument].includes(key));
@@ -365,6 +392,19 @@ test("a result stored before a setting existed is exported without it, for the y
   assert.ok(exportPython(sa, stored).includes('        selection="pool",\n'));
   const old = exportPython(sa, { ...stored, settings: earlier, versions: { ...stored.versions, ypeaTested: "0.7.0" } });
   assert.ok(old.includes("pip install ypea==0.7.0") && old.includes("ypea.SA(") && !old.includes("selection"), old);
+});
+
+test("a setting that ypea 1.0.0 renamed is written with the name of the release the script names", () => {
+  const pso = small({}, { method: "pso", settings: { wdamp: 0.95, w_final: null } }), result = runProject(pso);
+  assert.equal(result.settings.w_damp, 0.95, "the run reads the old name as the new one");
+  assert.ok(exportPython(pso, result).includes("        w_damp=0.95,\n"));
+  const old = exportPython(pso, { ...result, versions: { ...result.versions, ypeaTested: "0.11.0" } });
+  assert.ok(old.includes("pip install ypea==0.11.0") && old.includes("        wdamp=0.95,\n") && !old.includes("w_damp"), old);
+  // a value renamed with its setting: CA's selection was true or false, and is now survival "best" or "offspring"
+  const ca = small({}, { method: "ca", settings: { selection: false } }), stored = runProject(ca);
+  assert.equal(stored.settings.survival, "offspring");
+  assert.ok(exportPython(ca, stored).includes('        survival="offspring",\n'));
+  assert.ok(exportPython(ca, { ...stored, versions: { ...stored.versions, ypeaTested: "0.11.0" } }).includes("        selection=False,\n"));
 });
 
 test("ypea's own constraint scaling is turned off, from the release that has it", () => {
@@ -519,8 +559,13 @@ function assertSameReport(report: string[], project: Project, result: RunResult)
   if (off.length) assert.equal(report.filter((line) => /\((holds|does not hold)/.test(line)).length, applied.length);
 }
 
-// CMA-ES: the best value so far as a relative difference, with the bounds of engine/methods/cmaes.test.ts.
-const CMAES_BOUNDS = [[500, 1e-10], [1000, 1e-8], [2000, 1e-6]];
+// CMA-ES, IPOP-CMA-ES and FA: the best value so far as a relative difference, with the bounds of
+// engine/methods/cmaes.test.ts, ipop_cmaes.test.ts and fa.test.ts.
+const CLOSE_BOUNDS: Record<string, number[][]> = {
+  cmaes: [[500, 1e-10], [1000, 1e-8], [2000, 1e-6]],
+  ipop_cmaes: [[500, 1e-10], [1000, 1e-8], [2000, 1e-5]],
+  fa: [[500, 2e-15], [1000, 2e-14], [2000, 3e-14], [3000, 4e-14]],
+};
 function assertCloseRun(run: PythonRun, result: RunResult, diagnostic: (text: string) => void) {
   assert.equal(run.nfe, result.evaluations.used, "evaluations used");
   const bestAt = (nfe: number[], f: number[], point: number) => {
@@ -530,7 +575,7 @@ function assertCloseRun(run: PythonRun, result: RunResult, diagnostic: (text: st
   };
   const relative = (a: number, b: number) => (a === b ? 0 : Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b)));
   const f = floats(run.trace.obj_value) as number[];
-  for (const [point, bound] of CMAES_BOUNDS) {
+  for (const [point, bound] of CLOSE_BOUNDS[result.method]) {
     if (point > run.nfe) continue;
     const a = bestAt(run.trace.nfe, f, point), b = bestAt(result.trace.nfe, result.trace.objective, point);
     assert.ok(relative(a, b) <= bound, `at ${point} evaluations: Python ${a}, the app ${b}, relative difference ${relative(a, b)} is above ${bound}`);
@@ -562,9 +607,12 @@ describe("in Python, with the pinned ypea", { concurrency: 8 }, () => {
         const project = parseProject(structuredClone(run.project));
         const result = runProject(project, { scales: run.scales });
         const got = await runScript(exportPython(project, result));
-        if (result.method === "cmaes") assertCloseRun(got.run, result, (text) => t.diagnostic(`${run.name}: ${text}`));
+        const close = Object.hasOwn(CLOSE_BOUNDS, result.method);
+        if (close) assertCloseRun(got.run, result, (text) => t.diagnostic(`${run.name}: ${text}`));
         else assertSameRun(got.run, result);
-        assertSameReport(got.report, project, result);
+        // the best solution of a close solver can differ in the last digits, and so can the sides printed from it
+        if (close && !isDeepStrictEqual(floats(Object.values(got.run.best.solution)), Object.values(result.best.solution))) assert.equal(got.report[0], result.status);
+        else assertSameReport(got.report, project, result);
       });
     }
   }
@@ -573,6 +621,25 @@ describe("in Python, with the pinned ypea", { concurrency: 8 }, () => {
     const project = ALL_TYPES();
     const result = runProject(project);
     assertSameRun((await runScript(exportPython(project, result))).run, result);
+  });
+
+  test("a vector and a number: the script repeats the app's run", { skip: SKIP }, async () => {
+    const project = VECTOR_AND_NUMBER();
+    const result = runProject(project);
+    const { run, report } = await runScript(exportPython(project, result));
+    assertSameRun(run, result);
+    assertSameReport(report, project, result);
+  });
+
+  // The rotation is written with the built-in sum, which adds in index order on both sides, so a run is exact when the
+  // function itself has no sin, cos, exp or log (Schwefel 2.26 and Ackley differ in the last digit, as section 7 of the language says).
+  test("shifted and rotated benchmarks of the gallery: the script repeats the app's run", { skip: SKIP }, async () => {
+    const data = readJson("../web/src/transforms.json") as Transforms;
+    for (const [id, n, shift, rotate] of [["rosenbrock", 10, true, true], ["dixon_price", 10, false, true], ["zakharov", 30, true, true]] as const) {
+      const project = { ...benchmarkProject(BENCHMARKS.find((b) => b.id === id)!, n, { shift, rotate, seed: 1, data }), run: { method: "pso", settings: {}, budget: 3000, seed: 7 } };
+      const result = runProject(parseProject(project));
+      assertSameRun((await runScript(exportPython(parseProject(project), result))).run, result);
+    }
   });
 
   test("a second run of an experiment (run index 1): the script repeats it", { skip: SKIP }, async () => {
@@ -603,6 +670,20 @@ describe("in Python, with the pinned ypea", { concurrency: 8 }, () => {
   test("expressions with comments and several lines: the script repeats the app's run", { skip: SKIP }, async () => {
     const project = MULTILINE();
     const result = runProject(project);
+    const { run, report } = await runScript(exportPython(project, result));
+    assertSameRun(run, result);
+    assertSameReport(report, project, result);
+  });
+
+  test("np.<name> in functions, the objective and a constraint: the same run as ops.<name>, and the script repeats it", { skip: SKIP }, async () => {
+    const functions = "def spread(a):\n    c = np.zeros(len(a))\n    for i in range(len(a)):\n        c[i] = np.abs(a[i] - np.mean(a))\n    return np.max(c) + a[ops.argmin(a)]\n";
+    const make = (ns: string) => small({
+      functions: functions.replaceAll("np.", ns),
+      objective: { sense: "min", source: "np.sum(x * x) + spread(x) + np.sum(np.where(x > 1, x, 0)) + np.max(np.cumsum(np.roll(x, -1)))".replaceAll("np.", ns) },
+      constraints: [{ name: "c", left: "np.sum(np.round(x))".replaceAll("np.", ns), op: "<=", right: "np.pi".replaceAll("np.", ns) }],
+    }, { method: "de", settings: { pop_size: 20 }, budget: 500 });
+    const project = make("np."), result = runProject(project);
+    assert.deepEqual(result.trace, runProject(make("ops.")).trace, "np.<name> and ops.<name> give the same run");
     const { run, report } = await runScript(exportPython(project, result));
     assertSameRun(run, result);
     assertSameReport(report, project, result);
@@ -695,5 +776,77 @@ print("ok")
     assert.equal(stderr, "");
     assert.equal(code, 0);
     assert.equal(stdout.trim(), "ok");
+  });
+});
+
+test("the script of an experiment repeats every run of every solver and prints the app's numbers", { skip: SKIP }, async () => {
+  // a constraint, so that every run has scales of its own, and a run index above 0 for every solver
+  const project = small({
+    constraints: [{ name: "Room", left: "x[0] + x[1]", op: "<=", right: "1", unit: "m" }],
+    objective: { sense: "min", source: "sum(x * x)", unit: "kg" },
+  });
+  const budget = 400, runs = 3;
+  const solvers = [
+    { name: "GA \"one\"", method: "ga", settings: { pop_size: 20 }, seed: 5 },
+    { name: "Random Search", method: "random", settings: {}, seed: 5 },
+    { name: "DE 1", method: "de", settings: {}, seed: 9 },
+  ];
+  const app = solvers.map((s) => {
+    const p = { ...project, run: { method: s.method, settings: s.settings, budget, seed: s.seed } };
+    return { name: s.name, project: p, results: Array.from({ length: runs }, (_, runIndex) => runProject(p, { runIndex })) };
+  });
+  const script = exportExperimentPython(project, { solvers, runs, budget, versions: app[0].results[0].versions });
+  // without matplotlib, so that it saves no chart: it must still run and print everything
+  const { code, stdout, stderr } = await python(script, ["-c", "import sys; sys.modules['matplotlib'] = None; exec(sys.stdin.read())"]);
+  assert.equal(code, 0, stderr);
+  assert.equal(stderr, "");
+  const lines = stdout.trimEnd().split(/\r?\n/);
+  assert.match(lines.at(-1)!, /matplotlib is not installed/);
+  const inPython = JSON.parse(lines.find((l) => l.startsWith("[{"))!);
+  const summary = describeRuns(app);
+  app.forEach((e, i) => {
+    assert.equal(inPython[i].name, e.name);
+    e.results.forEach((r, k) => {
+      const p = inPython[i].runs[k];
+      assert.equal(p.seed, r.seed.run, `${e.name} run ${k}: seed`);
+      assert.equal(p.objective, r.best.objective, `${e.name} run ${k}: the final value, to every digit`);
+      assert.equal(p.feasible, r.best.feasible, `${e.name} run ${k}: feasible`);
+      assert.equal(p.evaluations, r.evaluations.used, `${e.name} run ${k}: evaluations`);
+    });
+    const s = summary.experiments[i], n = inPython[i].numbers;
+    assert.deepEqual(n, s.objective && {
+      best: s.objective.best, median: s.objective.median, mean: s.spread!.mean, standard_deviation: s.spread!.sd ?? null,
+      worst: s.spread!.worst, first_quartile: s.objective.q1, third_quartile: s.objective.q3,
+    }, `${e.name}: the numbers of the app's table`);
+  });
+});
+
+test("an experiment whose solvers start from the baseline: every run of the script starts from it too", { skip: SKIP }, async () => {
+  // a route and decimal numbers, so that two encodings meet, and run index 1, so that a derived seed is checked with x0
+  const project = parseProject({
+    format: "ypea-studio-project", version: 1, name: "Start from the baseline",
+    variables: [{ name: "x", type: "real", shape: [2], lb: -5, ub: 5 }, { name: "order", type: "permutation", n: 5 }],
+    objective: { sense: "min", source: "sum(x * x) + order[0] * 1.5 + order[1]" },
+    baseline: { label: "Today", solution: { x: [1.25, -3.1], order: [4, 2, 0, 1, 3] } },
+    run: { method: "random", settings: {}, budget: 300, seed: 7 },
+  });
+  const budget = 300, runs = 2;
+  const solvers = [
+    { name: "GA from the baseline", method: "ga", settings: { pop_size: 20, x0: "baseline" }, seed: 5 },
+    { name: "Hill climbing from the baseline", method: "hill_climbing", settings: { x0: "baseline" }, seed: 3 },
+    { name: "PSO at random", method: "pso", settings: {}, seed: 5 },
+  ];
+  const script = exportExperimentPython(project, { solvers, runs, budget, versions: runProject(project).versions });
+  assert.equal((script.match(/x0=BASELINE,/g) ?? []).length, 2, "x0 for the two solvers that start from the baseline, and for no other");
+  const { code, stdout, stderr } = await python(script, ["-c", "import sys; sys.modules['matplotlib'] = None; exec(sys.stdin.read())"]);
+  assert.equal(code, 0, stderr);
+  assert.equal(stderr, "");
+  const inPython = JSON.parse(stdout.trimEnd().split(/\r?\n/).find((l) => l.startsWith("[{"))!);
+  solvers.forEach((s, i) => {
+    for (let k = 0; k < runs; k++) {
+      const r = runProject({ ...project, run: { method: s.method, settings: s.settings, budget, seed: s.seed } }, { runIndex: k });
+      assert.equal(inPython[i].runs[k].seed, r.seed.run, `${s.name} run ${k}: seed`);
+      assert.equal(inPython[i].runs[k].objective, r.best.objective, `${s.name} run ${k}: the final value, to every digit`);
+    }
   });
 });

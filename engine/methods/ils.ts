@@ -9,6 +9,7 @@ export const ils: Method = {
   id: "ils",
   name: "Iterated Local Search",
   ypea: "ILS",
+  renamed: { strategy: ["improvement"] },
   suits: ALL_KINDS,
   params: {
     strength: { kind: "number", default: 3, min: 1, max: 1e6, integer: true, help: "Random moves in one perturbation." },
@@ -36,7 +37,8 @@ export const ils: Method = {
     }
     const search = new LocalSearch(ctx), nb = search.nb;
     let stall = 0;
-    let pop = search.descend(search.random());
+    let pop = search.descend(search.first());
+    ctx.population = () => pop;
 
     const perturb = (code: Float64Array): Float64Array => {
       let rest = strength;

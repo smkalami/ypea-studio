@@ -35,13 +35,21 @@ There are no strings, dictionaries, tuples or sets.
 
 ## 3. Statements (inside `def` only)
 
-- `name = expression`, and `name += expression` with `-=`, `*=` and `/=`. The four short forms work on numbers only, because NumPy would change a list in place and with it every name that holds the same list.
+- `name = expression`, and `name += expression` with `-=`, `*=` and `/=`. The four short forms work on single numbers only, because NumPy would change a list in place and with it every name that holds the same list.
+- Several names at once: `a, b = b, a + b`. There must be as many values on the right as names on the left, each written out. Every value is computed before anything is assigned, as in Python. Taking a list or the result of a call apart (`a, b = pair`) is not supported.
+- An element: `a[i] = value`, `t[i, j] = value`, and the short forms `a[i] += value`. One element at a time, and the value must be a single number. See "Changing a list" below.
 - A name set only inside a loop or inside one branch of an `if` cannot be used after it.
 - `if`, `elif`, `else`. The condition must be a single number or truth value. A list as a condition is an error, as in NumPy.
-- `for name in range(...)`, `for name in <list>`, `for name in <table>` (row by row), `for name in <groups>`, and `for name in [a, b, c]`.
-- `return expression`. Every path through a function must end in a `return`.
+- `for name in range(...)`, `for name in <list>`, `for name in <table>` (row by row), `for name in <groups>`, `for name in [a, b, c]`, and `for name in [<comprehension>]`.
+- `while condition:`. The condition must be a single number or truth value.
+- `break` and `continue` inside a loop, and `pass`.
+- `return expression`. Every path through a function must end in a `return`. A `while True:` loop without a `break` counts as an end.
 
-Not supported, and rejected with a clear message and the line number: `class`, `import`, `while`, `break`, `continue`, `pass`, `lambda`, comprehensions, conditional expressions (`a if c else b`), default and keyword parameters, `*args`, decorators, `global`, element assignment (`a[i] = v`), tuple assignment (`a, b = ...`), strings, dictionaries, attribute access other than `ops.<name>`, method calls, and `try`.
+**Changing a list.** NumPy changes the memory of a list, for every name that shares it. A function that changed its argument would change the solver's own solution or the project's data. So only a list or table that the code made itself can be changed: one from `ops.zeros`, `ops.ones`, `ops.arange`, `ops.array`, from arithmetic, or from any other operation that gives a new list. A variable, data, an argument, a slice or row of one, and a value that may be one of these on some path are refused when the project is translated. `mine = a * 1` makes a copy that can be changed. Inside these limits the sharing is NumPy's: a second name for the list, a slice (`a[i:j]`) and a row of a table (`t[i]`, `for row in t`) see the change, and a change through them changes the list.
+
+A list keeps its kind. NumPy would cut a decimal number to fit a list of whole numbers, and turn any number into a truth value for a list of truth values, without saying so. Both are refused when the project is translated. A whole number or a truth value can go into a list of decimal numbers.
+
+Not supported, and rejected with a clear message and the line number: `class`, `import`, `lambda`, default and keyword parameters, `*args`, decorators, `global`, assignment to a slice or to several elements at once (`a[i:j] = v`, `a[idx] = v`, `t[i] = row`), strings, dictionaries, tuples, sets, attribute access other than `ops.<name>` and `np.<name>`, method calls (so no `a.append(v)`), `else` after a loop, and `try`.
 
 Indentation uses spaces. A tab in indentation is rejected.
 
@@ -82,6 +90,20 @@ Indentation uses spaces. A tab in indentation is rejected.
 
 A position that is out of range is an error on both sides. It stops the run with a message that names the field and the line. A position that is or may be a decimal number is refused when the project is translated.
 
+**Conditional expressions.** `a if condition else b` gives `a` when the condition holds and `b` otherwise. Only the chosen side is computed. The condition must be a single number or truth value, and both sides must be the same kind of value (two numbers, two lists, or two tables).
+
+**Comprehensions.** `expression for name in values`, with any number of `if condition` parts after it, and one `for`. The values are what a `for` statement accepts. The name lives only inside the comprehension. Each element must be a single number. In Python a comprehension gives a Python list, which behaves differently from a NumPy list (`* 2` repeats it, `+` joins two of them). So a comprehension is accepted only where the two cannot be told apart:
+
+| Form | Meaning |
+| --- | --- |
+| `sum(v * v for v in a)`, `min(...)`, `max(...)` | With or without square brackets. Python's own `sum`, `min` and `max`: in index order, from the whole number 0, the first of equal values. |
+| `ops.array([v * 2 for v in a if v > 0])` | A list of decimal numbers, as `ops.array([a, b, c])` gives. |
+| `for v in [q * 2 for q in a]:` | The loop goes through the values. |
+
+Anywhere else it is refused, with the advice to wrap it in `ops.array([...])`.
+
+One more refusal: `sum` of a comprehension whose elements are, or may be, decimal numbers that do not come from a variable or from data, such as `sum(0.1 for i in range(10))`. Since Python 3.12 the built-in `sum` corrects for lost digits when it adds plain Python floats, so that sum is 1.0 there and 0.9999999999999999 in Python 3.11, and the correction is dropped when a NumPy value comes. `ops.sum(ops.array([...]))` and a loop with `total += v` give one answer everywhere. Values from variables and data are NumPy values, which `sum` adds in index order in every version.
+
 **Calls.** Functions from `functions`, the built-ins, and `ops.<name>`, with positional arguments only (the one exception is `axis=` in `ops`).
 
 ## 5. Built-ins
@@ -110,6 +132,8 @@ Array operations live in `ops`. Each name means what the NumPy function of the s
 | Element by element, last digit may differ | `ops.exp`, `ops.log`, `ops.sin`, `ops.cos`, `ops.tan` |
 | Products | `ops.dot(a, b)` for two lists, or a table and a list. The last digit may differ. |
 
+**`np` as another name.** `np.<name>` means `ops.<name>`, and an exported script runs it with real NumPy. It takes only the names whose NumPy function gives the same value of the same kind. Five are refused: `np.array` keeps whole numbers and truth values as they are, the default sort of `np.sort` and `np.argsort` does not keep equal values in order, and `np.argmin` and `np.argmax` give a NumPy whole number where the `ops` ones give a Python one (`(ops.argmin(a) + 1) ** -1` is 0.5, and with `np` it is an error). The length in `np.zeros`, `np.ones` and `np.arange` must be a whole number, because NumPy refuses a decimal length or gives decimals from `arange`. The shift in `np.roll` must be a whole number too, because NumPy documents it as one, although its recent releases drop the decimals as `ops.roll` does. Every other name of NumPy is refused, and so is `np` used as a value or as a name of the code.
+
 `ops.sum` and `ops.mean` add the way NumPy adds (in pairs, see `engine/numpy.ts`), so they are exact on both sides and can differ from the built-in `sum` in the last digit. `ops.roll(a, -1)` moves every element one place toward the start, so `a[ops.roll(idx, -1)]` is "the next one, wrapping around".
 
 ## 7. How closely the two sides match
@@ -120,11 +144,11 @@ Array operations live in `ops`. Each name means what the NumPy function of the s
 
 ## 8. Choices that are stricter than Python
 
-Where Python gives a value but the meaning is doubtful or differs between Python and NumPy, the app refuses the text. `spec/language/cases.py` lists every such form under REJECTS. The main ones: a truth list as a position (`x[x > 1]`), slices and gathers on tables, `ops` functions on a `range`, the short assignment forms on lists, one-line `if` and `def`, and number forms such as `0x10` and `1_000`.
+Where Python gives a value but the meaning is doubtful or differs between Python and NumPy, the app refuses the text. `spec/language/cases.py` lists every such form under REJECTS. The main ones: a truth list as a position (`x[x > 1]`), slices and gathers on tables, `ops` functions on a `range`, the short assignment forms on lists, a comprehension kept as a value, a change to a list that the code did not make itself, one-line `if` and `def`, and number forms such as `0x10` and `1_000`.
 
 Data columns and matrices count as decimal numbers, as a CSV reader would give them, so a data column cannot be a position. This is provisional: a project may later mark a column as whole numbers.
 
-A `for` loop over a huge range is not stopped by the app. It runs until the user cancels the run.
+A `for` loop over a huge range is not stopped by the app. It runs until the user cancels the run. A `while` loop is stopped after 10 million rounds, with an error that names its line, because a condition that never becomes false is an easy mistake and would otherwise freeze the page. Python would go on forever.
 
 ## 9. Generated JavaScript
 

@@ -717,7 +717,7 @@
    "ypea": {
     "class": "HillClimbing",
     "kwargs": {
-     "strategy": "best",
+     "improvement": "best",
      "candidate_size": 200
     }
    },
@@ -1422,7 +1422,7 @@
     "run": {
      "method": "hill_climbing",
      "settings": {
-      "strategy": "best",
+      "improvement": "best",
       "candidate_size": 200
      },
      "budget": 3011,
@@ -2363,7 +2363,7 @@
      "real_moves": "gaussian",
      "step": 0.2,
      "step_min": 0.001,
-     "strategy": "best"
+     "improvement": "best"
     }
    },
    "project": {
@@ -2418,7 +2418,7 @@
       "real_moves": "gaussian",
       "step": 0.2,
       "step_min": 0.001,
-      "strategy": "best"
+      "improvement": "best"
      },
      "budget": 2511,
      "seed": 56
@@ -3189,7 +3189,7 @@
    "ypea": {
     "class": "HillClimbing",
     "kwargs": {
-     "strategy": "best"
+     "improvement": "best"
     }
    },
    "project": {
@@ -3346,7 +3346,7 @@
     "run": {
      "method": "hill_climbing",
      "settings": {
-      "strategy": "best"
+      "improvement": "best"
      },
      "budget": 2509,
      "seed": 59
@@ -4361,7 +4361,7 @@
    "ypea": {
     "class": "HillClimbing",
     "kwargs": {
-     "strategy": "best",
+     "improvement": "best",
      "candidate_size": 12
     }
    },
@@ -4425,7 +4425,7 @@
     "run": {
      "method": "hill_climbing",
      "settings": {
-      "strategy": "best",
+      "improvement": "best",
       "candidate_size": 12
      },
      "budget": 2003,

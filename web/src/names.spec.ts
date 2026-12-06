@@ -8,7 +8,7 @@ import tsp from "../../examples/tsp.json" with { type: "json" };
 import vrp from "../../examples/vrp.json" with { type: "json" };
 import { parseProject, type Project } from "../../engine/project.ts";
 import { checkProject } from "./protocol.ts";
-import { defNames, isName, refs, rename, renamedTexts, renameUses, usesOf } from "./names.ts";
+import { defNames, helpersOf, isName, joinFunctions, refs, rename, renamedTexts, renameUses, usesOf, writtenOn } from "./names.ts";
 
 const names = (code: string) => refs(code).map((r) => r.name);
 const project = (example: unknown) => parseProject(structuredClone(example));
@@ -45,7 +45,7 @@ test("the uses of a data column are found in every place that can hold one", () 
   const sack = project(knapsack);
   assert.deepEqual(usesOf(sack, "weight", "data"), [
     { where: "constraint.0", place: 'The constraint "Total weight"' },
-    { where: "view", place: "The drawing" },
+    { where: "view", place: "The solution visualization" },
   ]);
   assert.deepEqual(usesOf(sack, "value", "data"), [{ where: "objective", place: "The objective" }]);
   // a name inside a longer name is not a use
@@ -58,8 +58,8 @@ test("the uses of a data column are found in every place that can hold one", () 
   // a matrix by the name of its table, inside the functions: the function is named
   const routes = project(vrp);
   // and as the table of distances of the drawing
-  assert.deepEqual(usesOf(routes, "distance", "data"), [{ where: "functions", place: "The function route_length" }, { where: "view", place: "The drawing" }]);
-  assert.deepEqual(usesOf(routes, "demand", "data"), [{ where: "functions", place: "The function heaviest_load" }]);
+  assert.deepEqual(usesOf(routes, "distance", "data"), [{ where: "functions", place: "The function route_length" }, { where: "view", place: "The solution visualization" }]);
+  assert.deepEqual(usesOf(routes, "demand", "data"), [{ where: "functions", place: "The function heaviest_load" }, { where: "view", place: "The solution visualization" }]);
 });
 
 /** The knapsack with a baseline that takes nothing. */
@@ -70,8 +70,8 @@ const withBaseline = (): Project => {
 
 test("the uses of a variable are the expressions, the drawing, the candidate and the stored solutions, never the functions", () => {
   const sack = withBaseline();
-  assert.deepEqual(usesOf(sack, "take", "variable", { take: "0, 1" }).map((use) => use.where), ["objective", "constraint.0", "view", "candidate", "baseline"]);
-  assert.deepEqual(usesOf(sack, "take", "variable", { take: "  " }).map((use) => use.where), ["objective", "constraint.0", "view", "baseline"]);
+  assert.deepEqual(usesOf(sack, "take", "variable", { take: "0, 1" }).map((use) => use.where), ["objective", "constraint.0", "view", "candidate", "baseline", "reference"]);
+  assert.deepEqual(usesOf(sack, "take", "variable", { take: "  " }).map((use) => use.where), ["objective", "constraint.0", "view", "baseline", "reference"]);
   const route = project(tsp);
   assert.ok(usesOf(route, "route", "variable").some((use) => use.where === "view"));
   // a function cannot see the variables, so the same word inside it is a name of its own
@@ -79,7 +79,7 @@ test("the uses of a variable are the expressions, the drawing, the candidate and
   assert.equal(usesOf(hidden, "take", "variable").some((use) => use.where === "functions"), false);
   assert.deepEqual(usesOf(sack, "nothing", "variable"), []);
   // a known solution counts too
-  assert.deepEqual(usesOf({ ...sack, reference: { solution: { take: [1] } } }, "take", "variable").at(-1), { where: "reference", place: "The known solution" });
+  assert.deepEqual(usesOf({ ...sack, reference: { solution: { take: [1] } } }, "take", "variable").at(-1), { where: "reference", place: "The reference solution" });
 });
 
 test("inside a function, its own parameters and names hide a data name", () => {
@@ -104,13 +104,13 @@ test("inside a function, its own parameters and names hide a data name", () => {
     "",
   ].join("\n");
   const sack = { ...project(knapsack), functions, objective: { sense: "max", source: "real(take)" } } as Project;
-  assert.deepEqual(usesOf(sack, "weight", "data").map((use) => use.place), ['The constraint "Total weight"', "The function real", "The drawing"]);
+  assert.deepEqual(usesOf(sack, "weight", "data").map((use) => use.place), ['The constraint "Total weight"', "The function real", "The solution visualization"]);
   const renamed = renameUses(sack, "weight", "mass", "data");
   assert.equal(renamed.functions, functions.replace("sum(weight[g])", "sum(mass[g])"));
   assert.equal(renamed.constraints![0].left, "sum(mass * take)");
   // a constraint that is off still uses its names: its text is still read when the project is checked and run
   const off = { ...sack, constraints: [{ ...sack.constraints![0], enabled: false }] } as Project;
-  assert.deepEqual(usesOf(off, "weight", "data").map((use) => use.place), ['The constraint "Total weight"', "The function real", "The drawing"]);
+  assert.deepEqual(usesOf(off, "weight", "data").map((use) => use.place), ['The constraint "Total weight"', "The function real", "The solution visualization"]);
   assert.deepEqual([renameUses(off, "weight", "mass", "data").constraints![0].left, renameUses(off, "weight", "mass", "data").constraints![0].enabled], ["sum(mass * take)", false]);
   assert.deepEqual((renamed.view as { size?: string }).size, "mass");
   assert.deepEqual(defNames(functions), ["shadowed", "local", "looped", "real"]);
@@ -163,4 +163,44 @@ test("the typed candidate keeps its text under the new name, and under the old o
   assert.deepEqual(renamedTexts({ take: "1, 0", other: "2" }, "take", "pick"), { take: "1, 0", other: "2", pick: "1, 0" });
   const texts = { other: "2" };
   assert.equal(renamedTexts(texts, "take", "pick"), texts);
+});
+
+test("the columns of a distance matrix computed from positions are uses of those columns, and follow a rename", () => {
+  const project = structuredClone(tsp) as unknown as Project;
+  const columns = project.data!.flatMap((t) => (t.kind === "columns" ? t.columns.map((c) => c.name) : []));
+  project.data!.push({ name: "computed", kind: "matrix", values: [[0]], from: { x: columns[0], y: columns[1] } } as never);
+  const at = project.data!.length - 1;
+  assert.ok(usesOf(project, columns[0], "data").some((use) => use.where === `data.${at}`));
+  const renamed = renameUses(project, columns[0], "east", "data");
+  assert.deepEqual((renamed.data![at] as unknown as { from: object }).from, { x: "east", y: columns[1] });
+});
+
+test("the functions that the objective and a constraint are written as are told apart from the others, and kept after an edit (S6.1)", () => {
+  const functions = "def objective(x):\n    return helper(x)\n\ndef helper(a):\n    return sum(a)\n\ndef constraint(x):\n    return x[0]\n";
+  const p = { functions, objective: { source: "objective(x)" }, constraints: [{ name: "Cap", left: "constraint(x)" }, { name: "Plain", left: "helper(x)" }] };
+  const written = writtenOn(p);
+  // a call of a function whose name does not start with objective or constraint is an expression, as on its page
+  assert.deepEqual(written.map((w) => [w.block.name, w.page, w.where, w.owner]), [["objective", "objective", "objective", "Objective"], ["constraint", "constraint.0", "constraint.0.left", "Constraint Cap"]]);
+  const helpers = helpersOf(functions, written);
+  assert.equal(helpers.text, "def helper(a):\n    return sum(a)\n\n");
+  // line 5 of the whole text is line 2 of the helpers, and a line of the objective's function has none
+  assert.deepEqual([helpers.line(5), helpers.line(1)], [2, undefined]);
+  // an edit of the helpers keeps the written functions, after the helpers they may call
+  assert.equal(joinFunctions("def helper(a):\n    return max(a)\n", written), "def helper(a):\n    return max(a)\n\ndef objective(x):\n    return helper(x)\n\ndef constraint(x):\n    return x[0]\n");
+  assert.equal(joinFunctions("", []), undefined);
+  // what Functions shows after an edit is what was typed, but for blank lines at the end (the editor keeps its own text then)
+  for (const typed of ["", "def g(v):\n    return v\n", "def g(v):\n    ", "def g(v):\n    return v\n\n\n"]) {
+    const stored = joinFunctions(typed, written)!;
+    assert.equal(helpersOf(stored, writtenOn({ ...p, functions: stored })).text.trimEnd(), typed.trimEnd(), JSON.stringify(typed));
+  }
+});
+test("the heuristic of a solver uses its data: it is checked, listed before a removal, and carried by a rename", () => {
+  const project = { ...structuredClone(tsp), run: { ...tsp.run, method: "acs", settings: { heuristic: "1 / distance" } } } as unknown as Project;
+  assert.deepEqual(checkProject(project), []);
+  assert.ok(usesOf(project, "distance", "data").some((use) => use.place.startsWith("The heuristic of the solver")));
+  const renamed = renameUses(project, "distance", "dist", "data");
+  assert.equal(renamed.run.settings.heuristic, "1 / dist");
+  // data that is gone, or that has the shape of no variable, is a problem before a run
+  assert.match(checkProject({ ...project, run: { ...project.run, settings: { heuristic: "1 / dist" } } }).map((i) => i.message).join(" "), /not a matrix, a vector or a column/);
+  assert.match(checkProject({ ...project, run: { ...project.run, settings: { heuristic: "x" } } }).map((i) => i.message).join(" "), /no variable takes that many/);
 });

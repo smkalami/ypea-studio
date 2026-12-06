@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Functions and the language of YPEA Studio: a part of Python for objectives and constraints, with loops, conditions, lists and the ops helpers, and what is not supported." />
+    %DOCS_HEAD%
+  </head>
+  <body>
+    <!-- A chapter of the documentation. The build puts the shared frame around it (docs-frame.ts). -->
+    %DOCS_TOP%
+        <p>
+          One expression goes a long way, but not all the way. The length of several routes, a simulation over time, or a cost that
+          depends on cases needs a few lines with a loop or a condition. For this a project has functions, written in a part of
+          Python. This chapter shows how functions are used and what the language allows.
+        </p>
+
+        <h3 id="first">A first function</h3>
+        <p>
+          The Functions part is one code editor. While it is empty, "Insert an example" writes a small function that works as it is:
+        </p>
+        <pre class="sample" tabindex="0">def excess(values, limit):
+    # Adds up how far each value of a list is above the limit.
+    total = 0
+    for v in values:
+        if v > limit:
+            total += v - limit
+    return total</pre>
+        <p>In symbols, for a list <math><mi>x</mi></math> and a limit <math><mi>c</mi></math>:</p>
+        <math display="block" tabindex="0"><mrow><mtext>excess</mtext><mo stretchy="false">(</mo><mi>x</mi><mo>,</mo><mi>c</mi><mo stretchy="false">)</mo></mrow><mo>=</mo><munder><mo>∑</mo><mi>i</mi></munder><mi>max</mi><mo stretchy="false">(</mo><mn>0</mn><mo>,</mo><msub><mi>x</mi><mi>i</mi></msub><mo>−</mo><mi>c</mi><mo stretchy="false">)</mo></math>
+        <p>
+          The objective, a constraint or a later function calls a function by its name. With a list variable <code>load</code>, a
+          constraint can read <code>excess(load, 10) &lt;= 0</code>, and an objective can add <code>1000 * excess(load, 10)</code> as a
+          penalty.
+        </p>
+
+        <h3 id="example">Functions at work: vehicle routing</h3>
+        <p>
+          The example "Vehicle routing" plans the routes of 4 vehicles that serve 15 customers from one depot. Its variable
+          <code>routes</code> holds 4 ordered groups of customers. Its three functions are the whole model.
+          <a href="./#/example/vrp">Open this example in Studio</a>.
+        </p>
+        <figure class="drawing">
+          <img src="./docs-img/functions.png" alt="The Functions part of the example Vehicle routing, a code editor with line numbers and colors. It holds three functions. route_length(g) returns 0 for an empty group and otherwise the distance from the depot to the first customer, between the customers, and back. total_length(groups) adds route_length over all groups. heaviest_load(groups) returns the largest sum of demand over the groups." />
+          <figcaption>The functions of "Vehicle routing". The objective is <code>total_length(routes)</code>, and the constraint is <code>heaviest_load(routes) &lt;= 60</code>.</figcaption>
+        </figure>
+        <ul>
+          <li><code>route_length(g)</code> is the length of one route. Row 0 of the table of distances is the depot, so customer <code>i</code> is row <code>i + 1</code>. The route goes from the depot to the first customer, along the pairs of neighbors (<code>g[:-1]</code> are all but the last, <code>g[1:]</code> all but the first), and back to the depot. An empty group is a vehicle that stays at home, with a length of 0.</li>
+          <li><code>total_length(groups)</code> loops over the groups and adds the lengths. It calls the function above it.</li>
+          <li><code>heaviest_load(groups)</code> finds the largest total demand of a vehicle. <code>demand[g]</code> picks the demands of the customers of one group.</li>
+        </ul>
+
+        <h3 id="where">Where code goes and what it can see</h3>
+        <ul>
+          <li>The objective and each side of a constraint take one expression. An expression can use the variables, the data, your functions, the built-in functions and <code>ops</code>.</li>
+          <li>A function does not see the variables. It gets them as its arguments, as <code>excess(load, 10)</code> passes <code>load</code>. It can use the data by name.</li>
+          <li>A function can call only functions defined above it. So a function cannot call itself.</li>
+          <li>Every other name is refused when the project is checked, with its line.</li>
+          <li>Positions start at 0. A comment starts with <code>#</code>. Indentation uses spaces.</li>
+        </ul>
+        <p>
+          With the switch "Python code" of the objective or of a constraint (<a href="./docs/objective-constraints/#code">chapter 10</a>),
+          you write such a function right there. It is stored here, with the other functions.
+        </p>
+
+        <h3 id="values">Values</h3>
+        <div class="table-box">
+          <table class="table">
+            <thead><tr><th>Value</th><th>Comes from</th></tr></thead>
+            <tbody>
+              <tr><th>Number</th><td>Numbers you write, variables that are one number, arithmetic</td></tr>
+              <tr><th>Truth value</th><td>Comparisons, <code>True</code>, <code>False</code>, <code>not</code>, <code>and</code>, <code>or</code>. In arithmetic it counts as 1 or 0.</td></tr>
+              <tr><th>List</th><td>List variables, data columns, slices, the helpers of <code>ops</code></td></tr>
+              <tr><th>Table</th><td>Matrices of the data, table variables</td></tr>
+              <tr><th>Groups</th><td>A variable of the type "Items in ordered groups": a list of lists of positions</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Arithmetic and comparisons work between two numbers, a number and a list or table, two lists of the same length, two tables
+          of the same shape, and a table with a list that has one element for each column. There are no strings, dictionaries, tuples
+          or sets.
+        </p>
+
+        <h3 id="statements">What a function can hold</h3>
+        <ul>
+          <li><strong>Names:</strong> <code>name = value</code>, and <code>+=</code>, <code>-=</code>, <code>*=</code>, <code>/=</code> on single numbers. Several at once: <code>a, b = b, a</code>.</li>
+          <li><strong>Conditions:</strong> <code>if</code>, <code>elif</code> and <code>else</code>, with <code>and</code>, <code>or</code>, <code>not</code>, and chains such as <code>0 &lt;= v &lt; 10</code>. In one line: <code>a if condition else b</code>.</li>
+          <li><strong>Loops:</strong> <code>for</code> goes through <code>range(...)</code>, a list, the rows of a table, the groups of a variable, or <code>[a, b, c]</code>. <code>while</code> repeats as long as its condition holds. <code>break</code> leaves a loop, <code>continue</code> starts the next round, and <code>pass</code> does nothing.</li>
+          <li><strong>Comprehensions:</strong> inside <code>sum(...)</code>, <code>min(...)</code> and <code>max(...)</code>, as in <code>sum(v * v for v in a if v > 0)</code>. As a new list: <code>ops.array([v * 2 for v in a])</code>.</li>
+          <li><strong>Changing an element:</strong> <code>a[i] = value</code> and <code>t[i, j] = value</code>, one element at a time.</li>
+          <li><strong>Return:</strong> every path through a function must end in a <code>return</code>.</li>
+        </ul>
+        <pre class="sample" tabindex="0">def tour_length(route):
+    total = 0
+    for i in range(len(route) - 1):
+        total += distance[route[i], route[i + 1]]
+    return total
+
+
+def first_above(a, limit):
+    i = 0
+    while i &lt; len(a):
+        if a[i] > limit:
+            break
+        i += 1
+    return i</pre>
+        <p>
+          Only a list that the function made itself can be changed, for example one from <code>ops.zeros(n)</code> or from arithmetic. A
+          variable, data or an argument cannot, because that would change the solver's own solution or the data of the project. Make
+          a copy first with <code>mine = a * 1</code>:
+        </p>
+        <pre class="sample" tabindex="0">def reversed_part(route, i, j):
+    p = route * 1
+    while i &lt; j:
+        p[i], p[j] = p[j], p[i]
+        i += 1
+        j -= 1
+    return p</pre>
+
+        <h3 id="indexing">Reading lists and tables</h3>
+        <div class="table-box">
+          <table class="table">
+            <thead><tr><th>Form</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><th><code>a[i]</code></th><td>One element. A negative <code>i</code> counts from the end, so <code>a[-1]</code> is the last.</td></tr>
+              <tr><th><code>a[i:j]</code>, <code>a[i:]</code>, <code>a[:j]</code></th><td>A slice: from position <code>i</code> up to, and not including, position <code>j</code>.</td></tr>
+              <tr><th><code>a[idx]</code></th><td><code>idx</code> is a list of whole numbers. The result holds the elements at those positions.</td></tr>
+              <tr><th><code>t[i]</code></th><td>Row <code>i</code> of a table.</td></tr>
+              <tr><th><code>t[i, j]</code></th><td>One element of a table.</td></tr>
+              <tr><th><code>t[rows, cols]</code></th><td>Paired positions: element <code>k</code> of the result is <code>t[rows[k], cols[k]]</code>.</td></tr>
+              <tr><th><code>g[i]</code></th><td>Group <code>i</code> of a variable with groups.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          A position that is out of range stops the run with a message that names the field and the line. Only a whole number can be a
+          position. Data count as decimal numbers, so a data column cannot be used as a position.
+        </p>
+
+        <h3 id="builtins">Built-in functions and ops</h3>
+        <p>Six names keep their Python meaning: <code>sum</code>, <code>min</code>, <code>max</code>, <code>abs</code>, <code>len</code> and <code>range</code>. Everything else lives in <code>ops</code>, and each name means what the NumPy function of the same name means.</p>
+        <div class="table-box">
+          <table class="table">
+            <thead><tr><th>Group</th><th>Names after <code>ops.</code></th></tr></thead>
+            <tbody>
+              <tr><th>Constants</th><td><code>pi</code>, <code>e</code>, <code>inf</code></td></tr>
+              <tr><th>Making lists</th><td><code>array([a, b, c])</code>, <code>zeros(n)</code>, <code>ones(n)</code>, <code>arange(n)</code></td></tr>
+              <tr><th>Totals</th><td><code>sum</code>, <code>mean</code>, <code>prod</code>, <code>min</code>, <code>max</code>. On a table, <code>axis=0</code> goes down the columns and <code>axis=1</code> along the rows.</td></tr>
+              <tr><th>Positions and order</th><td><code>argmin</code>, <code>argmax</code>, <code>argsort</code>, <code>sort</code>, <code>cumsum</code>, <code>roll(a, k)</code>. Lists only.</td></tr>
+              <tr><th>Element by element</th><td><code>sqrt</code>, <code>abs</code>, <code>floor</code>, <code>ceil</code>, <code>round</code>, <code>sign</code>, <code>minimum(a, b)</code>, <code>maximum(a, b)</code>, <code>clip(a, low, high)</code>, <code>where(condition, a, b)</code>, <code>exp</code>, <code>log</code>, <code>sin</code>, <code>cos</code>, <code>tan</code></td></tr>
+              <tr><th>Products</th><td><code>dot(a, b)</code> for two lists, or a table and a list</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <figure class="drawing">
+          <img src="./docs-img/language.png" alt="The dialog What you can write. Its sections open and close: Where code goes and what it can use, Numbers lists and tables, Conditions, Loops, Comprehensions, Names and changing a list, Built-in functions and ops, and What is not supported. The sections Where code goes and Loops are open and show short rules with colored code examples." />
+          <figcaption>"What can I write?" opens this guide beside your code. Every example in it is checked by the tests of the app.</figcaption>
+        </figure>
+
+        <h3 id="not">What is not supported</h3>
+        <ul>
+          <li><code>import</code>, <code>class</code>, <code>lambda</code>, <code>try</code>, and text in quotes.</li>
+          <li>Dictionaries, tuples, sets, and methods such as <code>a.append(v)</code> or <code>a.sum()</code>. Use the <code>ops</code> functions instead.</li>
+          <li>Default values and names for arguments.</li>
+          <li>Assigning a slice or a whole row (<code>a[i:j] = v</code>, <code>t[i] = row</code>), and taking a list apart (<code>a, b = pair</code>).</li>
+          <li>A truth list as a position, such as <code>x[x > 1]</code>. Use <code>ops.where</code> or a comprehension.</li>
+        </ul>
+        <p>
+          Every refusal comes with a message that names the line. The language is strict on purpose. Where Python gives a value but
+          the meaning is doubtful, Studio refuses the text, so that what runs in the app means the same in Python.
+        </p>
+
+        <h3 id="python">The same text runs in Python</h3>
+        <p>
+          The language is a part of Python, not a look-alike. The exported script (<a href="./docs/export/">chapter 16</a>) carries
+          your objective, constraints and functions unchanged and runs them in real Python with NumPy. The two sides agree as
+          follows.
+        </p>
+        <ul>
+          <li><strong>Exactly:</strong> everything built from <code>+ - * /</code>, <code>//</code>, <code>%</code>, comparisons, indexing, <code>sum</code>, <code>min</code>, <code>max</code>, <code>abs</code>, <code>len</code>, <code>ops.sqrt</code>, and most of <code>ops</code>.</li>
+          <li><strong>Within the last digits:</strong> <code>**</code> with a power other than 2, <code>ops.exp</code>, <code>ops.log</code>, <code>ops.sin</code>, <code>ops.cos</code>, <code>ops.tan</code> and <code>ops.dot</code>. Square a single number as <code>x * x</code> when it must match exactly.</li>
+        </ul>
+        <p>Two limits protect the page from code that never ends:</p>
+        <ul>
+          <li>A <code>while</code> loop that makes more than 10 million rounds stops with an error that names its line.</li>
+          <li>A check of the project or a candidate test that takes more than 5 seconds is stopped.</li>
+        </ul>
+        <p>
+          The complete rules are in
+          <a href="https://github.com/smkalami/ypea-studio/blob/main/spec/language.md">the language rules in the repository of the app on GitHub</a>.
+        </p>
+
+        <h3 id="learned">What you learned</h3>
+        <ul>
+          <li>Functions hold the logic that one expression cannot, and the objective and the constraints call them by name.</li>
+          <li>A function gets the variables as arguments and can use the data and the functions above it.</li>
+          <li>The language has conditions, loops, comprehensions, lists and tables, six built-in functions and the helpers of <code>ops</code>.</li>
+          <li>The same text runs unchanged in Python, and what Studio cannot run the same way, it refuses.</li>
+        </ul>
+        <p>Next, <a href="./docs/candidate/">chapter 12</a> shows a solution as a picture and tests one by hand.</p>
+
+          %DOCS_BOTTOM%
+  </body>
+</html>

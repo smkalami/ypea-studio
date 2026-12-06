@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="The twenty-nine solvers of YPEA Studio and their settings: how to set up a solver, what the app suggests, a short description of each solver and when it fits." />
+    %DOCS_HEAD%
+  </head>
+  <body>
+    <!-- A chapter of the documentation. The build puts the shared frame around it (docs-frame.ts). -->
+    %DOCS_TOP%
+        <p>
+          Studio has twenty-nine solvers, each written to follow its counterpart in the <code>ypea</code> package step by step. You do not
+          have to know them to get a first answer, because the app suggests one. This chapter explains the setup of a solver,
+          describes each of the twenty-nine in a few sentences, and gives advice on choosing.
+        </p>
+
+        <h3 id="setup">The setup of a solver</h3>
+        <p>
+          Each entry under "2. Solve it" is one setup, which its page calls an experiment: one solver with a budget and a seed. It
+          keeps its last 10 runs, and you move between them on its page.
+        </p>
+        <figure class="drawing">
+          <img src="./docs-img/solver.png" alt="The setup of the experiment Quick run of the knapsack project. Name of the experiment: Quick run. Solver: GA, Genetic Algorithm, with the button Browse the solvers. Budget (evaluations): 20000. Seed: 1. Under Settings of Genetic Algorithm are eleven fields, among them pop_size 100, crossover_prob 0.7, crossover_inflation 0.1 marked Changed: the default is 0.5, mutation_prob 0.3, mutation_rate 0.1, selection roulettewheel, and Work on: Codes between 0 and 1. The last line is the button Reset to the defaults of the solver." />
+          <figcaption>The setup of a solver: its name, the solver, the budget, the seed, and the settings of the chosen solver.</figcaption>
+        </figure>
+        <ul>
+          <li><strong>"Name of the solver."</strong> Your name for the solver, shown in the sidebar and in every table of results.</li>
+          <li><strong>"Solver."</strong> The list shows each solver with its name in ypea, such as GA or PSO, and its full name. "Browse the solvers" opens all twenty-nine as cards, grouped by family.</li>
+          <li><strong>"Budget (evaluations)."</strong> How many candidates the solver may try (<a href="./docs/search/#budget">chapter 4</a>).</li>
+          <li><strong>"Seed."</strong> The number that starts the random choices of the run. The same seed gives the same run again.</li>
+          <li><strong>"Duplicate"</strong> copies the setup without its result, and <strong>"Delete"</strong> removes it with its result, after asking.</li>
+        </ul>
+
+        <h3 id="settings">Settings</h3>
+        <p>
+          Under "Settings of" and the name of the solver, every setting of the solver is a field. The names, the defaults and the
+          ranges are those of the constructor of the solver in ypea, so <code>pop_size</code> here is <code>pop_size</code> in Python.
+        </p>
+        <ul>
+          <li>Each setting starts at the default of the solver and has a line that says what it does and which values it takes.</li>
+          <li>A setting you change says so under its field, for example "Changed: the default is 0.5".</li>
+          <li>A setting that may be empty says what empty means. In CMA-ES, an empty <code>pop_size</code> gives 4 + ⌊3 ln n⌋ candidates for n codes.</li>
+          <li>"Reset to the defaults of the solver" brings all of them back.</li>
+        </ul>
+        <p>
+          Steps and velocities are given in code units. The search space of every code is the range from 0 to 1
+          (<a href="./docs/codes/">chapter 5</a>), so a step of 0.1 is 10% of the range of a variable, whatever its unit.
+        </p>
+
+        <h3 id="suggestion">What the app suggests</h3>
+        <p>
+          A new experiment in a project starts with a suggested solver, a budget of 20,000 evaluations, and one sentence that says
+          why. The suggestion follows your variables:
+        </p>
+        <div class="table-box">
+          <table class="table">
+            <thead><tr><th>The variables are</th><th>Suggested</th></tr></thead>
+            <tbody>
+              <tr><th>Decimal numbers only (also shares of a total)</th><td>Covariance Matrix Adaptation Evolution Strategy</td></tr>
+              <tr><th>Orderings, selections or groups</th><td>Simulated Annealing on the values themselves, with a temperature from 10 to 0.01 and a step of 0.3 that does not shrink</td></tr>
+              <tr><th>Yes or no values or whole numbers</th><td>Genetic Algorithm, with a mutation step of 0.3 that does not shrink</td></tr>
+              <tr><th>Orderings, selections or groups mixed with other kinds</th><td>Genetic Algorithm on the values themselves, with its default settings</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          The app only suggests. While you have not touched the experiment, the suggestion follows the variables as you add them. Once
+          you change the solver, a setting or the budget, the experiment is yours and the app no longer touches it.
+        </p>
+
+        <h3 id="browse">The twenty-nine solvers at a glance</h3>
+        <figure class="drawing">
+          <img src="./docs-img/choose-solver.png" alt="The dialog Choose a solver with four groups of cards. Populations: Genetic Algorithm, Particle Swarm Optimization, Covariance Matrix Adaptation Evolution Strategy, Imperialist Competitive Algorithm. Differential evolution: Differential Evolution, Adaptive Differential Evolution with Optional External Archive, Success History based Adaptive Differential Evolution, and the same with Linear Population Size Reduction. One solution at a time: Simulated Annealing, Hill Climbing, Tabu Search, Variable Neighborhood Search, Iterated Local Search, Nelder-Mead Simplex. Reference: Random Search. Each card has one or two sentences, the name of the class in ypea, and for some the note Not designed for yes or no values." />
+          <figcaption>"Browse the solvers" in the knapsack project. A card says "Not designed for" when the solver was made for other kinds of values than the project has.</figcaption>
+        </figure>
+        <div class="table-box">
+          <table class="table">
+            <thead><tr><th>Solver</th><th>In ypea</th><th>Designed for</th><th>A worked example that uses it</th></tr></thead>
+            <tbody>
+              <tr><th>Genetic Algorithm</th><td><code>GA</code></td><td>Every kind of variable</td><td><a href="./#/example/knapsack">0/1 knapsack</a></td></tr>
+              <tr><th>Biogeography-based Optimization</th><td><code>BBO</code></td><td>Decimal numbers</td><td></td></tr>
+              <tr><th>Invasive Weed Optimization</th><td><code>IWO</code></td><td>Decimal numbers</td><td></td></tr>
+              <tr><th>Cultural Algorithm</th><td><code>CA</code></td><td>Decimal numbers</td><td></td></tr>
+              <tr><th>Differential Evolution</th><td><code>DE</code></td><td>Decimal numbers</td><td></td></tr>
+              <tr><th>Adaptive Differential Evolution with Optional External Archive</th><td><code>JADE</code></td><td>Decimal numbers</td><td></td></tr>
+              <tr><th>Success History based Adaptive Differential Evolution</th><td><code>SHADE</code></td><td>Decimal numbers</td><td><a href="./#/example/inventory">Inventory control</a></td></tr>
+              <tr><th>Success History based Adaptive Differential Evolution with Linear Population Size Reduction</th><td><code>LSHADE</code></td><td>Decimal numbers</td><td><a href="./#/example/dispatch">Economic dispatch</a>, <a href="./#/example/pid">PID tuning</a></td></tr>
+              <tr><th>Particle Swarm Optimization</th><td><code>PSO</code></td><td>Decimal numbers</td><td><a href="./#/example/benchmark">Benchmark functions</a></td></tr>
+              <tr><th>Firefly Algorithm</th><td><code>FA</code></td><td>Decimal numbers</td><td></td></tr>
+              <tr><th>Ant Colony Optimization for Continuous Domains</th><td><code>ACOR</code></td><td>Decimal numbers</td><td></td></tr>
+              <tr><th>Artificial Bee Colony</th><td><code>ABC</code></td><td>Decimal numbers</td><td></td></tr>
+              <tr><th>Bees Algorithm</th><td><code>BA</code></td><td>Decimal numbers</td><td></td></tr>
+              <tr><th>Ant System</th><td><code>AntSystem</code></td><td>Whole numbers, yes or no values, orderings, selections and groups</td><td></td></tr>
+              <tr><th>Ant Colony System</th><td><code>AntColonySystem</code></td><td>Whole numbers, yes or no values, orderings, selections and groups</td><td></td></tr>
+              <tr><th>MAX-MIN Ant System</th><td><code>MaxMinAntSystem</code></td><td>Whole numbers, yes or no values, orderings, selections and groups</td><td></td></tr>
+              <tr><th>Covariance Matrix Adaptation Evolution Strategy</th><td><code>CMAES</code></td><td>Decimal numbers</td><td></td></tr>
+              <tr><th>CMA-ES with Restarts and Increasing Population Size</th><td><code>IPOPCMAES</code></td><td>Decimal numbers</td><td></td></tr>
+              <tr><th>Imperialist Competitive Algorithm</th><td><code>ICA</code></td><td>Decimal numbers</td><td></td></tr>
+              <tr><th>Teaching-Learning-Based Optimization</th><td><code>TLBO</code></td><td>Decimal numbers</td><td></td></tr>
+              <tr><th>Harmony Search</th><td><code>HS</code></td><td>Decimal numbers</td><td></td></tr>
+              <tr><th>Simulated Annealing</th><td><code>SA</code></td><td>Every kind of variable</td><td><a href="./#/example/tsp">Traveling salesman</a>, <a href="./#/example/vrp">Vehicle routing</a>, <a href="./#/example/assignment">Assignment</a>, <a href="./#/example/vrptw">Routing with time windows</a></td></tr>
+              <tr><th>Hill Climbing</th><td><code>HillClimbing</code></td><td>Every kind of variable</td><td></td></tr>
+              <tr><th>Tabu Search</th><td><code>TabuSearch</code></td><td>Every kind of variable</td><td><a href="./#/example/coloring">Graph coloring</a></td></tr>
+              <tr><th>Variable Neighborhood Search</th><td><code>VNS</code></td><td>Every kind of variable</td><td></td></tr>
+              <tr><th>Iterated Local Search</th><td><code>ILS</code></td><td>Every kind of variable</td><td><a href="./#/example/eil51">Traveling salesman, eil51</a>, <a href="./#/example/antenna">Antenna array</a></td></tr>
+              <tr><th>Greedy Randomized Adaptive Search Procedure</th><td><code>GRASP</code></td><td>Whole numbers, yes or no values, orderings, selections and groups</td><td></td></tr>
+              <tr><th>Nelder-Mead Simplex</th><td><code>NelderMead</code></td><td>Decimal numbers</td><td><a href="./#/example/linefit">Calibration line fit</a></td></tr>
+              <tr><th>Random Search</th><td><code>RandomSearch</code></td><td>Every kind of variable</td><td></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          "Designed for decimal numbers" does not forbid other variables. Through the codes of chapter 5 every solver but GRASP and the ant colony solvers runs on
+          every project. The app then shows a note, not an error, because such a solver may still work well: "Inventory control" has
+          whole numbers and runs SHADE. These four build discrete solutions, so they refuse decimal numbers and shares of a total, and the
+          app says so before a run.
+        </p>
+
+        <h3 id="families">Families</h3>
+        <p>
+          The solvers are grouped in families, named as the literature names them. Genetic Algorithm, Particle Swarm Optimization,
+          Differential Evolution and CMA-ES carry the mark "Common first choice" on their cards: they are well studied, and each is a
+          sound start in its family.
+        </p>
+
+        <h3 id="evolutionary">Evolutionary</h3>
+        <p>A population is bred and selected, generation after generation.</p>
+        <ul>
+          <li>
+            <strong>Genetic Algorithm.</strong> Parents are chosen from the population, crossed to make children, and mutated. The best of
+            all are kept. <code>crossover_prob</code> and <code>mutation_prob</code> say how many children each makes, as a fraction of
+            the population, and <code>selection</code> chooses how parents are picked: by roulette wheel, by tournament, or at random.
+            With "Work on" set to "The values themselves" it uses crossovers and mutations made for each type, so an ordering stays an
+            ordering. A sound first choice for yes or no values, whole numbers and mixed projects.
+          </li>
+          <li>
+            <strong>Biogeography-based Optimization.</strong> Candidates are habitats. Good habitats give their features away, poor ones
+            take features in, and every feature may mutate by a small step. <code>keep_rate</code> keeps a share of the best habitats.
+            From Simon (2008), IEEE Transactions on Evolutionary Computation 12(6).
+          </li>
+          <li>
+            <strong>Invasive Weed Optimization.</strong> Each weed spreads seeds around itself, the best weed the most, and the seeds land
+            closer as the run goes on. Weeds and seeds compete, and the best survive. From Mehrabian and Lucas (2006), Ecological
+            Informatics 1(4).
+          </li>
+          <li>
+            <strong>Cultural Algorithm.</strong> Beside the population it keeps a culture: the best solution found, and for every code an
+            interval where the best candidates lie. Every iteration the best share (<code>accept_rate</code>) updates the culture, and the
+            culture moves every individual, by the size of its interval or toward the best solution, as <code>influence_type</code> says.
+            From Reynolds (1994), Proceedings of the Third Annual Conference on Evolutionary Programming, with the influence types of
+            Chung and Reynolds (1998), International Journal on Artificial Intelligence Tools 7(3).
+          </li>
+        </ul>
+
+        <h3 id="de">Differential evolution</h3>
+        <p>New candidates are built from the differences between members of the population (the formula is in chapter 4).</p>
+        <ul>
+          <li>
+            <strong>Differential Evolution.</strong> The plain form, with a fixed scale factor of 0.5 (<code>beta_min</code> and
+            <code>beta_max</code>) and a crossover rate of 0.9. <code>base_vector</code> chooses what the differences are added to: a
+            random member, the best, or a point between. A good default for decimal numbers.
+          </li>
+          <li>
+            <strong>JADE.</strong> It draws the scale factor and the crossover rate anew for every candidate, around two means that learn
+            from the values that led to improvements. New candidates are guided by one of the best members
+            (<code>p_best_rate</code> is the fraction of the population that counts as best), and an archive keeps parents that were
+            replaced, as extra sources of differences.
+          </li>
+          <li>
+            <strong>SHADE.</strong> The same idea with a memory: instead of two means, it keeps <code>memory_size</code> pairs of values
+            that succeeded and draws around one of them. This makes the adaptation steadier.
+          </li>
+          <li>
+            <strong>L-SHADE.</strong> SHADE with a population that shrinks in a straight line as the budget is used, from 18 times the
+            number of codes at the start to <code>min_pop_size</code> = 4 at the end. It explores widely first and spends the last
+            evaluations on a few good candidates. The worked examples use it for "Economic dispatch" and "PID tuning".
+          </li>
+        </ul>
+        <p>The three adaptive forms need less tuning by hand than plain Differential Evolution, which is their purpose.</p>
+
+        <h3 id="swarm">Swarm intelligence</h3>
+        <p>Simple members share what they find and move together.</p>
+        <ul>
+          <li>
+            <strong>Particle Swarm Optimization.</strong> Candidates move through the search space with a velocity, drawn toward their
+            own best position and the best of the swarm (the formula is in <a href="./docs/search/#population">chapter 4</a>). By
+            default the weight <code>w</code> falls from 0.9 to <code>w_final</code> = 0.4 over the run, and <code>max_velocity</code>
+            keeps each component of the velocity within 0.15, in code units. Often quick on smooth problems with decimal numbers.
+          </li>
+          <li>
+            <strong>Firefly Algorithm.</strong> Each firefly moves toward every brighter one, that is every better candidate, plus a
+            small random step. The attraction is <code>beta_base</code> at distance zero and fades with distance as
+            exp(&minus;<code>gamma</code> r<sup><code>m</code></sup>), so near neighbors pull hardest. <code>alpha</code> sets the size of
+            the random step and shrinks by <code>alpha_damp</code> after every iteration. From Yang (2009), Stochastic Algorithms:
+            Foundations and Applications, LNCS 5792. Its runs agree with ypea's to the last digits, not exactly, because the
+            attraction uses exp, which differs in the last digit between the two languages. With <code>gamma</code> = 0 they are
+            identical.
+          </li>
+          <li>
+            <strong>Ant Colony Optimization for Continuous Domains.</strong> An archive keeps the best solutions found so far. Each new
+            solution picks one of them as a guide, the better ones more often, and samples around it with a spread taken from the
+            archive. <code>q</code> sets how much the best are favored. From Socha and Dorigo (2008), European Journal of Operational
+            Research 185(3).
+          </li>
+          <li>
+            <strong>Artificial Bee Colony.</strong> Each food source is a solution with an employed bee, which changes one random code
+            toward or away from another source and moves only when that is better. Onlooker bees then search around the sources, the
+            better ones more often. A source that fails <code>trial_limit</code> times in a row is abandoned, and a scout replaces it with
+            a random one. From Karaboga (2005), technical report TR06 of Erciyes University, and Karaboga and Basturk (2007), Journal of
+            Global Optimization 39.
+          </li>
+          <li>
+            <strong>Bees Algorithm.</strong> Each scout bee marks a site. In the standard mode the best sites get recruited bees that
+            search a patch of radius <code>dance_radius</code> around them, the elite sites more bees than the others, and the other
+            sites are replaced by new random scouts. The radius shrinks by <code>dance_radius_damp</code> after every iteration. From
+            Pham and others (2006), The Bees Algorithm: a novel tool for complex optimisation problems, IPROMS 2006.
+          </li>
+        </ul>
+        <p id="ants">
+          The three ant colony solvers build each solution step by step, as ants find a path: a city after a city, a group for each
+          item, a value for each whole number. A step takes a choice with probability proportional to
+          <math><msup><mi>&tau;</mi><mi>&alpha;</mi></msup><msup><mi>&eta;</mi><mi>&beta;</mi></msup></math>, where &tau; is the
+          pheromone trail of the choice, which good solutions leave behind, and &eta; is the <em>heuristic</em>, how good the choice
+          looks before anything is evaluated. Like GRASP they build discrete solutions only, so decimal numbers and shares of a total
+          are refused.
+        </p>
+        <p>
+          The setting <code>heuristic</code> names a matrix, a vector or a column of the project's data, as it is or as
+          <code>1 / name</code>. Larger is better, so a tour takes <code>1 / distance</code>: a near city looks better than a far
+          one. It goes to the first variable whose table has the data's shape: <i>n</i> &times; <i>n</i> for an ordering of
+          <i>n</i> items built by successor, <i>k</i> &times; <i>n</i> by position (item at position), <i>n</i> for a selection of
+          yes or no values, <i>n</i> &times; <i>k</i> for <i>n</i> items in <i>k</i> groups, and components &times; values for
+          whole numbers. Without a heuristic every choice looks the same and only the trails guide the ants. In the exported script
+          it is the dictionary that ypea takes, for example <code>heuristic={"route": inverse(distance)}</code>.
+        </p>
+        <ul>
+          <li>
+            <strong>Ant System (AS).</strong> Every ant leaves <code>deposit_scale</code> / f on its choices after the trails
+            evaporate by <code>rho</code>. With <code>elitist</code> the best solution so far deposits that many times more, and with
+            <code>rank</code> only the best ants deposit, weighted by their rank. From Dorigo, Maniezzo and Colorni (1996), Ant System:
+            optimization by a colony of cooperating agents, IEEE Transactions on Systems, Man, and Cybernetics B 26(1), and Dorigo and
+            St&uuml;tzle (2004), Ant Colony Optimization, MIT Press, chapter 3.
+          </li>
+          <li>
+            <strong>Ant Colony System (ACS).</strong> A step takes the best choice with probability <code>q0</code>, and otherwise
+            draws one as Ant System does. Each trail an ant uses moves toward the first trail by <code>xi</code>, so the next ants
+            try other choices, and after each colony only the best solution so far adds pheromone. From Dorigo and Gambardella (1997),
+            Ant colony system: a cooperative learning approach to the traveling salesman problem, IEEE Transactions on Evolutionary
+            Computation 1(1).
+          </li>
+          <li>
+            <strong>MAX-MIN Ant System (MMAS).</strong> Only one ant deposits after each colony, the best of the colony or the best so
+            far as <code>schedule</code> says, and every trail stays between a lower and an upper limit, so no choice is ever ruled
+            out. The trails are reset after <code>restart_after</code> iterations without a better solution. From St&uuml;tzle and
+            Hoos (2000), MAX-MIN Ant System, Future Generation Computer Systems 16(8).
+          </li>
+        </ul>
+        <p>
+          While every value is positive and there are no constraints, a solution deposits 1 / f. Otherwise it deposits
+          1 / (1 + rank) among the colony and the best so far, as in ypea.
+        </p>
+
+        <h3 id="model">Model-based</h3>
+        <p>A probability model of good solutions is learned and sampled.</p>
+        <ul>
+          <li>
+            <strong>Covariance Matrix Adaptation Evolution Strategy.</strong> It samples candidates around a center and learns from the
+            best of them in which directions, and how far, to sample next. That makes it strong on decimal numbers that depend on each
+            other. It has few settings: <code>sigma0</code>, the first step size, is the main one. It is the suggestion for projects
+            with decimal numbers only.
+          </li>
+          <li>
+            <strong>CMA-ES with Restarts and Increasing Population Size (IPOP-CMA-ES).</strong> CMA-ES that starts again from a random
+            center when it stops making progress, each time with a population <code>pop_size_factor</code> times larger. The larger
+            population searches more widely, which helps on problems with many local optima. The best solution over all restarts is the
+            result. From Auger and Hansen (2005), IEEE Congress on Evolutionary Computation. Like CMA-ES, its runs agree with ypea's
+            within a small tolerance and not exactly. Its restarts came at the same evaluations as in ypea in all 40 measured runs.
+          </li>
+        </ul>
+
+        <h3 id="people">Inspired by people and music</h3>
+        <p>The search imitates how people compete, learn or improvise.</p>
+        <ul>
+          <li>
+            <strong>Imperialist Competitive Algorithm.</strong> Candidates are countries. The best become imperialists, the others their
+            colonies, and together they form empires. Colonies move toward their imperialist, some are changed at random by a
+            revolution, and empires compete and take each other's colonies. <code>empire_count</code> sets the number of empires at the
+            start.
+          </li>
+          <li>
+            <strong>Teaching-Learning-Based Optimization.</strong> The best learner teaches the class, and then each learner moves toward
+            or away from a random classmate. It has no settings beyond the size of the class, and each iteration costs twice that number
+            of evaluations. From Rao, Savsani and Vakharia (2011), Computer-Aided Design 43(3).
+          </li>
+          <li>
+            <strong>Harmony Search.</strong> Each value of a new harmony is copied from the memory of the best harmonies with probability
+            <code>hmcr</code>, and a copied value is shifted a little with probability <code>par</code>. From Geem, Kim and Loganathan
+            (2001), Simulation 76(2), with the bandwidth of Lee and Geem (2005).
+          </li>
+        </ul>
+
+        <h3 id="single">Local search, one solution at a time</h3>
+        <p>
+          A candidate is changed step by step. Hill Climbing, Tabu Search, Variable Neighborhood Search, Iterated Local Search and GRASP
+          always work on the values themselves, with moves made for each type: an ordering swaps two items, moves one item or
+          reverses a part, a yes or no value flips, a whole number goes up or down by 1 or takes another value, and a decimal number
+          moves by a step.
+        </p>
+        <ul>
+          <li>
+            <strong>Simulated Annealing.</strong> It tries random moves and always accepts a better candidate. It also accepts a worse
+            one with a probability that depends on the <em>temperature</em>: high at the start, when almost anything is accepted, and
+            low at the end, when it behaves like Hill Climbing. The temperature falls from <code>initial_temp</code> to
+            <code>final_temp</code> over the budget. Both are in the unit of the objective, so set them to the size of the differences
+            between candidates of your problem. The defaults are 1000 and 1, and the worked examples with routes use 10 and 0.01. In
+            Studio it anneals <code>pop_size</code> solutions side by side, 10 by default. With "Work on" set to "The values themselves"
+            it is the suggestion for orderings, selections and groups.
+          </li>
+          <li>
+            <strong>Hill Climbing.</strong> It accepts only improvements. With <code>improvement</code> "first" it takes the first better
+            neighbor it finds, and with "best" it looks at all neighbors and takes the best. At a local optimum, where no neighbor is
+            better, it halves the step of decimal numbers, and when that no longer helps it starts again from a random solution
+            (<code>restart</code>, on by default). It is fast, and it makes a useful second reference beside Random Search: a solver that cannot
+            beat Hill Climbing with restarts has not earned its settings.
+          </li>
+          <li>
+            <strong>Tabu Search.</strong> In every step it moves to the best neighbor, also when that is worse than the current solution,
+            and forbids undoing recent moves for a while, so that the search does not turn back. A move stays forbidden, or tabu, for
+            a number of iterations drawn between <code>tenure_min</code> and <code>tenure_max</code>. With <code>aspiration</code>, a
+            tabu move is still allowed when it gives a new best solution.
+          </li>
+          <li>
+            <strong>Variable Neighborhood Search.</strong> It shakes the current solution with a few random moves, improves the result
+            with a local search, and keeps it if it is better. After a result that is not better, it shakes harder, with one more
+            move, up to <code>k_max</code>.
+          </li>
+          <li>
+            <strong>Iterated Local Search.</strong> It improves a solution to a local optimum, disturbs it with <code>strength</code>
+            random moves, improves again, and keeps the new local optimum or not, by the rule <code>acceptance</code>. For orderings,
+            the perturbation "double_bridge" cuts the ordering into four parts A B C D and joins them as A C B D, which a local search
+            does not easily undo. The example "Traveling salesman, eil51" uses it.
+          </li>
+          <li>
+            <strong>Greedy Randomized Adaptive Search Procedure (GRASP).</strong> Each iteration builds a new solution step by step and
+            improves it with a local search, as Hill Climbing does. A step takes one of the choices whose <code>heuristic</code>
+            value is near the best, as the ant colony solvers read it (<a href="#ants">above</a>): <code>alpha</code> 0 takes the best,
+            1 any. Without a heuristic every choice of a step is as likely, and GRASP is a local search that restarts from a new
+            random solution each time. It builds discrete solutions only: decimal numbers and shares of a total are refused. From Feo
+            and Resende (1995), Journal of Global Optimization 6.
+          </li>
+        </ul>
+
+        <h3 id="direct">Direct search</h3>
+        <p>A few points move by fixed geometric rules.</p>
+        <ul>
+          <li>
+            <strong>Nelder-Mead Simplex.</strong> It needs no random moves after its start. For n codes it keeps n + 1 points, a
+            simplex, and replaces the worst point by reflecting it through the others, stretching or shrinking the simplex as it
+            goes. When the simplex has become tiny, it starts again from a random point. It is made for a few decimal numbers, as in
+            "Calibration line fit".
+          </li>
+        </ul>
+
+        <h3 id="reference">The reference: Random Search</h3>
+        <p>
+          Random Search draws candidates at random and remembers the best. It learns nothing, and that is its use: it is what every
+          other solver should beat with the same budget. If a solver is no better than Random Search on your problem, either the
+          problem gives the search nothing to learn from or the settings are wrong. "Compare over many runs" can add it to any
+          comparison with one check box.
+        </p>
+
+        <h3 id="advice">Advice on choosing</h3>
+        <ul>
+          <li><strong>Start with the suggestion</strong> and its defaults. Look at the result and at the history chart before you change anything.</li>
+          <li><strong>Then add a second and a third solver</strong> from another family. That is what "Add a solver" is for, and the problem needs no change.</li>
+          <li><strong>For routes and other orderings,</strong> prefer solvers that work on the values: Simulated Annealing or the Genetic Algorithm with "The values themselves", Tabu Search, Iterated Local Search.</li>
+          <li><strong>For decimal numbers,</strong> try CMA-ES, L-SHADE and Particle Swarm Optimization. For two or three decimal numbers, Nelder-Mead Simplex is worth a try.</li>
+          <li><strong>Change one setting at a time,</strong> in a duplicate of the experiment, so that the two results stand side by side.</li>
+          <li><strong>Judge by several runs.</strong> A setting that wins one run with seed 1 may lose over ten seeds (<a href="./docs/compare/">chapter 15</a>).</li>
+        </ul>
+        <p>
+          A page for each solver of the Python package, with more detail, is in the
+          <a href="https://smkalami.github.io/ypea-docs/">documentation of YPEA</a>.
+        </p>
+
+        <h3 id="learned">What you learned</h3>
+        <ul>
+          <li>A setup is one solver with a budget, a seed and its settings, which carry the names and defaults of ypea.</li>
+          <li>The app suggests a solver from the kinds of your variables and stops suggesting once you change the setup.</li>
+          <li>The twenty-nine solvers form eight families: evolutionary, differential evolution, swarm intelligence, model-based, inspired by people and music, local search, direct search, and Random Search as the reference.</li>
+          <li>Seven solvers are designed for every kind of variable and fourteen for decimal numbers, and all of them run on every project through the codes.</li>
+        </ul>
+        <p>Next, <a href="./docs/run/">chapter 14</a> presses "Run" and reads what comes back.</p>
+
+          %DOCS_BOTTOM%
+  </body>
+</html>

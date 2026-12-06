@@ -2674,7 +2674,7 @@
    "ypea": {
     "class": "ILS",
     "kwargs": {
-     "strategy": "best",
+     "improvement": "best",
      "candidate_size": 60,
      "strength": 5
     }
@@ -2701,7 +2701,7 @@
     "run": {
      "method": "ils",
      "settings": {
-      "strategy": "best",
+      "improvement": "best",
       "candidate_size": 60,
       "strength": 5
      },

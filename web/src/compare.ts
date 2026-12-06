@@ -4,9 +4,9 @@
 // No browser code.
 
 import { type ComparableRun, type ExperimentRuns, runSeeds } from "../../engine/compare.ts";
-import type { Project, RunSetup } from "../../engine/project.ts";
+import { type Project, renamedProject, renamedSetup, type RunSetup } from "../../engine/project.ts";
 import type { RunResult } from "../../engine/run.ts";
-import { definitionOf, type Experiment, experimentsOf } from "./draft.ts";
+import { count, definitionOf, type Experiment, experimentsOf, plural } from "./draft.ts";
 import type { RunRequest } from "./protocol.ts";
 
 /** The most runs of one experiment that the form accepts. */
@@ -42,6 +42,45 @@ export function planComparison(project: Project, chosen: Experiment[], runs: num
   return { project: definition, runs, budget, experiments: compared };
 }
 
+const isCount = (v: unknown, max = Infinity): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= max;
+/** What a comparison runs, in the words of the run bar: "2 setups and Random Search × 2 runs, 2,000 evaluations per run". */
+const runsWords = (setups: number, reference: boolean, runs: number, budget: number) =>
+  `${plural(setups, "solver")}${reference ? " and Random Search" : ""} × ${plural(runs, "run")}, ${count(budget)} evaluations per run`;
+
+type Form = { left: string[]; runs: unknown; budget?: unknown; reference: boolean };
+
+/**
+ * What the form of the Comparisons page chooses: the setups that are not left out, and the one
+ * budget, which is the setups' own when they agree, or else the one typed in the form. The form and
+ * the run bar both read it, so that they always speak of the same comparison.
+ */
+export function formChoice(experiments: Experiment[], form: Form) {
+  const chosen = experiments.filter((e) => !form.left.includes(e.id));
+  const budgets = [...new Set(chosen.map((e) => e.budget))];
+  // the field is always shown (S3.5), filled with the budget most of the chosen solvers have, the first of equal counts
+  const common = budgets.reduce<unknown>((best, b) => (chosen.filter((e) => e.budget === b).length > chosen.filter((e) => e.budget === best).length ? b : best), budgets[0]);
+  const budget = form.budget ?? common;
+  return { chosen, budget, differ: budgets.length > 1, ready: chosen.length > 0 && isCount(form.runs, MAX_RUNS) && isCount(budget) };
+}
+
+/**
+ * The comparison that the form of the Comparisons page would run, for the run bar and the form: the chosen
+ * setups, the runs of each, the one budget and the evaluations in all, Random Search included when it is chosen.
+ */
+export function plannedWords(experiments: Experiment[], form: Form): string {
+  const { chosen, budget, ready } = formChoice(experiments, form);
+  if (!ready) return "Nothing planned yet. The form below says what is missing.";
+  const runs = form.runs as number, total = (chosen.length + (form.reference ? 1 : 0)) * runs * (budget as number);
+  return `${runsWords(chosen.length, form.reference, runs, budget as number)}, ${count(total)} evaluations planned`;
+}
+
+/** What a kept comparison ran, from its stored record alone, so that a later change of a setup does not change it. */
+export function keptWords(stored: Pick<StoredComparison, "experiments">): string {
+  const own = stored.experiments.filter((e) => !e.reference), first = stored.experiments[0];
+  const seeds = [...new Set(own.map((e) => e.setup.seed))];
+  return `${runsWords(own.length, own.length < stored.experiments.length, first.results.length, first.setup.budget)}, ${seeds.length === 1 ? "base seed" : "base seeds"} ${seeds.join(", ")}`;
+}
+
 /** The definition with one compared experiment as its `run`. */
 const projectOf = (project: Project, e: Compared): Project => ({ ...project, run: { ...e.setup, name: e.name } });
 
@@ -69,6 +108,8 @@ export function comparableRun(r: RunResult): ComparableRun {
     history: r.history,
     trace: { nfe: Array.from(r.trace.nfe.slice(0, end)), violation: Array.from(r.trace.violation.slice(0, end)) },
     seed: r.seed, method: r.method, settings: r.settings,
+    // the objective of the reference solution, for the gap of the median to it
+    ...(r.reference ? { reference: { objective: r.reference.objective } } : {}),
   };
 }
 
@@ -123,7 +164,10 @@ export function readComparison(record: any, projectId: string): StoredComparison
       isObject(e) && typeof e.name === "string" && isObject(e.setup) && typeof e.setup.method === "string" && isObject(e.setup.settings) &&
       typeof e.setup.budget === "number" && typeof e.setup.seed === "number" && (e.reference === undefined || e.reference === true) &&
       Array.isArray(e.results) && e.results.length > 0 && e.results.every(run));
-  return ok ? { ...record, projectId } : undefined;
+  if (!ok) return undefined;
+  // one stored before the pin moved to ypea 1.0.0 is read with the settings' new names
+  const experiments = record.experiments.map((e: any) => ({ ...e, setup: renamedSetup(e.setup), results: e.results.map(renamedSetup) }));
+  return { ...record, projectId, project: renamedProject(record.project), experiments };
 }
 
 /**

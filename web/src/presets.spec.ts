@@ -4,8 +4,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseProject } from "../../engine/project.ts";
-import { testCandidate } from "../../engine/run.ts";
-import { CAPACITY_PRESET, capacityConstraint, CONSTRAINT_PRESETS, helpersNote, LOAD_PRESET, OBJECTIVE_PRESETS, optionsFor, presetConstraint, withHelpers } from "./presets.ts";
+import { resolveSettings, METHODS } from "../../engine/methods/index.ts";
+import { runProject, testCandidate } from "../../engine/run.ts";
+import { CAPACITY_PRESET, capacityConstraint, CONSTRAINT_PRESETS, DEFAULTS_SOURCE, EXAMPLE_FUNCTION, helpersNote, LOAD_PRESET, OBJECTIVE_PRESETS, optionsFor, presetConstraint, SOLVER_PRESETS, withHelpers } from "./presets.ts";
 
 const project = (extra: object) => parseProject({
   format: "ypea-studio-project", version: 1, name: "Presets",
@@ -138,4 +139,25 @@ test("a preset never replaces a function that is already there", () => {
   assert.equal(helpersNote(["route_length", "total_length"], []), "Added to Functions: route_length, total_length.");
   assert.equal(helpersNote(["total_length"], ["route_length"]), "Added to Functions: total_length. Functions already has route_length, which was kept as it is. Check that it does what this preset expects.");
   assert.equal(helpersNote([], []), "");
+});
+
+test("the example that the Functions part inserts is accepted, and gives the value it says", () => {
+  const made = project({ functions: EXAMPLE_FUNCTION, objective: { sense: "min", source: "excess(amount, 5)" } });
+  // 6 and 9 are above 5, by 1 and by 4
+  assert.equal(testCandidate(made, { take: [0, 0, 0], amount: [2, 6, 9], route: [0, 1, 2], offset: 0, gain: 0, table: [[0, 0], [0, 0]], groups: [[0, 1, 2], []], pick: [1, 0, 0] }).objective, 5);
+});
+
+test("every preset of solver settings is valid for its solver and runs", () => {
+  for (const [id, presets] of Object.entries(SOLVER_PRESETS)) {
+    assert.ok(Object.hasOwn(METHODS, id), id);
+    for (const preset of presets) {
+      // resolveSettings throws on an unknown setting or a value outside its range
+      resolveSettings(METHODS[id], preset.settings);
+      // a tour of 5 items, because the double bridge needs at least 4
+      const variables = [{ name: "amount", type: "real", shape: [3], lb: 0, ub: 10 }, { name: "tour", type: "permutation", n: 5 }];
+      const made = project({ variables, run: { method: id, settings: preset.settings, budget: 300, seed: 1 }, objective: { sense: "min", source: "sum(amount * amount)" } });
+      assert.ok(runProject(made).evaluations.used > 0, `${id}: ${preset.label}`);
+    }
+  }
+  for (const id of Object.keys(DEFAULTS_SOURCE)) assert.ok(Object.hasOwn(METHODS, id), id);
 });

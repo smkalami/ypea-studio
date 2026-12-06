@@ -4,15 +4,21 @@
 import type { Op } from "./constraints.ts";
 import { compile, dataInputs, type InputSpec, LanguageError } from "./lang/index.ts";
 import type { Settings } from "./methods/common.ts";
+import { renameSettings } from "./methods/index.ts";
 import { fromPlain, makeVariable, toPlain, type Value, type Variable, type VariableSpec } from "./variables.ts";
 
 export const FORMAT = "ypea-studio-project";
 export const FORMAT_VERSION = 1;
 
-/** A table of named columns of equal length, or one matrix. Names are usable in expressions. */
+/**
+ * A table of named columns of equal length, one matrix, one vector (a list of numbers, used like a
+ * column) or one number. Names are usable in expressions.
+ */
 export type DataTable =
   | { name: string; kind: "columns"; columns: { name: string; unit?: string; values: number[] }[] }
-  | { name: string; kind: "matrix"; unit?: string; values: number[][] };
+  | { name: string; kind: "matrix"; unit?: string; values: number[][] }
+  | { name: string; kind: "vector"; unit?: string; values: number[] }
+  | { name: string; kind: "number"; unit?: string; value: number };
 
 export interface Constraint {
   name: string;
@@ -38,9 +44,10 @@ export type View =
   /**
    * One closed tour per group, each from the depot through its stops and back. The two columns
    * hold every node: the depot at row `depot`, and the items in the other rows, in their order.
-   * `distance` is a square data table over the same rows, which gives the length of each tour.
+   * `distance` is a square data table over the same rows, which gives the length of each tour. `demand` is a data column with
+   * the demand of every item, or of every row, which gives the load of each tour.
    */
-  | { kind: "routes"; variable: string; x: string; y: string; depot: number; distance?: string }
+  | { kind: "routes"; variable: string; x: string; y: string; depot: number; distance?: string; demand?: string }
   /** The data points, and the curve that the expression gives over the x column. */
   | { kind: "line"; x: string; y: string; expression: string }
   /** Which items are chosen. `size` is a data column that sets the size of each item. */
@@ -107,11 +114,13 @@ export interface Problem {
   named(solution: Solution): PlainSolution;
   /** The reverse of `named`, for a solution that a person typed. Throws a message for the user when it is not valid. */
   fromPlain(plain: PlainSolution): Solution;
+  /** The codes of a solution, as ypea's Problem.encode gives them: each variable's encode, in order. */
+  encode(solution: Solution): Float64Array;
 }
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** Largest number of data values in a project (about 2 MB as text). */
-const MAX_DATA_VALUES = 200_000;
+export const MAX_DATA_VALUES = 200_000;
 
 // Names that mean something in the limited Python syntax, in real Python, or in the JavaScript
 // the translator generates. A data table, data column or variable must not take one of them.
@@ -181,8 +190,16 @@ export function parseProject(json: unknown): Project {
       if (!ok) fail(`table "${t.name}": "values" must be rows of numbers of equal length`);
       dataValues += rows.length * rows[0].length;
       if (rows.length === rows[0].length) squares.set(t.name, rows.length);
+    } else if (t.kind === "vector") {
+      optionalText(t, "unit", `vector "${t.name}":`);
+      if (!Array.isArray(t.values) || t.values.length === 0 || !t.values.every(isFinite)) fail(`vector "${t.name}": "values" must be a non-empty list of numbers`);
+      dataValues += t.values.length;
+    } else if (t.kind === "number") {
+      optionalText(t, "unit", `number "${t.name}":`);
+      if (!isFinite(t.value)) fail(`number "${t.name}": "value" must be a number`);
+      dataValues += 1;
     } else {
-      fail(`table "${t.name}": "kind" must be "columns" or "matrix"`);
+      fail(`table "${t.name}": "kind" must be "columns", "matrix", "vector" or "number"`);
     }
     if (dataValues > MAX_DATA_VALUES) fail(`the data is too large (the limit is ${MAX_DATA_VALUES} values)`);
   }
@@ -265,6 +282,8 @@ export function parseProject(json: unknown): Project {
       if (column("x") !== column("y") || column("x") < n + 1) fail(`"view.x" and "view.y" must have the same length, with a row for the depot and one for every item of "${w.variable}"`);
       if (!isCount(w.depot, 0) || w.depot > n) fail(`"view.depot" must be the row of the depot, a whole number from 0 to ${n}`);
       distance();
+      // the demand is optional: one value for each item, or one for each row of the columns, the depot included
+      if (w.demand !== undefined && ![n, column("x")].includes(column("demand"))) fail(`"view.demand" must have one value for every item of "${w.variable}", or one for every row of "${w.x}"`);
     } else if (w.kind === "line") {
       if (column("x") !== column("y")) fail(`"view.x" and "view.y" must have the same length`);
       if (!isText(w.expression)) fail(`"view.expression" must be text`);
@@ -283,6 +302,8 @@ export function parseProject(json: unknown): Project {
     if (!isObject(r.settings) || !Object.values(r.settings).every(isSetting)) fail(`${key("settings")} must hold numbers, text, true, false or null`);
     if (!isCount(r.budget, 1)) fail(`${key("budget")} must be a positive whole number of evaluations`);
     if (!isCount(r.seed, 0) || r.seed > 0xffffffff) fail(`${key("seed")} must be a whole number from 0 to 4294967295`);
+    // a file saved before the pin moved to ypea 1.0.0 has the settings' old names, read here as the new ones
+    r.settings = renameSettings(r.method, r.settings);
     return r;
   };
   optionalText(checkSetup(p.run, (field) => `"run.${field}"`), "name", "the run's");
@@ -296,6 +317,16 @@ export function parseProject(json: unknown): Project {
     checkSetup(e, (field) => `experiment "${e.id}": "${field}"`);
   }
   return p as Project;
+}
+
+/** A setup with the settings' names of ypea 1.0.0, for a project or a run stored before the pin moved there. */
+// A stored record is only partly checked, so a setup without settings is left as it is.
+export const renamedSetup = <T extends { method: string; settings: Settings }>(setup: T): T =>
+  isObject(setup) && isText(setup.method) && isObject(setup.settings) ? { ...setup, settings: renameSettings(setup.method, setup.settings) } : setup;
+
+/** A stored project with the settings' names of ypea 1.0.0 in its `run` and its experiments, without checking it again. */
+export function renamedProject(project: Project): Project {
+  return { ...project, run: renamedSetup(project.run), ...(Array.isArray(project.experiments) ? { experiments: project.experiments.map(renamedSetup) } : {}) };
 }
 
 /** A typed-in solution in the engine's form. Throws a message for the user when it is not valid. */
@@ -372,6 +403,11 @@ export function buildProblem(project: Project): Problem {
     },
     named: (s) => Object.fromEntries(variables.map((v) => [v.spec.name, toPlain(v, s[v.spec.name])])),
     fromPlain: (plain) => solutionFromPlain(variables, plain),
+    encode(s) {
+      const codes = new Float64Array(dim);
+      variables.forEach((v, i) => v.encode!(s[v.spec.name], codes, offsets[i]));
+      return codes;
+    },
   };
 }
 

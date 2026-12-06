@@ -89,14 +89,14 @@ try {
         await page.waitForTimeout(300);
         await figures(page, ".result", where, id, full && theme);
         if (full) {
-          await go("Compare experiments");
+          await go("Compare over many runs");
           await page.getByLabel("Runs of each experiment", { exact: true }).fill("5");
           await button("Run the comparison").click();
           await page.getByText("Comparison finished.").waitFor({ timeout: 300000 });
           await figures(page, ".charts", where, `${id}-comparison`, theme);
           if (theme === "light") {
-            await go("Share");
-            for (const label of ["History chart (SVG)", "History chart (PNG)", "Drawing of the solution (SVG)", "Drawing of the solution (PNG)", "Comparison charts (SVG)", "Comparison charts (PNG)", "Download the report"]) {
+            await go("Export and share");
+            for (const label of ["History chart (SVG)", "History chart (PNG)", "Solution visualization (SVG)", "Solution visualization (PNG)", "Comparison charts (SVG)", "Comparison charts (PNG)", "Download the report"]) {
               const save = button(label);
               if (await save.count() === 0) continue;
               const [download] = await Promise.all([page.waitForEvent("download"), save.click()]);

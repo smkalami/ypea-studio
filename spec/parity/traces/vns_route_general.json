@@ -1,5 +1,5 @@
 {
- "ypea": "0.11.0",
+ "ypea": "1.0.0",
  "project": {
   "format": "ypea-studio-project",
   "version": 1,
@@ -702,7 +702,7 @@
    "method": "vns",
    "settings": {
     "variant": "general",
-    "strategy": "best",
+    "improvement": "best",
     "candidate_size": 100
    },
    "budget": 5011,

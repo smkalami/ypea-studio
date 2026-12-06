@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="How metaheuristics search: the loop of a solver, populations, exploring and exploiting, the budget of evaluations, the seed, and how to read a convergence chart." />
+    %DOCS_HEAD%
+  </head>
+  <body>
+    <!-- A chapter of the documentation. The build puts the shared frame around it (docs-frame.ts). -->
+    %DOCS_TOP%
+        <p>
+          A metaheuristic is a recipe for searching that works without knowing what the problem is about. It needs no formula for the
+          answer and no derivatives of the objective. It only asks, again and again: "how good is this candidate?". This chapter
+          explains the recipe that all solvers of Studio share, and the words you meet in their settings.
+        </p>
+
+        <h3 id="loop">The loop of every solver</h3>
+        <p>Whatever its name, a solver repeats four steps.</p>
+        <ul>
+          <li><strong>Start.</strong> Make one or more candidates at random and evaluate them.</li>
+          <li><strong>Propose.</strong> Make new candidates from the ones it has, by a rule of its own that uses random numbers.</li>
+          <li><strong>Evaluate.</strong> Compute the objective and the constraints of the new candidates.</li>
+          <li><strong>Select.</strong> Keep what is better by the rule of <a href="./docs/feasibility/#better">chapter 3</a>, forget the rest, and go back to "Propose".</li>
+        </ul>
+        <p>
+          The loop ends when the budget is used up. The answer of the run is the best candidate that was ever evaluated, not the last
+          one. Solvers differ only in the second and the fourth step: how they propose, and what they keep.
+        </p>
+
+        <h3 id="population">Populations and single solutions</h3>
+        <p>
+          Many solvers keep a whole set of candidates at a time, called a <em>population</em>. Its size is the setting
+          <code>pop_size</code>. One round of the loop over the whole population is an <em>iteration</em>, or a generation. A population
+          covers many regions of the search space at once, and its members can learn from each other.
+        </p>
+        <p>
+          Two classic rules show how members learn from each other. In Particle Swarm Optimization each candidate, called a particle,
+          has a position <math><mi>x</mi></math> and a velocity <math><mi>v</mi></math>. It remembers the best position it has visited,
+          <math><mi>p</mi></math>, and it knows the best position of the whole swarm, <math><mi>g</mi></math>. In every iteration it gets
+          a new velocity <math><msup><mi>v</mi><mo>′</mo></msup></math> and a new position <math><msup><mi>x</mi><mo>′</mo></msup></math>:
+        </p>
+        <math display="block" tabindex="0"><mtable displaystyle="true" columnalign="right left" columnspacing="0.3em"><mtr><mtd><msup><mi>v</mi><mo>′</mo></msup></mtd><mtd><mrow><mo>=</mo><mi>w</mi><mi>v</mi><mo>+</mo><msub><mi>c</mi><mn>1</mn></msub><msub><mi>r</mi><mn>1</mn></msub><mo stretchy="false">(</mo><mi>p</mi><mo>−</mo><mi>x</mi><mo stretchy="false">)</mo><mo>+</mo><msub><mi>c</mi><mn>2</mn></msub><msub><mi>r</mi><mn>2</mn></msub><mo stretchy="false">(</mo><mi>g</mi><mo>−</mo><mi>x</mi><mo stretchy="false">)</mo></mrow></mtd></mtr><mtr><mtd><msup><mi>x</mi><mo>′</mo></msup></mtd><mtd><mrow><mo>=</mo><mi>x</mi><mo>+</mo><msup><mi>v</mi><mo>′</mo></msup></mrow></mtd></mtr></mtable></math>
+        <p>
+          <math><msub><mi>r</mi><mn>1</mn></msub></math> and <math><msub><mi>r</mi><mn>2</mn></msub></math> are fresh random numbers between 0 and 1 for every
+          component. The settings <code>w</code>, <code>c1</code> and <code>c2</code> of the solver are the three weights of this formula:
+          how much the particle keeps its direction, how much it is drawn to its own best, and how much to the best of the swarm.
+        </p>
+        <p>
+          Differential Evolution builds a new candidate from the differences between members. In its plain form it picks three other
+          members <math><mi>a</mi></math>, <math><mi>b</mi></math> and <math><mi>c</mi></math> at random and forms
+        </p>
+        <math display="block" tabindex="0"><mrow><mi>m</mi><mo>=</mo><mi>a</mi><mo>+</mo><mi>F</mi><mo stretchy="false">(</mo><mi>b</mi><mo>−</mo><mi>c</mi><mo stretchy="false">)</mo></mrow></math>
+        <p>
+          Then it mixes <math><mi>m</mi></math> with the current member: each component comes from <math><mi>m</mi></math> with the probability
+          <math><mi>CR</mi></math> (the setting <code>crossover_prob</code>), and at least one always does. The mix replaces the current
+          member when it is at least as good. While the population is spread out, the differences are large and the steps are bold. As
+          the population gathers, the steps shrink by themselves.
+        </p>
+        <p>
+          Other solvers move a single solution step by step. Hill Climbing looks at the <em>neighbors</em> of its solution, the candidates
+          that differ by one small move, and goes to a better one. It stops improving at a <em>local optimum</em>: a solution with no
+          better neighbor, which may still be far from the best. The other single solution solvers are different answers to the
+          question of how to leave a local optimum. Simulated Annealing sometimes accepts a worse candidate, Tabu Search forbids
+          recent moves, and Iterated Local Search disturbs the solution and improves it again.
+        </p>
+
+        <h3 id="explore-exploit">Exploring and exploiting</h3>
+        <p>Every solver balances two needs.</p>
+        <ul>
+          <li><strong>Exploring</strong> means trying regions that have not been seen, with large and random steps. Without it the search gets stuck in the first good region it finds.</li>
+          <li><strong>Exploiting</strong> means refining the best candidates found so far, with small steps. Without it the search never settles on a precise answer.</li>
+        </ul>
+        <p>
+          Most settings of a solver move this balance. A larger population, a higher mutation rate or a higher temperature explore more.
+          A stronger pull toward the best candidate or a smaller step exploits more. Many solvers also shift the balance during a run,
+          from exploring at the start to exploiting at the end. In Studio's Particle Swarm Optimization, for example, the weight
+          <code>w</code> falls in a straight line from 0.9 to 0.4 over the run by default.
+        </p>
+        <figure class="drawing">
+          <img src="./figures/benchmarks.png" alt="Twelve test functions of two variables as colored maps: Sphere, Rosenbrock, Rastrigin, Ackley, Griewank, Schwefel, Levy, Michalewicz, Styblinski-Tang, Alpine, Salomon and Expanded Schaffer. Sphere is one smooth bowl. Most of the others have many separate low spots." />
+          <figcaption>
+            Why the balance matters: twelve test functions from the documentation of ypea, seen from above, with dark for low values.
+            On one smooth bowl such as Sphere, exploiting is enough. A surface with many local optima, such as Rastrigin, punishes a
+            search that settles too early. Of these functions, Studio's example "Benchmark functions" holds Sphere.
+          </figcaption>
+        </figure>
+
+        <h3 id="budget">The budget</h3>
+        <p>
+          The <em>budget</em> is the number of evaluations a run may spend. Studio counts effort in evaluations and not in seconds, for
+          two reasons. An evaluation is the expensive part of real problems, and a count does not depend on the speed of your computer.
+          So two solvers with the same budget have had the same chance, whichever is faster in seconds.
+        </p>
+        <p>
+          The budget is exact. A run never evaluates more candidates than its budget. In Particle Swarm Optimization, a population of 100 with a budget
+          of 20,000 gets about 200 iterations. A larger population gets fewer iterations from the same budget, which is one more side of the
+          balance between exploring and exploiting.
+        </p>
+
+        <h3 id="seed">The seed</h3>
+        <p>
+          The random numbers of a run are not truly random. They come from a generator that starts from one number, the <em>seed</em>.
+          The same project with the same solver, settings, budget and seed gives exactly the same run again. Another
+          seed gives another run with another result. <a href="./docs/randomness/">Chapter 6</a> is about what follows from that.
+        </p>
+
+        <h3 id="convergence">Reading a convergence chart</h3>
+        <p>
+          The usual picture of a run is the best value found so far against the evaluations spent. Studio draws it under every result.
+        </p>
+        <figure class="drawing">
+          <img src="./docs-img/history.png" alt="A chart from Studio. The horizontal axis is Evaluations from 0 to 20,000, the vertical axis is Best value in dollars from 450 to 650. A line rises in steps from about 470 to 617 within the first 6,000 evaluations and stays flat after that." />
+          <figcaption>The run of the knapsack example with the Genetic Algorithm and seed 1. The objective is maximized, so the line rises.</figcaption>
+        </figure>
+        <ul>
+          <li>The line moves in steps, because the best value stays as it is until a better candidate is found.</li>
+          <li>It only improves: down when the objective is minimized, up when it is maximized.</li>
+          <li>Fast progress at the start and a long flat end are normal. A line that is still moving at the end says that a larger budget would probably help.</li>
+          <li>A flat end does not prove that the best possible value was reached. The search may sit in a local optimum.</li>
+        </ul>
+        <figure class="drawing">
+          <img src="./figures/convergence.svg" alt="A chart of the error against function evaluations on the Rastrigin function in 10 dimensions, on a logarithmic axis, for Differential Evolution and Particle Swarm Optimization. Both lines fall in steps. After 20,000 evaluations the line of Particle Swarm Optimization is much lower." />
+          <figcaption>
+            Two solvers on the same problem with the same budget, each in one run with seed 1, from the documentation of ypea. The
+            picture says which run was better. It does not yet say which solver is better, because one run is one sample.
+          </figcaption>
+        </figure>
+        <figure class="drawing">
+          <img src="./figures/convergence-many.svg" alt="A chart of the best error found against the number of evaluations, for six solvers on one test function. Every line falls, at a different speed and to a different level." />
+          <figcaption>
+            Six solvers of ypea on the Rastrigin function in 10 dimensions, each in one run with seed 1. Five of them are in Studio, and TLBO is not yet. No solver is best on every
+            problem, which is why Studio lets one problem be solved by many.
+          </figcaption>
+        </figure>
+
+        <h3 id="learned">What you learned</h3>
+        <ul>
+          <li>Every solver repeats four steps: start, propose, evaluate, select. Its answer is the best candidate it ever evaluated.</li>
+          <li>Some solvers keep a population, and others move one solution through its neighbors and must escape local optima.</li>
+          <li>Settings move the balance between exploring and exploiting.</li>
+          <li>The budget counts evaluations, and the seed makes a run repeatable.</li>
+          <li>A convergence chart shows the best value so far against the evaluations spent.</li>
+        </ul>
+        <p>Next, <a href="./docs/codes/">chapter 5</a> explains how one solver can work on numbers, orderings and groups alike.</p>
+
+          %DOCS_BOTTOM%
+  </body>
+</html>

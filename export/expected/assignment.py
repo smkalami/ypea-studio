@@ -1,5 +1,5 @@
-# Exported from YPEA Studio 0.1.0. Tested with ypea 0.11.0, which needs Python 3.12 or newer.
-# Install it with: pip install ypea==0.11.0
+# Exported from YPEA Studio 0.1.0. Tested with ypea 1.0.0, which needs Python 3.12 or newer.
+# Install it with: pip install ypea==1.0.0
 #
 # Assignment
 # Give each of 8 workers one task so that the total cost is as small as possible. Row i of the cost
@@ -9,6 +9,10 @@
 # How closely the Python run follows the app:
 # - With CMA-ES (ypea.CMAES) the two runs agree within a small tolerance, which grows with the
 #   length of the run: about 1e-11 of the best value after 1000 evaluations.
+# - With IPOP-CMA-ES (ypea.IPOPCMAES) the same holds, since each of its runs is CMA-ES. Its
+#   restarts came at the same evaluations as in the app in all 40 measured runs.
+# - With FA (ypea.FA) the two runs agree to the last digits, not exactly: about 3e-14 of the
+#   best value after 3000 evaluations, because its attraction uses exp.
 # - With every other solver the two runs are the same, number for number.
 # - Functions such as exp, log, sin, cos and tan, a power other than 2, and the square of a single
 #   number can differ in the last digit between the two languages. A run that uses them can
@@ -25,11 +29,90 @@ import numpy as np
 import ypea
 
 
+# The data
+
+# Table cost
+cost = np.array([
+    [62, 92, 16, 43, 68, 97, 61, 72],
+    [52, 39, 95, 44, 90, 34, 98, 38],
+    [48, 81, 78, 47, 19, 72, 98, 97],
+    [84, 71, 99, 95, 76, 66, 62, 26],
+    [42, 74, 15, 64, 39, 12, 80, 37],
+    [68, 27, 38, 11, 87, 24, 18, 54],
+    [78, 43, 30, 79, 26, 42, 22, 43],
+    [43, 72, 31, 94, 87, 49, 81, 99],
+], dtype=float)  # $
+
+
+# The problem
+
+def objective(sol):
+    # The value to minimize, in $.
+    task = sol.task
+    return sum(cost[range(8), task])
+
+
+# The run
+
+def main():
+    # a name or a unit that the console cannot show must not stop the script
+    try:
+        sys.stdout.reconfigure(errors="replace")
+    except AttributeError:  # an output without this setting, as in a notebook
+        pass
+    if ypea.__version__ != "1.0.0":
+        print("Note: this script was tested with ypea 1.0.0, and ypea " + ypea.__version__,
+              "is installed. The numbers can differ.", file=sys.stderr)
+
+    problem = ypea.Problem(
+        [
+            ypea.Permutation("task", n=8),
+        ],
+        objective,
+        sense="min",
+    )
+    solver = ypea.SA(
+        pop_size=10,
+        max_sub_iter=10,
+        initial_temp=10,
+        final_temp=0.01,
+        move_count=5,
+        selection="pool",
+        mutation_rate=0.1,
+        mutation_step_size=0.3,
+        mutation_step_size_damp=1,
+        space="native",
+        max_nfe=20000,  # the budget, in evaluations
+    )
+    base_seed = 1  # the seed of the experiment in the app
+    run_index = 0  # which run of the experiment this is, counted from 0
+    seed = ypea.StudioRng(ypea.derive_seed(base_seed, run_index))
+    # as in the app, a candidate that divides by zero counts as the worst, without a warning
+    with np.errstate(all="ignore"):
+        result = solver.solve(problem, seed=seed)
+
+    best = result.best.solution
+    f = result.best.obj_value
+    print("Best feasible solution found")
+    print("Objective:", f, "$")
+    print("Solution:")
+    print("  task =", best.task)
+    print("Evaluations:", result.nfe, "of", 20000)
+    # the objective value of the baseline, as the app computed it
+    print("Baseline (Row-by-row greedy assignment):", 242, "$")
+    print("  This run minus it:", f - 242)
+
+    # for programs that read the result: set the environment variable YPEA_STUDIO_JSON to get
+    # one more line, the whole result as JSON with every digit
+    if os.environ.get("YPEA_STUDIO_JSON"):
+        print(json.dumps(result.to_dict()))
+
+
 # The ops functions of the app. Each one is the NumPy function of the same name. They are made
 # inside a function and live only in ops, so that sum, min, max, abs, len and range keep their
 # Python meaning in the rest of this file.
 def make_ops():
-    """The `ops` namespace of the limited Python syntax, defined in real Python (spec/language.md).
+    """The `ops` namespace of the limited Python syntax, defined in real Python.
 
     An exported script carries this module, and the Studio translator must give the same values.
     Every function is the NumPy function of the same name, restricted to what the app supports.
@@ -105,91 +188,13 @@ def make_ops():
             raise ValueError("ops.dot needs two lists, or a table and a list")
         return np.dot(a, b)
 
+    import builtins
     import types
 
-    return types.SimpleNamespace(**locals())
+    return types.SimpleNamespace(**builtins.locals())
 
 
 ops = make_ops()
-
-
-# The data
-
-# Table cost
-cost = np.array([
-    [62, 92, 16, 43, 68, 97, 61, 72],
-    [52, 39, 95, 44, 90, 34, 98, 38],
-    [48, 81, 78, 47, 19, 72, 98, 97],
-    [84, 71, 99, 95, 76, 66, 62, 26],
-    [42, 74, 15, 64, 39, 12, 80, 37],
-    [68, 27, 38, 11, 87, 24, 18, 54],
-    [78, 43, 30, 79, 26, 42, 22, 43],
-    [43, 72, 31, 94, 87, 49, 81, 99],
-], dtype=float)  # $
-
-
-# The problem
-
-def objective(sol):
-    # The value to minimize, in $.
-    task = sol.task
-    return sum(cost[range(8), task])
-
-
-# The run
-
-def main():
-    # a name or a unit that the console cannot show must not stop the script
-    try:
-        sys.stdout.reconfigure(errors="replace")
-    except AttributeError:  # an output without this setting, as in a notebook
-        pass
-    if ypea.__version__ != "0.11.0":
-        print("Note: this script was tested with ypea 0.11.0, and ypea " + ypea.__version__,
-              "is installed. The numbers can differ.", file=sys.stderr)
-
-    problem = ypea.Problem(
-        [
-            ypea.Permutation("task", n=8),
-        ],
-        objective,
-        sense="min",
-    )
-    solver = ypea.SA(
-        pop_size=10,
-        max_sub_iter=10,
-        initial_temp=10,
-        final_temp=0.01,
-        move_count=5,
-        selection="pool",
-        mutation_rate=0.1,
-        mutation_step_size=0.3,
-        mutation_step_size_damp=1,
-        space="native",
-        max_nfe=20000,  # the budget, in evaluations
-    )
-    base_seed = 1  # the seed of the experiment in the app
-    run_index = 0  # which run of the experiment this is, counted from 0
-    seed = ypea.StudioRng(ypea.derive_seed(base_seed, run_index))
-    # as in the app, a candidate that divides by zero counts as the worst, without a warning
-    with np.errstate(all="ignore"):
-        result = solver.solve(problem, seed=seed)
-
-    best = result.best.solution
-    f = result.best.obj_value
-    print("Best feasible solution found")
-    print("Objective:", f, "$")
-    print("Solution:")
-    print("  task =", best.task)
-    print("Evaluations:", result.nfe, "of", 20000)
-    # the objective value of the baseline, as the app computed it
-    print("Baseline (Row-by-row greedy assignment):", 242, "$")
-    print("  This run minus it:", f - 242)
-
-    # for programs that read the result: set the environment variable YPEA_STUDIO_JSON to get
-    # one more line, the whole result as JSON with every digit
-    if os.environ.get("YPEA_STUDIO_JSON"):
-        print(json.dumps(result.to_dict()))
 
 
 if __name__ == "__main__":

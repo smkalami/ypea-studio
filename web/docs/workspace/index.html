@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="The workspace of YPEA Studio: the start page, the header, the sidebar, the run bar, addresses, saving, undo, removing, renaming and themes." />
+    %DOCS_HEAD%
+  </head>
+  <body>
+    <!-- A chapter of the documentation. The build puts the shared frame around it (docs-frame.ts). -->
+    %DOCS_TOP%
+        <p>
+          Studio is a workspace, like a very simple development environment made for optimization. Every page has the same frame: a
+          header as wide as the window, a sidebar, and a main area. This chapter names the parts of that frame and explains the
+          things that work the same everywhere: saving, undo, removing and renaming.
+        </p>
+
+        <h3 id="start">The start page</h3>
+        <p>The start page is where projects begin and where you find them again. It has these sections, and its sidebar jumps to each:</p>
+        <ul>
+          <li><strong>"Your projects"</strong> lists the projects stored in this browser, once there is at least one, as a list or as cards. A click anywhere on a project opens it. Its buttons to rename, duplicate, download or delete it show when the pointer or the keyboard is on it.</li>
+          <li><strong>"Try an example"</strong> holds six starter examples with synthetic data.</li>
+          <li><strong>"Try an application"</strong> holds seven application examples from the documentation of ypea, with the same data. Some of them run for up to a minute.</li>
+          <li><strong>"Start your own"</strong> has "New blank project" and "Open a project", which loads a project file that was downloaded from Studio, with or without results.</li>
+        </ul>
+        <p><a href="./docs/examples/">Chapter 17</a> describes all thirteen examples.</p>
+
+        <h3 id="frame">The screen of a project</h3>
+        <figure class="drawing">
+          <img src="./docs-img/workspace.png" alt="A project in YPEA Studio. The header holds the name of the app, All projects, the name of the project, Saved in this browser, Download project, Documentation, Ecosystem, a link to GitHub and the choice of theme. The sidebar lists 1. Define the problem with Project, Variables, Data, Functions, Objective, Constraints, Solution visualization and Test a candidate, then 2. Solve it with Quick run and Add a solver, then 3. Read the results with All results, Compare over many runs and Export and share. The main area starts with the run bar." />
+          <figcaption>The frame of a project: the header, the sidebar, and the main area with the run bar at its top.</figcaption>
+        </figure>
+        <ul>
+          <li>
+            <strong>The header</strong> stays in view while the page scrolls. It has the mark and the name of the app, which lead to the
+            start page, then the arrow back to "All projects", the name of the open project, the saving state and the button "Download
+            project". On the right are "Documentation", "Ecosystem", a link to the code on GitHub, and the choice of theme. In a narrow
+            window the links show only their icons, and the bar of the project takes a second row.
+          </li>
+          <li>
+            <strong>The sidebar</strong> follows the work in its order, in three numbered groups. A number beside an entry counts what the
+            part holds, for example 1 variable. A part that has a problem is marked there.
+          </li>
+          <li>
+            <strong>The main area</strong> shows what is selected in the sidebar.
+          </li>
+          <li>
+            <strong>The run bar</strong> stays at the top of the main area: the "Run" button, the solver setup it will run, and one line for
+            messages.
+          </li>
+        </ul>
+        <p>In a narrow window the sidebar is behind the menu button at the start of the header.</p>
+
+        <h3 id="sidebar">The three groups of the sidebar</h3>
+        <figure class="drawing">
+          <img src="./docs-img/sidebar.png" alt="The sidebar of a project. 1. Define the problem: Project, Variables with the count 1, Data with the count 1, Functions, Objective, Constraints with the count 1, Solution visualization, Test a candidate. 2. Solve it: Quick run, Add a solver. 3. Read the results: All results, Compare over many runs, Export and share." />
+          <figcaption>The sidebar of the knapsack project.</figcaption>
+        </figure>
+        <ul>
+          <li>
+            <strong>"1. Define the problem."</strong> The problem is one page. Project, Variables, Data, Functions, Objective, Constraints
+            and Solution visualization stand under each other, and the entries of the sidebar are the outline of that page. Each part opens and closes
+            by its heading line, so a part you are not working on takes one line. "Test a candidate" is a page of its own.
+          </li>
+          <li>
+            <strong>"2. Solve it."</strong> One entry for each solver setup, and "Add a solver". The page of a setup is headed
+            "Solver": one algorithm with its settings, a budget and a seed, and it keeps its last 10 runs.
+          </li>
+          <li>
+            <strong>"3. Read the results."</strong> "All results" is one table of every solver's last run. "Compare over many runs"
+            repeats the runs with several seeds. "Export and share" holds every file you can take away.
+          </li>
+        </ul>
+
+        <h3 id="addresses">Addresses, Back and bookmarks</h3>
+        <p>
+          Every part of a project has an address of its own, the text after the <code>#</code> in the address bar. So the Back button of
+          the browser works, and a part can be bookmarked. A project lives in one browser, so its address opens only there. To give a
+          project to someone else, send the file (<a href="./docs/export/">chapter 16</a>).
+        </p>
+        <p>
+          The addresses of the worked examples are different: <code>#/example/knapsack</code> opens for everyone, and makes a new
+          project each time.
+        </p>
+
+        <h3 id="checks">Checks while you work</h3>
+        <p>
+          The app checks the project after every change. A problem is shown next to the field that causes it, in words, and the part
+          is marked in the sidebar. The objective says "Checked: this gives one number." when the whole project is sound. A project
+          that still has a problem does not run.
+        </p>
+
+        <h3 id="saving">Saving</h3>
+        <p>
+          There is no Save button. Changes are saved as you work, in the storage of this browser, and the header says "All changes
+          saved" when the last change is stored. Results are stored with the project.
+        </p>
+        <ul>
+          <li>Another browser or another computer does not see your projects. To move one, download its file and open it there.</li>
+          <li>Clearing the data of the browser deletes your projects. Download a copy of the ones you care about: "Download project" in the header, or "Download all projects" at the end of the start page.</li>
+        </ul>
+
+        <h3 id="editing">Undo, removing, renaming and moving</h3>
+        <ul>
+          <li>
+            <strong>Undo and redo.</strong> Every edit of the problem and of the setup of a solver can be taken back with
+            <kbd>Ctrl+Z</kbd> and made again with <kbd>Ctrl+Y</kbd> or <kbd>Ctrl+Shift+Z</kbd> (<kbd>Cmd</kbd> on a Mac). Inside a text
+            field these keys undo your typing in that field, as in any form, so click outside the field first. Up to 100 steps are kept
+            while the project is open. Runs and stored results are never undone.
+          </li>
+          <li>
+            <strong>Removing.</strong> Removing a table, a column, a variable or a constraint happens at once, and the message line of the
+            run bar says so with an "Undo" button beside it. When other parts of the project use what you remove, a dialog first names
+            each of those places. If you choose "Remove anyway", nothing in those places is rewritten. Each shows a problem until you
+            change it.
+          </li>
+          <li>
+            <strong>Renaming.</strong> When you rename a table, a column, a variable or a function that other parts use, a line under the
+            field says how many places still use the old name and offers "Rename there too". One click carries the new name to those
+            places.
+          </li>
+          <li>
+            <strong>Moving.</strong> Variables and constraints can be moved up and down in their lists with the two arrow buttons of each
+            item. The order of the variables is the order of the solver's codes, so a seeded run differs after a variable has moved.
+          </li>
+          <li><strong>Deleting an experiment or a project</strong> asks first, because their results are deleted with them and that cannot be undone.</li>
+        </ul>
+
+        <h3 id="comfort">Themes, keyboard and long pages</h3>
+        <ul>
+          <li>The choice of theme in the header has three settings: "Same as the system", "Light" and "Dark".</li>
+          <li>Everything can be reached with the keyboard. "Skip to the content" is the first stop of the Tab key. In a code editor, Tab indents a line. To leave the editor with the keyboard, press Escape and then Tab.</li>
+          <li>On a long page, a round button in the lower right corner goes back to the top, and the sidebar marks the part in view while the page scrolls.</li>
+        </ul>
+
+        <h3 id="learned">What you learned</h3>
+        <ul>
+          <li>Every page has a header, a sidebar and a main area. In a project, the sidebar has three numbered groups and the run bar stays at the top.</li>
+          <li>The problem is one page of parts that open and close. Each solver setup and each kind of result has a page of its own.</li>
+          <li>Work is saved in this browser as you go. A downloaded file is the only copy outside it.</li>
+          <li>Edits can be undone, removing warns when something else uses the item, and renaming can carry the new name along.</li>
+        </ul>
+        <p>Next, <a href="./docs/data-variables/">chapter 9</a> starts the definition of a problem with its data and its variables.</p>
+
+          %DOCS_BOTTOM%
+  </body>
+</html>

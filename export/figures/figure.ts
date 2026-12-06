@@ -25,8 +25,8 @@ export const PAINTS = {
   surface: ["--surface", "#ffffff"],
   grid: ["--line", "#e2e8f0"],
   axis: ["--control-border", "#64748b"],
-  accent: ["--accent-ink", "#1d4ed8"],
-  band: ["--accent", "#2563eb"],
+  accent: ["--accent-ink", "#2f5fbf"],
+  band: ["--accent", "#3b6fd1"],
   "series-1": ["--series-1", "#003f66"],
   "series-2": ["--series-2", "#996800"],
   "series-3": ["--series-3", "#2f6788"],
@@ -38,20 +38,21 @@ export const PAINTS = {
 export type Paint = keyof typeof PAINTS;
 
 export const SERIES_COLORS = 7;
-// After the colors are used up they start again with dashes, then with dots, and so on.
-const DASHES = [undefined, "7 4", "2 4", "10 4 2 4"];
+// After the colors are used up they start again with dashes, then with dots, and so on: matplotlib's
+// "--", ":" and "-." at a line of 1.5 pt, in the units of a figure (1.2 a point).
+const DASHES = [undefined, "6.66 2.88", "1.8 2.97", "11.52 2.88 1.8 2.88"];
 /** How series n is drawn: solid colors first, and a dash pattern only from the eighth series on. */
 export function seriesStyle(n: number): { paint: Paint; dash?: string } {
   return { paint: `series-${(n % SERIES_COLORS) + 1}` as Paint, dash: DASHES[Math.floor(n / SERIES_COLORS) % DASHES.length] };
 }
 
 interface Stroke { stroke?: Paint; width?: number; dash?: string; cap?: "round" }
-/** Marks a shape as part of a series, or a text as a tick of an axis, so that a check can find them. */
-interface Tag { series?: number; tick?: "x" | "y" }
+/** Marks a shape as part of a series (and a mark by its shape), or a text as a tick of an axis, so that a check can find them. */
+interface Tag { series?: number; tick?: "x" | "y"; mark?: string }
 export type Shape =
   | ({ kind: "line"; x1: number; y1: number; x2: number; y2: number } & Stroke & Tag)
   | ({ kind: "path"; d: string; fill?: Paint; opacity?: number } & Stroke & Tag)
-  | ({ kind: "circle"; cx: number; cy: number; r: number; fill?: Paint } & Stroke & Tag)
+  | ({ kind: "circle"; cx: number; cy: number; r: number; fill?: Paint; opacity?: number } & Stroke & Tag)
   | ({ kind: "rect"; x: number; y: number; w: number; h: number; rx?: number; fill?: Paint } & Stroke & Tag)
   /** Shapes that are drawn lower by dy: how one figure is put under another. */
   | { kind: "group"; dy: number; shapes: Shape[] }
@@ -74,7 +75,12 @@ export interface Figure {
   probes?: { x: number; y: number; text: string }[];
 }
 
-export const FONT = `system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif`;
+/**
+ * The typeface of every figure: DejaVu Sans, matplotlib's default (owner decision 56). The app ships
+ * it (`web/src/fonts/`), and a PNG made in the app carries it. A saved SVG file and the report name
+ * it and fall back on Verdana, which has much the same widths, and then on any sans-serif typeface.
+ */
+export const FONT = `'DejaVu Sans', 'Bitstream Vera Sans', Verdana, sans-serif`;
 export const TEXT_SIZE = 12;
 
 /** A coordinate: two decimals, and never anything but a number. */
@@ -112,13 +118,14 @@ function shapeSvg(shape: Shape, themed: boolean): string {
   } else {
     paint("fill", shape.kind === "line" ? undefined : shape.fill);
     paint("stroke", shape.stroke);
-    if (shape.stroke) attributes += ` stroke-width="${shape.width ?? 1}"`;
+    if (shape.stroke) attributes += ` stroke-width="${c(shape.width ?? 1)}"`;
     if (shape.dash) attributes += ` stroke-dasharray="${shape.dash}"`;
     if (shape.cap) attributes += ` stroke-linecap="round" stroke-linejoin="round"`;
-    if (shape.kind === "path" && shape.opacity !== undefined) attributes += ` fill-opacity="${shape.opacity}"`;
+    if ((shape.kind === "path" || shape.kind === "circle") && shape.opacity !== undefined) attributes += ` fill-opacity="${c(shape.opacity)}"`;
   }
   if (shape.series !== undefined) attributes += ` data-series="${Math.trunc(shape.series)}"`;
   if (shape.tick) attributes += ` data-tick="${shape.tick}"`;
+  if ("mark" in shape && shape.mark) attributes += ` data-mark="${escapeHtml(shape.mark)}"`;
   const head = `${classes.length ? ` class="${classes.join(" ")}"` : ""}${attributes}`;
   switch (shape.kind) {
     case "line": return `<line${head} x1="${c(shape.x1)}" y1="${c(shape.y1)}" x2="${c(shape.x2)}" y2="${c(shape.y2)}"/>`;
@@ -140,11 +147,11 @@ function shapeSvg(shape: Shape, themed: boolean): string {
 export function figureSvg(figure: Figure, target: "screen" | "report" | "file", id = "figure"): string {
   const { width, height } = figure, themed = target === "screen";
   const body = figure.shapes.map((shape) => shapeSvg(shape, themed)).join("");
-  const box = `viewBox="0 0 ${c(width)} ${c(height)}"`, text = `font-size="${TEXT_SIZE}"`;
+  const box = `viewBox="0 0 ${c(width)} ${c(height)}"`, text = `font-size="${TEXT_SIZE}" font-family="${FONT}"`;
   if (target === "screen") return `<svg ${box} role="img" aria-label="${escapeHtml(figure.words)}" ${text}>${body}</svg>`;
   const ground = `<rect width="${c(width)}" height="${c(height)}" fill="${PAINTS.surface[1]}"/>`;
   if (target === "report") return `<svg ${box} role="img" aria-labelledby="${escapeHtml(id)}" ${text}><title id="${escapeHtml(id)}">${escapeHtml(figure.words)}</title>${ground}${body}</svg>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" ${box} width="${c(width)}" height="${c(height)}" role="img" aria-labelledby="${escapeHtml(id)}-title ${escapeHtml(id)}-desc" ${text} font-family="${FONT}">` +
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${box} width="${c(width)}" height="${c(height)}" role="img" aria-labelledby="${escapeHtml(id)}-title ${escapeHtml(id)}-desc" ${text}>` +
     `<title id="${escapeHtml(id)}-title">${escapeHtml(figure.title)}</title><desc id="${escapeHtml(id)}-desc">${escapeHtml(figure.words)}</desc>${ground}${body}</svg>\n`;
 }
 

@@ -12,10 +12,10 @@ const spec = read("../../spec/language/cases.json");
 
 // cases.json does not say which names are data and which are variables. Functions read these
 // directly, so they must be data. Everything else is a variable.
-const DATA = new Set(["voltage", "pressure", "w", "distance", "weight"]);
+const DATA = new Set(["voltage", "pressure", "w", "distance", "weight", "rate", "nil"]);
 // "assignment to a data name" needs x to be data, while "function sees no variables" needs it
 // to be a variable. So this one reject runs with every name as data.
-const ALL_DATA = new Set(["assignment to a data name"]);
+const ALL_DATA = new Set(["assignment to a data name", "element of data assigned"]);
 
 function inputs(envName: string, allData = false) {
   const data: DataSpec[] = [], variables: InputSpec[] = [], solution: Record<string, Value> = {};
@@ -237,4 +237,46 @@ test("hostile text is refused, not run", () => {
   const kinds = ["s", "k", "x", "n", "t", "m", "True", "1", "1.5", "x > 1", "s > 1"];
   const calls = kinds.flatMap((a) => kinds.flatMap((b) => kinds.map((c) => ({ label: "e", source: `f(${a}, ${b}, ${c})`, any: true }))));
   assert.throws(() => compile({ functions: "def f(a, b, c):\n    return 1\n", data, variables, expressions: calls }), LanguageError);
+});
+
+test("only a list that the code made itself can be changed, and it keeps its kind", () => {
+  const { data, variables, solution } = inputs("basic");
+  const run = (functions: string, source: string) => compile({ functions, data, variables, expressions: [{ label: "e", source, any: true }] }).expressions[0].value(solution);
+  const refuse = (functions: string, source: string, line: number) => assert.throws(() => run(functions, source), (error: any) =>
+    error instanceof LanguageError && error.field === "functions" && error.line === line, `${functions} with ${source}`);
+  // every way to reach the memory of an argument: Python would change the solver's solution or the data
+  refuse("def f(a):\n    c = a\n    c[0] = 1\n    return c\n", "f(x)", 3);
+  refuse("def f(a):\n    v = a[1:3]\n    v[0] = 1\n    return v\n", "f(x)", 3);
+  refuse("def f(a):\n    for row in a:\n        row[0] = 1\n    return a\n", "f(t)", 3);
+  refuse("def f(a):\n    a[1][0] = 1\n    return a\n", "f(t)", 2);
+  refuse("def same(a):\n    return a\n\ndef f(a):\n    c = same(a)\n    c[0] = 1\n    return c\n", "f(x)", 6);
+  refuse("def f(a):\n    c = a * 1\n    d = c if a[0] > 0 else a\n    d[0] = 1\n    return d\n", "f(x)", 4);
+  refuse("def f(a):\n    c = a * 1\n    if a[0] > 0:\n        c = a\n    c[0] = 1\n    return c\n", "f(x)", 5);
+  refuse("def f(a):\n    for part in [a * 1, a]:\n        part[0] = 1\n    return a\n", "f(x)", 3);
+  // the second round of the loop would write into the argument
+  refuse("def f(a):\n    c = a * 1\n    for i in range(2):\n        c[0] = 1\n        c = a\n    return c\n", "f(x)", 4);
+  refuse("def f(a):\n    c = a * 1\n    while c[0] < 5:\n        c[0] = 9\n        c = a\n    return c\n", "f(x)", 4);
+  // NumPy keeps the kind of the list and cuts the value to fit, without a word
+  refuse("def f(a):\n    p = ops.arange(3)\n    p[0] = 0.5\n    return p\n", "f(x)", 3);
+  refuse("def f(a):\n    p = ops.arange(3)\n    p[0] /= 2\n    return p\n", "f(x)", 3);
+  refuse("def f(a):\n    p = ops.arange(3)\n    p[0] = a[0]\n    return p\n", "f(x)", 3);
+  refuse("def f(a):\n    p = a > 0\n    p[0] = 1\n    return p\n", "f(x)", 3);
+  // one element at a time
+  refuse("def f(a):\n    c = a * 1\n    c[0] = a\n    return c\n", "f(x)", 3);
+  refuse("def f(a):\n    c = a * 1\n    c[ops.arange(2)] = 1\n    return c\n", "f(x)", 3);
+  refuse("def f(a):\n    u = a * 1\n    u[0] = 1\n    return u\n", "f(t)", 3);
+  refuse("def f(a):\n    c = a * 1\n    c[0] += a\n    return c\n", "f(x)", 3);
+  // a kind that a name got before a continue still counts afterwards
+  refuse("def f(a):\n    v = 1\n    for q in a:\n        if q > 3:\n            v = 0.5\n            continue\n    return a[v]\n", "f(x)", 7);
+  refuse("def f(a):\n    v = 1\n    while v < 3:\n        if a[0] > 3:\n            v = 0.5\n            break\n        v += 1\n    return a[v]\n", "f(x)", 8);
+  // the variable itself is never changed
+  const before = Array.from(solution.x as Float64Array);
+  assert.deepEqual(run("def f(a):\n    c = a * 1\n    c[0] = 100\n    c[1], c[2] = c[2], c[1]\n    return c\n", "f(x)"), [100, 3.25, -2, 0.5]);
+  assert.deepEqual(Array.from(solution.x as Float64Array), before);
+});
+
+test("a while loop that never ends stops with an error", () => {
+  const { data, variables, solution } = inputs("basic");
+  const program = compile({ functions: "def f(a):\n    i = 0\n    while a[0] > 0:\n        i += 1\n    return i\n", data, variables, expressions: [{ label: "e", source: "f(x)" }] });
+  assert.throws(() => program.expressions[0].number(solution), (error: any) => error instanceof RuntimeError && error.field === "f" && error.line === 3 && /10 million/.test(error.message));
 });

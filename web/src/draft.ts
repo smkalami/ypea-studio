@@ -4,7 +4,9 @@
 import { METHODS } from "../../engine/methods/index.ts";
 import type { VariableKind } from "../../engine/methods/common.ts";
 import { FORMAT, FORMAT_VERSION, type Project, type RunSetup } from "../../engine/project.ts";
+import { testCandidate } from "../../engine/run.ts";
 import type { VariableSpec } from "../../engine/variables.ts";
+import { SOLVER_SHORT } from "./names.ts";
 
 /** The solver setup that stands in where a stored project has none. A blank project and a new experiment start from the suggestion (suggest.ts). */
 export const DEFAULT_SETUP: RunSetup = { method: "pso", settings: {}, budget: 20000, seed: 1 };
@@ -34,6 +36,8 @@ export function tidy(raw: unknown): Project {
     isObject(raw) && typeof p.name === "string" && Array.isArray(p.variables) && p.variables.every(isObject) &&
     (p.data === undefined || (Array.isArray(p.data) && p.data.every((t) => isObject(t) && (t.kind === "matrix"
       ? Array.isArray(t.values) && t.values.every(Array.isArray)
+      : t.kind === "vector" ? Array.isArray(t.values)
+      : t.kind === "number" ? true
       : Array.isArray(t.columns) && t.columns.every((c: unknown) => isObject(c) && Array.isArray(c.values)))))) &&
     isObject(p.objective) && typeof p.objective.source === "string" &&
     (p.constraints === undefined || (Array.isArray(p.constraints) && p.constraints.every(isObject))) &&
@@ -45,8 +49,11 @@ export function tidy(raw: unknown): Project {
     ...p,
     name: typeof p.name === "string" ? p.name : "Unnamed project",
     variables: objects(p.variables),
+    // a vector and a number keep their own shape: the check names what is wrong with them
     data: objects(p.data).map((t) => (t.kind === "matrix"
       ? { ...t, values: Array.isArray(t.values) ? t.values.filter(Array.isArray) : [] }
+      : t.kind === "vector" ? { ...t, values: Array.isArray(t.values) ? t.values : [] }
+      : t.kind === "number" ? t
       : { ...t, columns: objects(t.columns).map((c) => ({ ...c, values: Array.isArray(c.values) ? c.values : [] })) })),
     objective: { sense: "min", ...(isObject(p.objective) ? p.objective : {}), source: typeof p.objective?.source === "string" ? p.objective.source : "" },
     constraints: objects(p.constraints),
@@ -62,12 +69,39 @@ export function tidy(raw: unknown): Project {
 
 export type Experiment = RunSetup & { id: string; name: string };
 export const FIRST = "";
-export const FIRST_NAME = "Quick run";
+/** The name that earlier versions gave the first setup. It is shown as a name after the solver, as a missing name is (owner decision 44). */
+const OLD_NAME = "Quick run";
 
 const setupOf = ({ method, settings, budget, seed }: RunSetup): RunSetup => ({ method, settings, budget, seed });
+export const shortOf = (method: string) => SOLVER_SHORT[method]?.[0] ?? method;
+
+/** The default name of a setup: the short name of its solver and the next number that no other name has, "GA 1", "GA 2". */
+export function setupName(method: string, taken: readonly string[]): string {
+  for (let n = 1; ; n++) if (!taken.includes(`${shortOf(method)} ${n}`)) return `${shortOf(method)} ${n}`;
+}
 
 export function experimentsOf(project: Project): Experiment[] {
-  return [{ ...setupOf(project.run), id: FIRST, name: project.run.name ?? FIRST_NAME }, ...(project.experiments ?? [])];
+  const others = project.experiments ?? [], name = project.run.name;
+  return [{ ...setupOf(project.run), id: FIRST, name: name === undefined || name === OLD_NAME ? setupName(project.run.method, others.map((e) => e.name)) : name }, ...others];
+}
+
+/** True when a name is the default one of its solver, so that it may follow a change of solver. */
+const isDefaultName = (name: string, method: string) => new RegExp(`^${shortOf(method).replace(/[.*+?^${}()|[\]\\-]/g, "\\$&")} \\d+$`).test(name);
+
+/** The name of a copy of a setup: the next default name when the setup has a default name, or else its own name with "copy". */
+export const copyName = (from: { name: string; method: string }, method: string, taken: readonly string[]) =>
+  isDefaultName(from.name, from.method) ? setupName(method, taken) : `${from.name} copy`;
+
+/** After an edit: a setup whose solver changed and whose name was the default of its old solver is named after its new solver. */
+export function renameDefaults(before: Project, after: Project): Project {
+  const was = new Map(experimentsOf(before).map((e) => [e.id, e]));
+  let project = after;
+  for (const e of experimentsOf(after)) {
+    const old = was.get(e.id);
+    if (!old || old.method === e.method || old.name !== e.name || !isDefaultName(e.name, old.method)) continue;
+    project = withExperiment(project, { ...e, name: setupName(e.method, experimentsOf(project).filter((o) => o.id !== e.id).map((o) => o.name)) });
+  }
+  return project;
 }
 
 /** The project with one experiment changed, or added at the end when its id is new. */
@@ -181,6 +215,10 @@ export function show(value: unknown): string {
 }
 
 export const count = (n: number) => n.toLocaleString("en-US");
+/** A count with its word, singular for 1: "1 row", "12 rows". One rule for every count on screen. */
+export const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
+/** The size of a table of rows and columns, in one format for the list of data and the grid: "1 row and 2 columns". */
+export const gridSize = (rows: number, columns: number) => `${plural(rows, "row")} and ${plural(columns, "column")}`;
 export const withUnit = (value: unknown, unit?: string) => `${show(value)}${unit ? ` ${unit}` : ""}`;
 
 // The sidebar.
@@ -188,11 +226,52 @@ export const withUnit = (value: unknown, unit?: string) => `${show(value)}${unit
 /** The start of the sidebar key of an experiment, followed by its id. */
 export const EXPERIMENT = "experiment.";
 
-/** The entry of the sidebar that a problem belongs to. */
+/** The solver id, and the run number of the key of a run's page of an earlier version ("experiment.<id>/run/<number>"), or undefined for a key that is not about a solver. */
+export function experimentPage(key: string): { id: string; run?: number } | undefined {
+  if (!key.startsWith(EXPERIMENT)) return undefined;
+  const [id, run] = key.slice(EXPERIMENT.length).split("/run/");
+  return run === undefined ? { id } : { id, run: Number(run) };
+}
+
+/** The group of the tree that holds an item page ("variable.2" is in "variables"), or the key itself. */
+export function groupOf(key: string): string {
+  const head = key.split(".")[0];
+  return head === "variable" ? "variables" : head === "constraint" ? "constraints" : head === "comparison" ? "comparisons" : head === "experiment" ? "solvers" : head === "run" ? "runs" : head;
+}
+
+/** The page of the tree that a problem belongs to: an item of a list ("variable.2"), or a part. */
 export function partOf(where: string): string {
   if (where.startsWith(EXPERIMENT)) return where;
   if (where === "experiments") return EXPERIMENT + FIRST;
   if (where === "baseline" || where === "reference") return "candidate";
-  const head = where.split(".")[0];
-  return head === "variable" ? "variables" : head === "constraint" ? "constraints" : head;
+  const [head, index] = where.split(".");
+  return index !== undefined && /^\d+$/.test(index) && (head === "variable" || head === "constraint" || head === "data") ? `${head}.${index}` : groupOf(head);
+}
+
+/**
+ * A reference solution whose values of a list are all one number, as the optimum of a benchmark is, made again at the
+ * sizes of the variables now. Undefined when there is nothing to resize this way, or when the result still does not fit.
+ */
+export function resizedReference(project: Project): { reference: NonNullable<Project["reference"]>; sizes: number[]; objectiveKept: boolean } | undefined {
+  const solution = project.reference?.solution;
+  if (!solution) return undefined;
+  const next: Record<string, unknown> = { ...solution }, sizes: number[] = [];
+  for (const v of project.variables as unknown as Record<string, any>[]) {
+    const old = solution[v.name];
+    const n = Array.isArray(v.shape) && v.shape.length === 1 ? v.shape[0] : undefined;
+    if (!Array.isArray(old) || typeof n !== "number" || old.length === n || old.length === 0) continue;
+    if (!old.every((value) => typeof value === "number" && Object.is(value, old[0]))) return undefined;
+    next[v.name] = Array.from({ length: n }, () => old[0]);
+    sizes.push(n);
+  }
+  if (sizes.length === 0) return undefined;
+  try {
+    const objective = testCandidate(project, next as never).objective;
+    // the stated objective stays only when the point gives the same value at the new size
+    const objectiveKept = project.reference!.objective === undefined || Object.is(objective, project.reference!.objective);
+    const { objective: stated, ...rest } = project.reference!;
+    return { reference: { ...(objectiveKept ? project.reference! : rest), solution: next as never }, sizes, objectiveKept };
+  } catch {
+    return undefined;
+  }
 }

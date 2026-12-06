@@ -2,25 +2,32 @@
 // functions and the drawing. Each one edits its part of the project and shows the problems
 // of that part next to the field they belong to.
 
-import { useState, type ReactNode } from "react";
-import type { Constraint, DataTable, Project, View } from "../../engine/project.ts";
+import { useRef, useState, type ReactNode } from "react";
+import { type Constraint, type DataTable, MAX_DATA_VALUES, type Project, type View } from "../../engine/project.ts";
 import type { VariableSpec } from "../../engine/variables.ts";
 import type { Texts } from "./Candidate.tsx";
 import { tableFromCsv } from "./csv.ts";
+import { DataGrid } from "./DataGrid.tsx";
 import { ruleWords } from "../../export/report.ts";
-import { EXPERIMENT, FIRST, partOf, plainlyZero, show, toleranceChoice } from "./draft.ts";
-import { columnsOf, CONSTRAINT_PRESETS, helpersNote, OBJECTIVE_PRESETS, optionsFor, type Preset, presetConstraint, withHelpers } from "./presets.ts";
-import { defNames, isName, type NameKind, renamedTexts, renameUses, usesOf } from "./names.ts";
+import { type Positions, positionsProblem } from "../../engine/distance.ts";
+import { count, gridSize, plainlyZero, plural, resizedReference, show, toleranceChoice } from "./draft.ts";
+import { columnsOf, CONSTRAINT_PRESETS, EXAMPLE_FUNCTION, helpersNote, OBJECTIVE_PRESETS, optionsFor, type Preset, presetConstraint, withHelpers } from "./presets.ts";
+import { blocks, CALL, defNames, helpersOf, isName, joinFunctions, type NameKind, renamedTexts, renameUses, usesOf, writtenOn } from "./names.ts";
 import type { Issue } from "./protocol.ts";
-import { Alert, Disclosure, Select } from "./ui/controls.tsx";
-import { ConfirmDialog } from "./ui/Dialog.tsx";
+import type { CodeMode, Names } from "./editor/editor.ts";
+import { Code, Sample } from "./ui/Code.tsx";
+import { LanguageGuide } from "./LanguageGuide.tsx";
+import { Alert, Disclosure, IconButton, Select, Ways } from "./ui/controls.tsx";
+import { ConfirmDialog, PickerDialog } from "./ui/Dialog.tsx";
 import { CheckField, Field, FileButton, issuesAt, Num, parseNumber, Pick, Problems } from "./ui/fields.tsx";
-import { Icon } from "./ui/Icon.tsx";
+import { Icon, type IconName } from "./ui/Icon.tsx";
+import { useCommands } from "./ui/commands.ts";
+import { Grip, moved, useReorder } from "./ui/Reorder.tsx";
 
 export interface PanelProps {
   project: Project;
   /** Stores a changed project. `note` says what was removed or replaced, and is then shown with Undo. */
-  set: (project: Project, note?: string) => void;
+  set: (project: Project, note?: string, now?: boolean) => void;
   /** The candidate that is being typed, by the name of each variable. It counts as a use of a variable. */
   texts: Texts;
   setTexts: (texts: Texts) => void;
@@ -28,6 +35,76 @@ export interface PanelProps {
   issues: Issue[];
   /** Shows another entry of the sidebar. */
   go: (key: string) => void;
+  /** On the page of one item of a list (a variable, a table, a constraint): its place. Without it the page is the list of the group. */
+  index?: number;
+}
+
+/** One row of a list page. The whole row opens its item, and the button of its first cell is the way in by keyboard. */
+export interface Row {
+  key: string;
+  name: ReactNode;
+  /** The words of the button, for a screen reader: "Open <name>". */
+  label: string;
+  cells: ReactNode[];
+  open: () => void;
+  /** Buttons at the end of the row, which act without opening it. */
+  actions?: ReactNode;
+}
+
+/**
+ * A table whose rows open their items (owner feedback F33). With `onMove` each row also has a grip
+ * to drag it and Move up and Move down buttons, which are the keyboard path (F26). The focus follows a moved row.
+ */
+/** `numbers` names the columns of `head` that hold numbers: they and their headings are aligned at the end. */
+export function Rows({ label, head, numbers = [], rows, onMove }: { label: string; head: string[]; numbers?: string[]; rows: Row[]; onMove?: (from: number, to: number) => void }) {
+  const reorder = useReorder((from, to) => onMove?.(from, to));
+  const step = (from: number, to: number, way: "up" | "down") => {
+    onMove!(from, to);
+    setTimeout(() => {
+      const row = document.querySelectorAll(".panel table.rows tbody tr")[to];
+      (row?.querySelector<HTMLElement>(`[data-move="${way}"]:enabled`) ?? row?.querySelector<HTMLElement>("[data-move]:enabled"))?.focus();
+    });
+  };
+  const moves = onMove && rows.length > 1;
+  const actions = moves || rows.some((row) => row.actions);
+  return (
+    <div className="table-box" role="group" aria-label={label}>
+      <table className="table rows">
+        <thead>
+          <tr>
+            {moves && <th scope="col" className="tight"><span className="visually-hidden">Order</span></th>}
+            {head.map((h, n) => <th key={n} scope="col" className={numbers.includes(h) ? "num" : undefined}>{h}</th>)}
+            {actions && <th scope="col"><span className="visually-hidden">Actions</span></th>}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={row.key} className="row-link" {...(moves ? reorder.item(i) : {})} onClick={(event) => !(event.target as Element).closest("button, a, input, .grip") && row.open()}>
+              {moves && <td className="tight"><Grip {...reorder.grip(i)} /></td>}
+              <th scope="row"><button type="button" className="btn btn-plain" aria-label={row.label} onClick={row.open}>{row.name}</button></th>
+              {row.cells.map((cell, n) => <td key={n} className={numbers.includes(head[n + 1]) ? "num" : undefined}>{cell}</td>)}
+              {actions && (
+                <td className="row-actions">
+                  {moves && (["up", "down"] as const).map((way) => {
+                    const to = way === "up" ? i - 1 : i + 1;
+                    return (
+                      <button
+                        key={way} type="button" className="btn btn-quiet btn-icon btn-compact" aria-label={`Move ${row.label.replace(/^Open /, "")} ${way}`} data-tip={`Move ${way}`}
+                        data-move={way} disabled={to < 0 || to >= rows.length} onClick={() => step(i, to, way)}
+                      >
+                        <Icon name={`arrow-${way}`} />
+                      </button>
+                    );
+                  })}
+                  {row.actions}
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 const replaceAt = <T,>(items: T[], index: number, item: T) => items.map((old, i) => (i === index ? item : old));
@@ -36,9 +113,9 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 /** An optional text of the project: an empty field removes it. */
 const optional = (text: string) => (text === "" ? undefined : text);
 
-function Text(props: { label: string; value: string | undefined; onChange: (value: string) => void; issues?: Issue[]; hint?: ReactNode; code?: boolean; className?: string; onFocus?: () => void }) {
+function Text(props: { label: string; value: string | undefined; onChange: (value: string) => void; issues?: Issue[]; hint?: ReactNode; code?: boolean; className?: string; onFocus?: () => void; required?: boolean; optional?: boolean }) {
   return (
-    <Field label={props.label} issues={props.issues} hint={props.hint} className={props.className}>
+    <Field label={props.label} required={props.required} optional={props.optional} issues={props.issues} hint={props.hint} className={props.className}>
       {(tie) => (
         <input {...tie} type="text" autoComplete="off" spellCheck={!props.code} className={props.code ? "input code" : "input"} value={props.value ?? ""} onChange={(event) => props.onChange(event.target.value)} onFocus={props.onFocus} />
       )}
@@ -46,11 +123,93 @@ function Text(props: { label: string; value: string | undefined; onChange: (valu
   );
 }
 
-/** After a removal the button that had the focus is gone. The Remove button that took its place gets the focus, so the place in the list is kept. */
-const refocus = (index: number) => setTimeout(() => {
-  const buttons = document.querySelectorAll<HTMLElement>(".panel .item-head .btn");
-  (buttons[Math.min(index, buttons.length - 1)] ?? document.getElementById("panel-heading"))?.focus();
+/** The names that the code of a project may use, for completion: its variables, the columns and matrices of its data, and its functions. */
+const namesOf = (project: Project): Names => ({
+  variables: (project.variables ?? []).map((v) => v.name),
+  data: (project.data ?? []).flatMap((t) => (t.kind === "columns" ? (t.columns ?? []).map((c) => c.name) : [t.name])),
+  functions: defNames(project.functions),
 });
+
+/** A field for code of the project, in the code editor. */
+function CodeText(props: { label: string; value: string | undefined; onChange: (value: string) => void; project: Project; mode: CodeMode; rows?: number; issues?: Issue[]; hint?: ReactNode; className?: string; onFocus?: () => void }) {
+  return (
+    <Field label={props.label} issues={props.issues} hint={props.hint} className={props.className}>
+      {(tie) => <Code tie={tie} value={props.value ?? ""} onChange={props.onChange} mode={props.mode} rows={props.rows} names={namesOf(props.project)} issues={props.issues} onFocus={props.onFocus} />}
+    </Field>
+  );
+}
+
+const WAYS = [{ value: "expression", label: "Expression" }, { value: "code", label: "Python code" }];
+
+/**
+ * A value of the problem that is written as one expression or, when that is not enough, as a
+ * Python function, with a switch between the two. The project file is the same for both: the
+ * function is one of the project's functions, and the expression is then the call of it. So a
+ * value is shown as code when it is the call of a function whose name starts with `base`.
+ */
+function useWritten(o: {
+  what: string; base: string; label: string; source: string; project: Project; issues: Issue[]; rows?: number; hint?: ReactNode; className?: string;
+  /** One change for the expression and the functions: two would each start from the same project. */
+  write: (source: string, functions?: string, now?: boolean) => void;
+}) {
+  const [shown, setShown] = useState<string>();
+  /** Where the function is in the functions while its code is shown, so that typing which changes or clears its first line keeps the code on screen. */
+  const span = useRef<{ start: number; length: number }>(undefined);
+  const functions = o.project.functions ?? "";
+  const call = o.source.match(CALL);
+  const found = call ? blocks(functions).find((b) => b.name === call[1]) : undefined;
+  const kept = !found && shown === "code" && span.current && span.current.start + span.current.length <= functions.length
+    ? { name: "", start: span.current.start, text: functions.slice(span.current.start, span.current.start + span.current.length) } : undefined;
+  const block = found ?? kept;
+  span.current = block && { start: block.start, length: block.text.length };
+  const way = block && (shown ?? (block.name.startsWith(o.base) ? "code" : "expression")) === "code" ? "code" : "expression";
+  const pick = (next: string) => {
+    if (next === way) return;
+    if (next === "code") {
+      // a function that is there already is shown as it is
+      if (block) return setShown("code");
+      let name = o.base;
+      for (let n = 2; defNames(functions).includes(name); n++) name = `${o.base}_${n}`;
+      const params = o.project.variables.map((v) => v.name).filter(isName).join(", ");
+      const value = o.source.trim() === "" ? "0" : o.source.includes("\n") ? `(${o.source.trim()})` : o.source.trim();
+      // checked at once, so that a problem of the expression does not stay under the code
+      o.write(`${name}(${params})`, `${functions.trimEnd() ? `${functions.trimEnd()}\n\n` : ""}def ${name}(${params}):\n    return ${value}\n`, true);
+      return setShown("code");
+    }
+    // the function is no longer there under its name: the expression starts empty rather than as a call of a function that is not known
+    if (!found) {
+      o.write("", undefined, true);
+      return setShown("expression");
+    }
+    // Back to an expression: a function that only returns one takes its place again. Any other stays, and the expression is its call.
+    const body = block!.text.trim().split("\n").slice(1).filter((line) => line.trim() !== "");
+    const head = block!.text.match(/^def[^(]*\(([^)]*)\)/);
+    const only = body.length === 1 ? body[0].match(/^\s+return\s+(.+)$/) : null;
+    if (only && head && head[1].replace(/\s/g, "") === call![2].replace(/\s/g, "")) {
+      o.write(only[1], functions.slice(0, block!.start) + functions.slice(block!.start + block!.text.length), true);
+    }
+    setShown("expression");
+  };
+  const choice = <Ways legend={`How ${o.what} is written`} value={way} options={WAYS} onChange={pick} />;
+  const field = way === "code" ? (
+    <CodeText
+      label={`Python code of ${o.what}`} mode="program" rows={8} project={o.project} className="wide"
+      value={block!.text.trimEnd()} issues={o.issues}
+      hint={<>A function that returns one number. It gets the variables as its arguments, and it can use the data, the earlier functions, and sum, min, max, abs, len, range and ops. It is one of the functions of the project.</>}
+      onChange={(text) => {
+        const rest = functions.slice(block!.start + block!.text.length), piece = text.trimEnd() + (rest ? "\n\n" : "\n");
+        span.current = { start: block!.start, length: piece.length };
+        o.write(o.source, functions.slice(0, block!.start) + piece + rest);
+      }}
+    />
+  ) : (
+    <CodeText label={o.label} mode={o.rows ? "lines" : "line"} rows={o.rows} project={o.project} value={o.source} issues={o.issues} className={o.className} hint={o.hint} onChange={(source) => o.write(source)} />
+  );
+  return { way, choice, field };
+}
+
+/** After a removal on a page the button that had the focus is gone, so the heading of the page gets it. */
+const refocus = () => setTimeout(() => document.querySelector<HTMLElement>("#panel-heading")?.focus());
 
 /**
  * Removing something that has a name. When nothing uses the name it goes at once. When
@@ -113,7 +272,7 @@ function useRenames({ project, set, texts, setTexts }: PanelProps, claimed: stri
           <button
             type="button" className="btn btn-quiet btn-compact"
             onClick={(event) => {
-              const field = event.currentTarget.closest(".field")?.querySelector<HTMLElement>("input, textarea");
+              const field = event.currentTarget.closest(".field")?.querySelector<HTMLElement>("input, textarea, .cm-content");
               // stored while the button has the focus, so that the carried name is a step of its own and not part of the typing
               set(renameUses(project, old, now, kind));
               if (kind === "variable") setTexts(renamedTexts(texts, old, now));
@@ -130,205 +289,308 @@ function useRenames({ project, set, texts, setTexts }: PanelProps, claimed: stri
   };
 }
 
-/** One table, variable or constraint: a bordered group with its name and its Remove button on the first line. */
-function Item({ heading, removeLabel, onRemove, children }: { heading: string; removeLabel: string; onRemove: () => void; children: ReactNode }) {
+/** The kind of a constraint, for the heading of its page. */
+const OP_HEADING: Record<string, string> = { "<=": "at most", ">=": "at least", "==": "equal to" };
+
+/** One table, variable or constraint on its own page: a bordered group with its Remove button on the first line. The list page orders the items. */
+function Item({ heading, removeLabel, onRemove, compact, children }: { heading: string; removeLabel: string; onRemove: () => void; compact?: boolean; children: ReactNode }) {
+  // A compact item is one row of fields that ends with its Remove button, without a line for its title.
+  if (compact) {
+    return (
+      <fieldset className="item compact">
+        <legend className="visually-hidden">{heading}</legend>
+        {children}
+        <span className="item-remove"><IconButton icon="trash" label={removeLabel} tip="Remove" onClick={onRemove} /></span>
+      </fieldset>
+    );
+  }
   return (
     <fieldset className="item">
       <legend className="visually-hidden">{heading}</legend>
       <div className="item-head">
         <span className="item-title" aria-hidden="true">{heading}</span>
-        <button type="button" className="btn btn-quiet btn-compact" aria-label={removeLabel} onClick={onRemove}><Icon name="trash" />Remove</button>
+        <button type="button" className="btn btn-quiet btn-compact" data-remove aria-label={removeLabel} onClick={onRemove}><Icon name="trash" />Remove</button>
       </div>
       {children}
     </fieldset>
   );
 }
 
-const STEPS = [
-  ["data", "Data", "Import the numbers the problem uses, from CSV files."],
-  ["variables", "Variables", "Say what the solver may change, and within which limits."],
-  ["objective", "Objective", "Write the value to make as small or as large as possible. Presets write the common ones."],
-  ["constraints", "Constraints", "Add the limits that a solution must keep."],
-  ["candidate", "Test a candidate", "Test a solution by hand before any run, to see that the problem says what you mean."],
-  [EXPERIMENT + FIRST, "Experiments", "Run a solver with a budget and read its result."],
-];
+/** The heading of a page of the tree: its icon and its name. Every page has one, and the workspace gives it the focus when it opens a page from a button that goes away. */
+function Heading({ icon, children }: { icon: IconName; children: ReactNode }) {
+  return <h3 id="panel-heading" tabIndex={-1}><Icon name={icon} />{children}</h3>;
+}
 
-export function OverviewPanel({ project, set, issues, go }: PanelProps) {
+
+export function OverviewPanel({ project, set, issues }: PanelProps) {
   return (
     <section aria-labelledby="panel-heading">
-      <h3 id="panel-heading" tabIndex={-1}>Overview</h3>
+      <Heading icon="file-text">Overview</Heading>
       <Problems issues={issues.filter((i) => i.where === "overview")} />
       <Text label="Project name" value={project.name} onChange={(name) => set({ ...project, name })} className="wide" />
       <Field label="Description" className="wide">
-        {(tie) => <textarea {...tie} className="textarea" rows={3} value={project.description ?? ""} onChange={(event) => set({ ...project, description: optional(event.target.value) })} />}
+        {(tie) => <textarea {...tie} className="textarea" rows={2} value={project.description ?? ""} onChange={(event) => set({ ...project, description: optional(event.target.value) })} />}
       </Field>
-      <h4>How a project is built</h4>
-      <ol className="cards steps">
-        {STEPS.map(([key, label, text]) => {
-          // the first problem of a part is said here, so that a project that cannot run shows where to go
-          const problem = issues.find((i) => partOf(i.where).startsWith(key.startsWith(EXPERIMENT) ? EXPERIMENT : key));
-          return (
-            <li key={key} className="card">
-              <button type="button" className="card-link" aria-describedby={`step-${key}`} onClick={() => go(key)}>
-                <span className="card-title">{label}</span>
-                <Icon name="chevron-right" />
-              </button>
-              <span className="card-text" id={`step-${key}`}>{text}</span>
-              {problem && <span className="card-problem"><Icon name="circle-exclamation-point" /><span><strong>To fix:</strong> {problem.message}</span></span>}
-            </li>
-          );
-        })}
-      </ol>
     </section>
   );
 }
 
 // Data
 
-const PREVIEW_ROWS = 5, PREVIEW_COLUMNS = 8;
-
 export function DataPanel(props: PanelProps) {
-  const { project, set, issues, texts } = props;
+  const { project, set, issues, texts, go, index } = props;
   const [failure, setFailure] = useState("");
   const tables = project.data ?? [];
   const [remove, removal] = useRemoval(project, texts);
   const renames = useRenames(props, tables.flatMap((t) => [t.name, ...(t.kind === "columns" ? t.columns.map((c) => c.name) : [])]));
+  /** The names that the project has: of its variables, functions, tables and columns, without those of table `skip`. */
+  const taken = (skip?: number) => new Set([...project.variables.map((v) => v.name), ...defNames(project.functions), ...tables.flatMap((t, i) => (i === skip ? [] : [t.name, ...(t.kind === "columns" ? t.columns.map((c) => c.name) : [])]))]);
+  /**
+   * The names of a table read from a file, each changed to one the project does not have yet (customers_2), so that an import never
+   * leaves a name used twice (S5.1). The words say what was renamed.
+   */
+  const freed = (read: DataTable, used: Set<string>): [DataTable, string] => {
+    const renamed: string[] = [];
+    const free = (name: string) => {
+      let next = name;
+      for (let k = 2; used.has(next); k++) next = `${name}_${k}`;
+      used.add(next);
+      if (next !== name) renamed.push(`${name} as ${next}`);
+      return next;
+    };
+    const table = read.kind === "columns" ? { ...read, name: free(read.name), columns: read.columns.map((c) => ({ ...c, name: free(c.name) })) } : { ...read, name: free(read.name) };
+    return [table, renamed.length ? ` The project already had these names, so it took ${renamed.join(", ")}.` : ""];
+  };
   const add = async (file: File, header: boolean) => {
     setFailure("");
     try {
-      set({ ...project, data: [...tables, tableFromCsv(await file.text(), file.name, header)] });
+      const [table, words] = freed(tableFromCsv(await file.text(), file.name, header), taken());
+      set({ ...project, data: [...tables, table] }, `${file.name} was imported as ${table.name}.${words}`);
+      go(`data.${tables.length}`);
+    } catch (error) {
+      setFailure(`${file.name} was not imported. ${messageOf(error)}`);
+    }
+  };
+  /** New values for table `t` from a file, under its own name: a table keeps the unit of a column that has the same name, a matrix keeps its unit. */
+  const replace = async (t: number, file: File) => {
+    const table = tables[t], room = MAX_DATA_VALUES - total + values(table);
+    try {
+      const text = await file.text();
+      let next: DataTable;
+      if (table.kind === "vector") {
+        const read = tableFromCsv(text, file.name, !/^\s*[-+.\d]/.test(text));
+        if ((read.kind === "matrix" ? read.values[0]?.length : read.kind === "columns" ? read.columns.length : 0) !== 1) throw new Error("A vector takes a file of one column.");
+        next = { ...table, values: read.kind === "matrix" ? read.values.map((row) => row[0]) : read.kind === "columns" ? read.columns[0].values : [] };
+      } else if (table.kind === "columns") {
+        const read = tableFromCsv(text, file.name, true) as DataTable & { kind: "columns" };
+        const units = new Map(table.columns.map((c) => [c.name, c.unit]));
+        const [named] = freed({ ...read, name: table.name }, new Set([...taken(t)].filter((name) => name !== table.name)));
+        next = { ...table, columns: (named as typeof read).columns.map((c) => ({ ...c, ...(units.get(c.name) ? { unit: units.get(c.name) } : {}) })) };
+      } else {
+        const read = tableFromCsv(text, file.name, false) as DataTable & { kind: "matrix" };
+        next = { ...table, values: read.values } as DataTable;
+      }
+      if (values(next) > room) throw new Error(`It has ${count(values(next))} values, more than the ${count(room)} that the data still has room for.`);
+      change(t, next, `The values of ${table.name} were replaced from ${file.name}.`);
+      setFailure("");
     } catch (error) {
       setFailure(`${file.name} was not imported. ${messageOf(error)}`);
     }
   };
   const change = (index: number, table: DataTable, note?: string) => set({ ...project, data: replaceAt(tables, index, table) }, note);
+  /** Makes new names from `base`, none of which the project has yet: base_0, base_1 and so on. */
+  const namer = (base: string) => {
+    const used = taken();
+    return () => {
+      let k = 0;
+      while (used.has(`${base}_${k}`)) k++;
+      used.add(`${base}_${k}`);
+      return `${base}_${k}`;
+    };
+  };
+  const values = (table: DataTable) => (table.kind === "matrix" ? table.values.length * (table.values[0]?.length ?? 0)
+    : table.kind === "vector" ? table.values.length : table.kind === "number" ? 1 : table.columns.length * (table.columns[0]?.values.length ?? 0));
+  const total = tables.reduce((sum, table) => sum + values(table), 0);
+  /** A new table of one cell, whose page then opens with the focus in its grid. */
+  const start = (kind: DataTable["kind"]) => {
+    const table: DataTable = kind === "matrix" ? { name: namer("matrix")(), kind, values: [[0]] }
+      : kind === "vector" ? { name: namer("vector")(), kind, values: [0] }
+      : kind === "number" ? { name: namer("number")(), kind, value: 0 }
+      : { name: namer("table")(), kind, columns: [{ name: namer("column")(), values: [0] }] };
+    set({ ...project, data: [...tables, table] });
+    go(`data.${tables.length}`);
+    // the grid of a new table takes the focus. A number has no grid, so its page heading keeps it.
+    if (kind !== "number") setTimeout(() => document.getElementById(`grid-${tables.length}`)?.focus());
+  };
+  // the words of the grid's own caption, so a table says its size one way everywhere
+  const size = (table: DataTable) => (table.kind === "matrix" ? gridSize(table.values.length, table.values[0]?.length ?? 0)
+    : table.kind === "vector" ? plural(table.values.length, "value")
+    : table.kind === "number" ? show(table.value)
+    : gridSize(table.columns[0]?.values.length ?? 0, table.columns.length));
+  const kindOf = (table: DataTable) => (table.kind === "matrix" ? ((table as { from?: Positions }).from ? "Distance matrix" : "Matrix") : table.kind === "vector" ? "Vector" : table.kind === "number" ? "Number" : "Columns");
+  /** The heading of a table's page: what it is and its size, not its place in the list (S2.2). */
+  const sizeOf = (table: DataTable) => (table.kind === "columns" ? `Table with ${plural(table.columns.length, "column")}`
+    : table.kind === "matrix" ? `${kindOf(table)} of ${count(table.values.length)} by ${count(table.values[0]?.length ?? 0)}`
+    : table.kind === "vector" ? `Vector of ${plural(table.values.length, "value")}` : kindOf(table));
 
+  if (index === undefined) {
+    return (
+      <section aria-labelledby="panel-heading">
+        <Heading icon="table">Data</Heading>
+        <p className="lead">Numbers the problem uses. An expression uses a column, a vector or a number by its name, and a matrix by the name of its table.</p>
+        <Problems issues={issues.filter((i) => i.where === "data")} />
+        {tables.length === 0 ? <p className="empty">No data yet. A problem that needs no data, such as a formula of its variables, works without.</p> : (
+          <Rows
+            label="The tables, one per row" head={["Name", "Kind", "Size", "Unit"]}
+            onMove={(from, to) => (renames.forget(), set({ ...project, data: moved(tables, from, to) }, `The table ${tables[from].name} was moved.`))}
+            rows={tables.map((table, t) => ({
+              key: String(t), name: <code>{table.name}</code>, label: `Open ${table.name}`, open: () => go(`data.${t}`),
+              cells: [
+                kindOf(table),
+                size(table),
+                table.kind === "columns" ? table.columns.map((c) => c.unit).filter(Boolean).join(", ") : table.unit ?? "",
+              ],
+            }))}
+          />
+        )}
+        <div className="row actions">
+          <button type="button" className="btn btn-secondary" onClick={() => start("columns")}><Icon name="plus" />New Table</button>
+          <button type="button" className="btn btn-secondary" onClick={() => start("matrix")}><Icon name="plus" />New Matrix</button>
+          <button type="button" className="btn btn-secondary" onClick={() => start("vector")}><Icon name="plus" />Add Vector</button>
+          <button type="button" className="btn btn-secondary" onClick={() => start("number")}><Icon name="plus" />Add Number</button>
+        </div>
+        <div className="row">
+          <FileButton id="csv-table" accept=".csv,text/csv,text/plain" label="Import a table" hint="A CSV file of numbers. Its first row holds the names of the columns." onFile={(file) => add(file, true)} />
+          <FileButton id="csv-matrix" accept=".csv,text/csv,text/plain" label="Import a matrix" hint="A CSV file of numbers only, without a header row." onFile={(file) => add(file, false)} />
+        </div>
+        {failure && <Alert kind="danger" role="alert">{failure}</Alert>}
+      </section>
+    );
+  }
+
+  const t = index, table = tables[t];
+  const own = issues.filter((i) => i.where === `data.${t}`);
+  const from = table.kind === "matrix" ? (table as { from?: Positions }).from : undefined;
   return (
     <section aria-labelledby="panel-heading">
-      <h3 id="panel-heading" tabIndex={-1}>Data</h3>
-      <p className="lead">
-        Data are tables of numbers from CSV files. An expression uses a column by its name, and a matrix by the name of its table.
-        Units are labels only. Nothing is converted.
-      </p>
-      <Problems issues={issues.filter((i) => i.where === "data")} />
+      <Heading icon="table">{table.kind === "vector" ? "Vector" : table.kind === "number" ? "Number" : "Table"} <code>{table.name}</code></Heading>
       {removal}
-      {tables.length === 0 && <p className="empty">No data yet. Import a CSV file below. A problem that needs no data, such as a formula of its variables, works without.</p>}
-
-      {tables.map((table, t) => {
-        const own = issues.filter((i) => i.where === `data.${t}`);
-        return (
-          <Item
-            key={t} heading={`Table ${t}`} removeLabel={`Remove table ${table.name}`}
-            onRemove={() => remove(`the table ${table.name}`, [table.name, ...(table.kind === "columns" ? table.columns.map((c) => c.name) : [])].map((name) => [name, "data"]), () => {
-              set({ ...project, data: removeAt(tables, t) }, `The table ${table.name} was removed.`);
-              renames.forget();
-              refocus(t);
-            })}
-          >
-            <div className="row">
-              <Text
-                label="Table name" code value={table.name} issues={own} hint={renames.offer(`data.${t}`, table.name, "data")}
-                onFocus={() => renames.focus([[`data.${t}`, table.name]], "data")} onChange={(name) => change(t, { ...table, name })}
-              />
-              {table.kind === "matrix" && <Text label="Unit" value={table.unit} className="narrow" onChange={(unit) => change(t, { ...table, unit: optional(unit) })} />}
-            </div>
-            {table.kind === "matrix" ? <MatrixPreview table={table} /> : (
-              <>
-                {table.columns.map((column, c) => (
-                  <div className="row" key={c}>
-                    <Text
-                      label={`Name of column ${c}`} code value={column.name} issues={issuesAt(issues, `data.${t}.column.${c}`)}
-                      hint={renames.offer(`data.${t}.column.${c}`, column.name, "data")} onFocus={() => renames.focus([[`data.${t}.column.${c}`, column.name]], "data")}
-                      onChange={(name) => change(t, { ...table, columns: replaceAt(table.columns, c, { ...column, name }) })}
-                    />
-                    <Text
-                      label={`Unit of column ${c}`} value={column.unit} className="narrow"
-                      onChange={(unit) => change(t, { ...table, columns: replaceAt(table.columns, c, { ...column, unit: optional(unit) }) })}
-                    />
-                    {/* shown also when it cannot be used, with the reason: a table needs at least one column */}
-                    <button
-                      type="button" className="btn btn-quiet btn-compact beside-field" aria-label={`Remove column ${column.name}`}
-                      aria-disabled={table.columns.length === 1 ? true : undefined}
-                      data-tip={table.columns.length === 1 ? "A table needs at least one column. Remove the table instead." : undefined}
-                      onClick={() => table.columns.length > 1 && remove(`the column ${column.name}`, [[column.name, "data"]], () => {
-                        change(t, { ...table, columns: removeAt(table.columns, c) }, `The column ${column.name} was removed.`);
-                        renames.forget();
-                        refocus(t);
-                      })}
-                    >
-                      <Icon name="trash" />Remove column
-                    </button>
-                  </div>
-                ))}
-                <ColumnsPreview table={table} />
-              </>
-            )}
-          </Item>
-        );
-      })}
-
-      <div className="row">
-        <FileButton id="csv-table" accept=".csv,text/csv,text/plain" label="Import a table" hint="A CSV file of numbers. Its first row holds the names of the columns." onFile={(file) => add(file, true)} />
-        <FileButton id="csv-matrix" accept=".csv,text/csv,text/plain" label="Import a matrix" hint="A CSV file of numbers only, without a header row." onFile={(file) => add(file, false)} />
-      </div>
-      {failure && <Alert kind="danger" role="alert">{failure}</Alert>}
+      <Item
+        heading={sizeOf(table)} removeLabel={`Remove table ${table.name}`}
+        onRemove={() => remove(`the table ${table.name}`, [table.name, ...(table.kind === "columns" ? table.columns.map((c) => c.name) : [])].map((name) => [name, "data"]), () => {
+          set({ ...project, data: removeAt(tables, t) }, `The table ${table.name} was removed.`);
+          renames.forget();
+          go("data");
+        })}
+      >
+        <div className="row">
+          <Text
+            required label={table.kind === "vector" ? "Vector name" : table.kind === "number" ? "Number name" : "Table name"} code value={table.name} issues={own} hint={renames.offer(`data.${t}`, table.name, "data")}
+            onFocus={() => renames.focus([[`data.${t}`, table.name]], "data")} onChange={(name) => change(t, { ...table, name })}
+          />
+          {table.kind === "number" && (
+            <Field label="Value" required issues={own.filter((i) => /"value"/.test(i.message))} className="narrow">
+              {(tie) => <Num {...tie} value={table.value} onChange={(value) => change(t, { ...table, value: value as number })} />}
+            </Field>
+          )}
+          {table.kind !== "columns" && <Text label="Unit" optional value={table.unit} className="narrow" onChange={(unit) => change(t, { ...table, unit: optional(unit) })} />}
+        </div>
+        {table.kind === "columns" && table.columns.map((column, c) => (
+          <div className="row" key={c}>
+            <Text
+              required label={`Name of column ${c}`} code value={column.name} issues={issuesAt(issues, `data.${t}.column.${c}`)}
+              hint={renames.offer(`data.${t}.column.${c}`, column.name, "data")} onFocus={() => renames.focus([[`data.${t}.column.${c}`, column.name]], "data")}
+              onChange={(name) => change(t, { ...table, columns: replaceAt(table.columns, c, { ...column, name }) })}
+            />
+            <Text
+              label={`Unit of column ${c}`} value={column.unit} className="narrow"
+              onChange={(unit) => change(t, { ...table, columns: replaceAt(table.columns, c, { ...column, unit: optional(unit) }) })}
+            />
+            {/* shown also when it cannot be used, with the reason: a table needs at least one column */}
+            <button
+              type="button" className="btn btn-quiet btn-compact beside-field" aria-label={`Remove column ${column.name}`}
+              aria-disabled={table.columns.length === 1 ? true : undefined}
+              data-tip={table.columns.length === 1 ? "A table needs at least one column. Remove the table instead." : undefined}
+              onClick={() => table.columns.length > 1 && remove(`the column ${column.name}`, [[column.name, "data"]], () => {
+                change(t, { ...table, columns: removeAt(table.columns, c) }, `The column ${column.name} was removed.`);
+                renames.forget();
+                refocus();
+              })}
+            >
+              <Icon name="trash" />Remove column
+            </button>
+          </div>
+        ))}
+        {table.kind === "matrix" && <MatrixSource project={project} table={table} from={from} room={MAX_DATA_VALUES - total + values(table)} change={(next, note) => change(t, next, note)} />}
+        {table.kind === "vector" && (
+          // a vector is shown as a table of one column under its own name, and only its rows change
+          <>
+            <DataGrid
+              table={{ name: table.name, kind: "columns", columns: [{ name: table.name, unit: table.unit, values: table.values }] }} id={`grid-${t}`} oneColumn
+              room={MAX_DATA_VALUES - total + values(table)} fresh={namer("column")} onChange={(next, note) => next.kind === "columns" && change(t, { ...table, values: next.columns[0].values }, note)}
+            />
+          </>
+        )}
+        {(table.kind === "columns" || table.kind === "matrix") && !from && <DataGrid table={table} id={`grid-${t}`} room={MAX_DATA_VALUES - total + values(table)} fresh={namer("column")} onChange={(next, note) => change(t, next, note)} />}
+        {/* the way to load a changed file again without a second table (S5.1). A matrix computed from positions has no values of its own. */}
+        {table.kind !== "number" && !from && (
+          <FileButton
+            id={`csv-replace-${t}`} accept=".csv,text/csv,text/plain" label="Replace Values from CSV" onFile={(file) => replace(t, file)}
+            hint={table.kind === "vector" ? "A CSV file of one column of numbers, with or without a name in its first row."
+              : table.kind === "columns" ? "A CSV file of numbers whose first row holds the names of the columns. The table keeps its name, and a column keeps its unit when the file has its name."
+              : "A CSV file of numbers only, without a header row. The matrix keeps its name and its unit."}
+          />
+        )}
+        {failure && <Alert kind="danger" role="alert">{failure}</Alert>}
+      </Item>
     </section>
   );
 }
 
-function ColumnsPreview({ table }: { table: Extract<DataTable, { kind: "columns" }> }) {
-  const rows = Math.max(0, ...table.columns.map((c) => c.values.length));
-  return (
-    <div className="table-box" tabIndex={0} role="group" aria-label={`The first rows of ${table.name}`}>
-      <table className="table preview">
-        <caption>
-          {rows} rows. {rows > PREVIEW_ROWS ? `The first ${PREVIEW_ROWS} are shown.` : ""} Positions start at 0.
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col" className="num">Position</th>
-            {table.columns.map((c, i) => <th scope="col" className="num" key={i}><code>{c.name}</code>{c.unit ? ` (${c.unit})` : ""}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {Array.from({ length: Math.min(rows, PREVIEW_ROWS) }, (_, r) => (
-            <tr key={r}>
-              <th scope="row" className="num">{r}</th>
-              {table.columns.map((c, i) => <td className="num" key={i}>{show(c.values[r])}</td>)}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
+const VALUES = [{ value: "typed", label: "Typed, pasted or imported" }, { value: "positions", label: "Distances between positions" }];
 
-function MatrixPreview({ table }: { table: Extract<DataTable, { kind: "matrix" }> }) {
-  const rows = table.values.length, columns = table.values[0]?.length ?? 0;
-  const shown = Array.from({ length: Math.min(columns, PREVIEW_COLUMNS) }, (_, c) => c);
+/**
+ * Where the values of a matrix come from: typed into the grid, or computed as the straight-line
+ * distance between every two rows of two columns of positions (owner feedback F27). Computed values
+ * are kept in the project file, so a run sees the same numbers as from a typed matrix, but they are
+ * not shown: the workspace works them out again whenever the positions change.
+ */
+function MatrixSource({ project, table, from, room, change }: { project: Project; table: DataTable & { kind: "matrix" }; from?: Positions; room: number; change: (next: DataTable, note?: string) => void }) {
+  const columns = columnsOf(project).map((c) => c.name);
+  const [refused, setRefused] = useState("");
+  const { from: _, ...typed } = table as DataTable & { from?: Positions };
+  const problem = from && positionsProblem(project, from);
+  const rows = from && !problem ? columnsOf(project).find((c) => c.name === from.x)!.values.length : 0;
+  const link = (next: Positions) => {
+    const length = columnsOf(project).find((c) => c.name === next.x)?.values.length ?? 0;
+    // the values are worked out by the workspace with every change. Too many rows would not fit in the data.
+    if (length * length > room) return setRefused(`${count(length)} positions give ${count(length * length)} distances, more than the ${count(room)} values that the data still has room for.`);
+    setRefused("");
+    change({ ...typed, from: next } as unknown as DataTable, from ? undefined : `The values of ${table.name} are now computed from positions.`);
+  };
   return (
-    <div className="table-box" tabIndex={0} role="group" aria-label={`The first corner of ${table.name}`}>
-      <table className="table preview">
-        <caption>
-          A matrix of {rows} rows and {columns} columns{table.unit ? `, in ${table.unit}` : ""}.
-          {rows > PREVIEW_ROWS || columns > PREVIEW_COLUMNS ? " Its first corner is shown." : ""} Positions start at 0.
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col" className="num">Row</th>
-            {shown.map((c) => <th scope="col" className="num" key={c}>Column {c}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {table.values.slice(0, PREVIEW_ROWS).map((row, r) => (
-            <tr key={r}>
-              <th scope="row" className="num">{r}</th>
-              {shown.map((c) => <td className="num" key={c}>{show(row[c])}</td>)}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <>
+      <Field label="Values" hint={from ? undefined : "A distance matrix can be computed from two columns of positions instead of being typed."}>
+        {(tie) => (
+          <Select
+            {...tie} value={from ? "positions" : "typed"} options={VALUES}
+            onChange={(way) => (way === "typed" ? change(typed as DataTable) : link({ x: columns[0] ?? "", y: columns[1] ?? columns[0] ?? "" }))}
+          />
+        )}
+      </Field>
+      {refused && <Alert kind="danger" role="alert">{refused}</Alert>}
+      {from && (
+        <>
+          <div className="row">
+            <Pick label="Column with the x position" value={from.x} options={columns} onChange={(x) => link({ ...from, x })} />
+            <Pick label="Column with the y position" value={from.y} options={columns} onChange={(y) => link({ ...from, y })} />
+          </div>
+          {problem
+            ? <Problems issues={[{ where: "", message: `${problem} The matrix keeps the values it had.` }]} />
+            : <p className="hint">{count(rows)} by {count(rows)} values: the straight-line distance between every two rows, <code>sqrt(dx * dx + dy * dy)</code>, worked out again whenever the positions change. Row i and column j stand for row i and row j of the positions.</p>}
+        </>
+      )}
+    </>
   );
 }
 
@@ -349,6 +611,35 @@ export const TYPE_LABELS: Record<VariableType, string> = {
   fixed_row_sum: "A table in which every row adds up to a fixed total",
   fixed_column_sum: "A table in which every column adds up to a fixed total",
 };
+/** What a person decides with each type, with an example, as the description under its name. The last entry is the class of ypea. */
+const TYPE_CHOICES: [VariableType, string, string, string][] = [
+  ["real", "A number in a range", "A temperature between 20 and 90.", "Real"],
+  ["integer", "A whole number", "How many machines to buy, from 0 to 10.", "Integer"],
+  ["binary", "Yes or no for each item", "Whether each item goes in the knapsack.", "Binary"],
+  ["permutation", "An order of items", "The order in which cities are visited.", "Permutation"],
+  ["selection", "Which items to pick, as a list", "The 2 sites to open, out of 8.", "Selection"],
+  ["binary_selection", "Which items to pick, as yes or no", "Exactly 3 of 8 projects, with 1 for each pick.", "BinarySelection"],
+  ["partition", "Items in ordered groups", "The route of each vehicle, or the jobs of each machine.", "Partition"],
+  ["binary_partition", "Items in groups without order", "The team of each person, as a table of 0 and 1.", "BinaryPartition"],
+  ["fixed_sum", "Amounts that add up to a total", "Portfolio weights that add up to 1.", "FixedSum"],
+  ["fixed_row_sum", "A table whose rows add up to a total", "How each factory splits its output.", "FixedSum, axis 1"],
+  ["fixed_column_sum", "A table whose columns add up to a total", "How each demand is shared among suppliers.", "FixedSum, axis 0"],
+];
+/** The name of each type, for the main text of the type select. It follows the class of ypea, in words. */
+export const TYPE_NAMES: Record<VariableType, string> = {
+  real: "Real", integer: "Integer", binary: "Binary", permutation: "Permutation", selection: "Selection", binary_selection: "Binary Selection",
+  partition: "Partition", binary_partition: "Binary Partition", fixed_sum: "Fixed Sum", fixed_row_sum: "Fixed Row Sum", fixed_column_sum: "Fixed Column Sum",
+};
+/** The types on cards, in three families, for the picker of a new variable and of a variable's type. */
+const TYPE_GROUPS = [
+  { title: "Numbers", types: ["real", "integer", "binary"] },
+  { title: "Orders, selections and groups", types: ["permutation", "selection", "binary_selection", "partition", "binary_partition"] },
+  { title: "Amounts with a fixed total", types: ["fixed_sum", "fixed_row_sum", "fixed_column_sum"] },
+].map(({ title, types }) => ({
+  title,
+  choices: TYPE_CHOICES.filter(([type]) => types.includes(type)).map(([type, label, example]) => ({ value: type, icon: `type-${type}` as IconName, title: TYPE_NAMES[type], text: `${label}. ${example}` })),
+}));
+
 /** One sentence more for the two types of groups, which are easy to take for each other. */
 const TYPE_HELP: Partial<Record<VariableType, string>> = {
   partition:
@@ -376,77 +667,259 @@ function asType(old: Record<string, any>, type: VariableType): VariableSpec {
   return { name: old.name, type: type as "fixed_sum", shape, target: old.target ?? 1, ...unit };
 }
 
+/** The longest list whose limits are shown as a grid, one pair in each row. A longer list keeps the two text fields. */
+const GRID_ROWS = 60;
+const numbersIn = (line: string) => line.split(/[\t,;]\s*|\s+/).filter(Boolean).map(Number);
+
+/**
+ * The limits of a list, one row for each value with its lowest and highest value side by side,
+ * so that a pair cannot be misaligned without it showing. Several values can be pasted at once:
+ * one per line fills a column downward, and two per line fill both columns.
+ */
+function BoundsGrid({ v, n, issues, change }: { v: Record<string, any>; n: number; issues: Issue[]; change: (next: object) => void }) {
+  const [pasted, setPasted] = useState("");
+  const at = (side: "lb" | "ub", i: number): unknown => (Array.isArray(v[side]) ? v[side][i] : v[side]);
+  const column = (side: "lb" | "ub", from: number, values: unknown[]) => Array.from({ length: n }, (_, k) => (k >= from && k < from + values.length ? values[k - from] : at(side, k)));
+  const paste = (event: React.ClipboardEvent, side: "lb" | "ub", i: number) => {
+    const lines = event.clipboardData.getData("text").split(/\r?\n/).map(numbersIn).filter((line) => line.length > 0);
+    const pairs = lines.length > 1 && lines.every((line) => line.length === 2);
+    const values = pairs ? [] : lines.flat();
+    // one number is typed text like any other, and text that is not numbers is left to the field
+    if ((!pairs && values.length < 2) || !lines.flat().every(Number.isFinite)) return;
+    event.preventDefault();
+    const count = Math.min(pairs ? lines.length : values.length, n - i), rest = n - i - count;
+    change(pairs ? { ...v, lb: column("lb", i, lines.map((line) => line[0])), ub: column("ub", i, lines.map((line) => line[1])) } : { ...v, [side]: column(side, i, values) });
+    setPasted(
+      `Pasted ${count} ${pairs ? "pairs" : count === 1 ? "value" : "values"} into ${v.name}[${i}]${count > 1 ? ` to ${v.name}[${i + count - 1}]` : ""}.` +
+      (rest > 0 ? ` ${v.name}[${i + count}]${rest > 1 ? ` to ${v.name}[${n - 1}] were` : " was"} not changed.` : "") +
+      ((pairs ? lines.length : values.length) > count ? ` ${(pairs ? lines.length : values.length) - count} more did not fit and were left out.` : ""),
+    );
+  };
+  // said here by the place of the value, because the check of the project names only the variable
+  const own: Issue[] = [];
+  for (let i = 0; i < n; i++) {
+    const lb = at("lb", i), ub = at("ub", i);
+    if (typeof lb !== "number" || typeof ub !== "number") own.push({ where: "", message: `${v.name}[${i}] needs a number for its ${typeof lb !== "number" ? "lowest" : "highest"} value.` });
+    else if (lb > ub) own.push({ where: "", message: `${v.name}[${i}]: the lowest value ${show(lb)} is above the highest value ${show(ub)}.` });
+  }
+  const unit = v.unit ? ` (${v.unit})` : "";
+  return (
+    <div className="bounds">
+      <div className="table-box" tabIndex={0} role="group" aria-label={`The limits of ${v.name}, one value per row`}>
+        <table className="table form">
+          <thead>
+            <tr>
+              <th scope="col">Value</th>
+              <th scope="col">Lowest value{unit}</th>
+              <th scope="col">Highest value{unit}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: n }, (_, i) => (
+              <tr key={i}>
+                <th scope="row"><code>{v.name}[{i}]</code></th>
+                {(["lb", "ub"] as const).map((side) => (
+                  <td key={side} className="value">
+                    <Num
+                      aria-label={`${side === "lb" ? "Lowest" : "Highest"} value of ${v.name}[${i}]`} value={at(side, i)}
+                      aria-invalid={own.some((issue) => issue.message.startsWith(`${v.name}[${i}]`)) || undefined}
+                      onPaste={(event) => paste(event, side, i)} onChange={(value) => (setPasted(""), change({ ...v, [side]: column(side, i, [value]) }))}
+                    />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="hint" aria-live="polite">{pasted || "Several values can be pasted at once: one per line fills a column downward from the field that has the focus, and two per line fill both columns."}</p>
+      <Problems issues={[...own, ...issues]} />
+    </div>
+  );
+}
+
+/** A baseline or a reference solution that was stored for other variables: said where it shows, with the one step that fixes it and a way to the page that holds it. */
+export function StaleStored({ project, set, issues, go }: { project: Project; set: PanelProps["set"]; issues: Issue[]; go: (key: string) => void }) {
+  const stale = issues.filter((i) => i.where === "baseline" || i.where === "reference");
+  return (
+    <>
+      {stale.map((issue) => {
+        const baseline = issue.where === "baseline";
+        const resized = baseline ? undefined : resizedReference(project);
+        const remove = () => {
+          if (baseline) {
+            const { baseline: gone, ...rest } = project;
+            set(rest as Project, "The baseline was removed.");
+          } else {
+            const { solution, ...rest } = project.reference!;
+            set({ ...project, reference: rest }, "The reference solution was removed.");
+          }
+        };
+        return (
+          <Alert key={issue.where} kind="warning">
+            <p>
+              <strong>{baseline ? `The baseline "${String(project.baseline?.label)}"` : "The reference solution"} no longer fits the variables</strong>, so the
+              project cannot run with it. {issue.message}
+            </p>
+            <p className="row actions">
+              <button type="button" className="btn btn-secondary btn-compact" onClick={remove}><Icon name="trash" />{baseline ? "Remove Baseline" : "Remove Reference Solution"}</button>
+              {resized && (
+                <button
+                  type="button" className="btn btn-secondary btn-compact"
+                  onClick={() => set({ ...project, reference: resized.reference }, `The reference solution was resized.${resized.objectiveKept ? "" : " Its stated objective was removed, because the objective at the new size is not the same. Test a Candidate shows the new value."}`)}
+                >
+                  {resized.sizes.length === 1 ? `Resize Reference to ${count(resized.sizes[0])} Values` : "Resize Reference to the New Sizes"}
+                </button>
+              )}
+              <button type="button" className="btn btn-quiet btn-compact" onClick={() => go("candidate")}>Open Test a Candidate<Icon name="chevron-right" /></button>
+            </p>
+          </Alert>
+        );
+      })}
+    </>
+  );
+}
 export function VariablesPanel(props: PanelProps) {
-  const { project, set, issues, texts } = props;
+  const { project, set, issues, texts, go, index } = props;
   const variables = project.variables as (VariableSpec & Record<string, any>)[];
   const [remove, removal] = useRemoval(project, texts);
   const renames = useRenames(props, variables.map((v) => v.name));
-  const change = (index: number, variable: object) => set({ ...project, variables: replaceAt(variables, index, variable as VariableSpec) });
-  const add = () => {
+  const change = (index: number, variable: object, note?: string) => set({ ...project, variables: replaceAt(variables, index, variable as VariableSpec) }, note);
+  /** Said when the kind or the shape of a variable changes while a comparison value still holds a value of the earlier shape. */
+  const reshaped = (name: string, next: Record<string, any>) => {
+    // the sizes, when the new variable has a shape: "The reference solution has 30 values, and x now has 50" (S4.3)
+    const values = (n: number) => `${count(n)} ${n === 1 ? "value" : "values"}`;
+    const size = (value: unknown) => (Array.isArray(value) ? value.flat(Infinity).length : 1);
+    const now = Array.isArray(next.shape) ? next.shape.reduce((a: number, b: number) => a * b, 1) : undefined;
+    const stored = ([
+      [project.baseline?.solution, `The baseline "${String(project.baseline?.label)}"`],
+      [project.reference?.solution, "The reference solution"],
+    ] as const).filter(([solution]) => solution && Object.hasOwn(solution, name))
+      .map(([solution, what]) => (now === undefined || size(solution![name]) === now ? `${what} was stored for the earlier ${now === undefined ? "kind" : "shape"} of ${name}` : `${what} has ${values(size(solution![name]))}, and ${name} now has ${values(now)}`));
+    return stored.length ? `${stored.join(". ")}. The note on this page removes it or opens Test a Candidate. Earlier results keep what they were compared with.` : undefined;
+  };
+  const [choosing, setChoosing] = useState(false);
+  // on the list page only: an item page is left at once by the move to the list, which would close the picker
+  useCommands(index === undefined ? { "variables.add": () => setChoosing(true) } : {});
+  const [browsing, setBrowsing] = useState(false);
+  const add = (type: VariableType) => {
     const names = new Set(variables.map((v) => v.name));
     let name = "x";
     for (let n = 2; names.has(name); n++) name = `x${n}`;
-    set({ ...project, variables: [...variables, { name, type: "real", shape: [], lb: 0, ub: 1 }] });
+    set({ ...project, variables: [...variables, asType({ name }, type)] });
+    go(`variable.${variables.length}`);
   };
+  const adding = (
+    <>
+      <p><button type="button" className="btn btn-secondary" onClick={() => setChoosing(true)}><Icon name="plus" />Add Variable</button></p>
+      {choosing && <PickerDialog heading="What are you deciding?" groups={TYPE_GROUPS} onPick={(type) => add(type as VariableType)} onClose={() => setChoosing(false)} />}
+    </>
+  );
+  const sizeOf = (v: Record<string, any>) =>
+    Array.isArray(v.shape) ? (v.shape.length === 0 ? "One number" : v.shape.join(" by ")) : v.type === "permutation" ? `n = ${show(v.n)}` : `n = ${show(v.n)}, k = ${show(v.k)}`;
+  const limitsOf = (v: Record<string, any>) => (v.type === "real" || v.type === "integer" ? `${show(v.lb)} to ${show(v.ub)}` : String(v.type).startsWith("fixed") ? `Total ${show(v.target)}` : "");
+
+  if (index === undefined) {
+    return (
+      <section aria-labelledby="panel-heading">
+        <Heading icon="variable">Variables</Heading>
+        <p className="lead">What the solver may change. An expression uses a variable by its name. Positions in a list start at 0.</p>
+        <Problems issues={issues.filter((i) => i.where === "variables")} />
+        <StaleStored project={project} set={set} issues={issues} go={go} />
+        {variables.length === 0 ? <p className="empty">No variables yet. A project needs at least one to run.</p> : (
+          <Rows
+            label="The variables, one per row. Their order is the order of the solver's codes." head={["Name", "Type", "Size", "Limits", "Unit"]}
+            onMove={(from, to) => (renames.forget(), set({ ...project, variables: moved(variables, from, to) }, `The variable ${variables[from].name} was moved.`))}
+            rows={variables.map((v, i) => ({
+              key: String(i), name: <code>{v.name}</code>, label: `Open ${v.name}`, open: () => go(`variable.${i}`),
+              cells: [TYPE_NAMES[v.type] ?? String(v.type), sizeOf(v), limitsOf(v), v.unit ?? ""],
+            }))}
+          />
+        )}
+        {adding}
+      </section>
+    );
+  }
 
   return (
     <section aria-labelledby="panel-heading">
-      <h3 id="panel-heading" tabIndex={-1}>Variables</h3>
-      <p className="lead">Variables are what the solver may change. An expression uses a variable by its name. Positions in a list start at 0.</p>
-      <Problems issues={issues.filter((i) => i.where === "variables")} />
+      <Heading icon={variables[index].type in TYPE_LABELS ? `type-${variables[index].type}` as IconName : "variable"}>Variable <code>{variables[index].name}</code></Heading>
       {removal}
-      {variables.length === 0 && <p className="empty">No variables yet. Add the first one below. A project needs at least one to run.</p>}
       {variables.map((v, i) => {
+        if (i !== index) return null;
         const at = (key: string) => issues.filter((issue) => issue.where === `variable.${i}.${key}`);
         const dims = DIMS[v.type];
         const shape: unknown[] = Array.isArray(v.shape) ? v.shape : [];
         const list = "One number for all, or one per value, separated by commas.";
+        const bounded = v.type === "real" || v.type === "integer";
+        // a list that is short enough shows its limits in pairs, one row for each value
+        const rows = bounded && shape.length === 1 && Number.isInteger(shape[0]) && (shape[0] as number) >= 1 && (shape[0] as number) <= GRID_ROWS ? (shape[0] as number) : 0;
+        const each = rows > 0 && (Array.isArray(v.lb) || Array.isArray(v.ub));
+        const first = (value: unknown) => (Array.isArray(value) ? value[0] : value);
         return (
           <Item
-            key={i} heading={`Variable ${i}`} removeLabel={`Remove variable ${v.name}`}
+            key={i} compact heading={`Variable ${i}`} removeLabel={`Remove variable ${v.name}`}
             onRemove={() => remove(`the variable ${v.name}`, [[v.name, "variable"]], () => {
               set({ ...project, variables: removeAt(variables, i) }, `The variable ${v.name} was removed.`);
               renames.forget();
-              refocus(i);
+              go("variables");
             })}
           >
             <Problems issues={issues.filter((issue) => issue.where === `variable.${i}`)} />
+            <StaleStored project={project} set={set} issues={issues} go={go} />
             <div className="row">
               <Text
-                label="Name" code value={v.name} issues={at("name")} hint={renames.offer(`variable.${i}`, v.name, "variable")}
+                required label="Name" code className="narrow" value={v.name} issues={at("name")} hint={renames.offer(`variable.${i}`, v.name, "variable")}
                 onFocus={() => renames.focus([[`variable.${i}`, v.name]], "variable")} onChange={(name) => change(i, { ...v, name })}
               />
-              <Field label="What it holds" issues={at("type")} hint={TYPE_HELP[v.type]} className="grow">
+              <Field label="Type" issues={at("type")} hint={TYPE_HELP[v.type]}>
                 {(tie) => (
                   <Select
-                    {...tie} value={v.type} onChange={(type) => change(i, asType(v, type as VariableType))}
+                    {...tie} value={v.type} onChange={(type) => change(i, asType(v, type as VariableType), reshaped(v.name, asType(v, type as VariableType)))}
                     options={[
                       ...(v.type in TYPE_LABELS ? [] : [{ value: v.type, label: `${String(v.type)} (not known)` }]),
-                      ...Object.entries(TYPE_LABELS).map(([value, label]) => ({ value, label })),
+                      ...TYPE_CHOICES.map(([value, label, example]) => ({ value, label: TYPE_NAMES[value], description: `${label}. ${example}`, icon: `type-${value}` as IconName })),
                     ]}
                   />
                 )}
               </Field>
-            </div>
-            <div className="row">
+              <button type="button" className="btn btn-quiet btn-compact beside-field" onClick={() => setBrowsing(true)}><Icon name="blocks" />Browse Types</button>
+              {browsing && (
+                <PickerDialog
+                  heading={`Type of ${v.name}`} groups={TYPE_GROUPS} value={v.type} onClose={() => setBrowsing(false)}
+                  onPick={(type) => change(i, asType(v, type as VariableType), reshaped(v.name, asType(v, type as VariableType)))}
+                />
+              )}
               {dims && (
                 <>
                   <Field label="Shape" issues={at("shape")} className="narrow">
                     {(tie) => (
                       <Select
                         {...tie} value={String(shape.length)} options={dims.map((d) => ({ value: String(d), label: DIM_LABELS[d] }))}
-                        onChange={(d) => change(i, { ...v, shape: DEFAULT_SHAPES[Number(d)] })}
+                        onChange={(d) => change(i, { ...v, shape: DEFAULT_SHAPES[Number(d)] }, reshaped(v.name, { shape: DEFAULT_SHAPES[Number(d)] }))}
                       />
                     )}
                   </Field>
                   {shape.map((size, d) => (
                     <Field key={d} label={shape.length === 1 ? "Number of values" : d === 0 ? "Rows" : "Columns"} className="narrow">
-                      {(tie) => <Num {...tie} value={size} onChange={(value) => change(i, { ...v, shape: replaceAt(shape, d, value) })} />}
+                      {(tie) => <Num {...tie} value={size} onChange={(value) => change(i, { ...v, shape: replaceAt(shape, d, value) }, reshaped(v.name, { shape: replaceAt(shape, d, value) }))} />}
                     </Field>
                   ))}
                 </>
               )}
-              {(v.type === "real" || v.type === "integer") && (
+              {rows > 0 && (
+                <Field label="Limits" className="narrow">
+                  {(tie) => (
+                    <Select
+                      {...tie} value={each ? "each" : "shared"} options={[{ value: "shared", label: "The same for every value" }, { value: "each", label: "One pair for each value" }]}
+                      onChange={(mode) => (mode === "each"
+                        ? change(i, { ...v, lb: Array.from({ length: rows }, () => first(v.lb)), ub: Array.from({ length: rows }, () => first(v.ub)) })
+                        : change(i, { ...v, lb: first(v.lb), ub: first(v.ub) }, `The limits of ${v.name} are now those of ${v.name}[0] for every value.`))}
+                    />
+                  )}
+                </Field>
+              )}
+              {bounded && !each && (
                 <>
                   <Field label="Lowest value" issues={at("lb")} hint={shape.length ? list : undefined} className="narrow">
                     {(tie) => <Num {...tie} list value={v.lb} onChange={(lb) => change(i, { ...v, lb })} />}
@@ -471,12 +944,12 @@ export function VariablesPanel(props: PanelProps) {
                   {(tie) => <Num {...tie} value={v.k} onChange={(k) => change(i, { ...v, k })} />}
                 </Field>
               )}
-              {dims && <Text label="Unit" value={v.unit} issues={at("unit")} className="narrow" onChange={(unit) => change(i, { ...v, unit: optional(unit) })} />}
+              {dims && <Text label="Unit" optional value={v.unit} issues={at("unit")} className="narrow" onChange={(unit) => change(i, { ...v, unit: optional(unit) })} />}
             </div>
+            {each && <BoundsGrid v={v} n={rows} issues={[...at("lb"), ...at("ub")]} change={(next) => change(i, next)} />}
           </Item>
         );
       })}
-      <p><button type="button" className="btn btn-secondary" onClick={add}><Icon name="plus" />Add a variable</button></p>
     </section>
   );
 }
@@ -484,7 +957,7 @@ export function VariablesPanel(props: PanelProps) {
 // Presets
 
 /** A small form that asks for the names a preset needs, and hands them over. */
-function PresetForm({ heading, presets, project, action, onUse }: { heading: string; presets: Preset[]; project: Project; action: string; onUse: (preset: Preset, names: Record<string, string>, functions: string | undefined) => void }) {
+function PresetForm({ heading, presets, project, action, onUse }: { heading: string; presets: Preset[]; project: Project; action: string; onUse: (preset: Preset, names: Record<string, string>, functions: string | undefined, note: string) => void }) {
   const [id, setId] = useState(presets[0].id);
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState("");
@@ -507,8 +980,9 @@ function PresetForm({ heading, presets, project, action, onUse }: { heading: str
     if (problem) return;
     // helper functions are only added: a function of the same name that is already there stays as it is
     const helped = withHelpers(project.functions, preset.helpers?.(names) ?? []);
-    onUse(preset, names, helped.functions);
-    setDone(helpersNote(helped.added, helped.kept));
+    const note = helpersNote(helped.added, helped.kept);
+    onUse(preset, names, helped.functions, note);
+    setDone(note);
   };
   return (
     <Disclosure summary={heading}>
@@ -542,18 +1016,24 @@ export function ObjectivePanel({ project, set, issues }: PanelProps) {
   const objective = project.objective;
   const own = issues.filter((i) => i.where === "objective");
   const change = (next: object) => set({ ...project, objective: { ...objective, ...next } });
+  const written = useWritten({
+    what: "the objective", base: "objective", label: "Expression", source: objective.source, project, rows: 3, className: "wide",
+    issues: own,
+    hint: "One expression that gives one number. It can use the variables, the data, the functions, and sum, min, max, abs, len and ops. Start a name and the editor offers the ones that fit, and Ctrl+Space lists them all.",
+    write: (source, functions = project.functions, now) => set({ ...project, functions: optional(functions ?? ""), objective: { ...objective, source } }, undefined, now),
+  });
   return (
     <section aria-labelledby="panel-heading">
-      <h3 id="panel-heading" tabIndex={-1}>Objective</h3>
+      <Heading icon="target">Objective</Heading>
       <div className="row">
         <Field label="Goal" className="narrow">
           {(tie) => <Select {...tie} value={objective.sense} options={[{ value: "min", label: "Minimize" }, { value: "max", label: "Maximize" }]} onChange={(sense) => change({ sense })} />}
         </Field>
-        <Text label="Unit" value={objective.unit} className="narrow" onChange={(unit) => change({ unit: optional(unit) })} />
+        <Text label="Unit" optional value={objective.unit} className="narrow" onChange={(unit) => change({ unit: optional(unit) })} />
       </div>
-      <Field label="Expression" issues={own} className="wide" hint="One expression that gives one number. It can use the variables, the data, the functions, and sum, min, max, abs, len and ops.">
-        {(tie) => <textarea {...tie} className="textarea code" rows={3} spellCheck={false} value={objective.source} onChange={(event) => change({ source: event.target.value })} />}
-      </Field>
+      {written.choice}
+      {written.field}
+      <p><LanguageGuide /></p>
       {/* The line is kept when it is empty, so that the check does not move the page. */}
       <p className="ok">{issues.length === 0 && <><Icon name="circle-check" />Checked: this gives one number.</>}</p>
       <PresetForm
@@ -626,30 +1106,69 @@ function Tolerance({ c, change }: { c: Constraint; change: (next: Constraint) =>
   );
 }
 
-export function ConstraintsPanel({ project, set, issues }: PanelProps) {
+export function ConstraintsPanel({ project, set, issues, go, index }: PanelProps) {
   const constraints = project.constraints ?? [];
-  const change = (index: number, constraint: Constraint) => set({ ...project, constraints: replaceAt(constraints, index, constraint) });
-  const add = (constraint: Constraint) => set({ ...project, constraints: [...constraints, constraint] });
+  // the new constraint opens on its own page, so what a preset added to Functions is said in the status line
+  const add = (constraint: Constraint, functions = project.functions, note?: string) => {
+    set({ ...project, functions, constraints: [...constraints, constraint] }, note || undefined);
+    go(`constraint.${constraints.length}`);
+  };
+  useCommands(index === undefined ? { "constraints.add": () => add({ name: `Constraint ${constraints.length}`, left: "", op: "<=", right: "" }) } : {});
+  if (index !== undefined) {
+    return (
+      <section aria-labelledby="panel-heading">
+        <Heading icon="scale">Constraint: {constraints[index].name || `Constraint ${index}`}</Heading>
+        <p><LanguageGuide /></p>
+        <ConstraintItem key={index} c={constraints[index]} i={index} project={project} set={set} issues={issues} onRemoved={() => go("constraints")} />
+      </section>
+    );
+  }
   return (
     <section aria-labelledby="panel-heading">
-      <h3 id="panel-heading" tabIndex={-1}>Constraints</h3>
-      <p className="lead">A constraint is a limit that a solution must keep: a left side, a comparison and a right side. Results show both sides in the unit you give here.</p>
+      <Heading icon="scale">Constraints</Heading>
+      <p className="lead">Limits that a solution must keep: a left side, a comparison and a right side.</p>
       <Problems issues={issues.filter((i) => i.where === "constraints")} />
-      {constraints.length === 0 && <p className="empty">No constraints. Every candidate is allowed. Add one below if a solution must keep a limit.</p>}
-      {constraints.map((c, i) => {
-        const at = (side: string) => issues.filter((issue) => issue.where === `constraint.${i}.${side}`);
+      {constraints.length === 0 ? <p className="empty">No constraints. Every candidate is allowed.</p> : (
+        <Rows
+          label="The constraints, one per row" head={["Name", "Rule", "Unit", "Enabled"]}
+          onMove={(from, to) => set({ ...project, constraints: moved(constraints, from, to) }, `The constraint "${constraints[from].name}" was moved.`)}
+          rows={constraints.map((c, i) => ({
+            key: String(i), name: c.name || `Constraint ${i}`, label: `Open ${c.name || `Constraint ${i}`}`, open: () => go(`constraint.${i}`),
+            cells: [<code key="rule">{c.left} {c.op} {c.right}</code>, c.unit ?? "", c.enabled === false ? "No" : "Yes"],
+          }))}
+        />
+      )}
+      <p><button type="button" className="btn btn-secondary" onClick={() => add({ name: `Constraint ${constraints.length}`, left: "", op: "<=", right: "" })}><Icon name="plus" />Add Constraint</button></p>
+      <PresetForm
+        heading="Add a constraint from a preset" presets={CONSTRAINT_PRESETS} project={project} action="Add the constraint"
+        onUse={(preset, names, functions, note) => add(presetConstraint(preset, names, project), functions, note)}
+      />
+    </section>
+  );
+}
+
+function ConstraintItem({ c, i, project, set, issues, onRemoved }: { c: Constraint; i: number; onRemoved: () => void } & Pick<PanelProps, "project" | "set" | "issues">) {
+  const constraints = project.constraints ?? [];
+  const change = (index: number, constraint: Constraint) => set({ ...project, constraints: replaceAt(constraints, index, constraint) });
+  const at = (side: string) => issues.filter((issue) => issue.where === `constraint.${i}.${side}`);
+  const left = useWritten({
+    what: `the left side of constraint ${i}`, base: "constraint", label: "Left side", source: c.left, project, issues: at("left"), className: "grow",
+    write: (source, functions = project.functions, now) => set({ ...project, functions: optional(functions ?? ""), constraints: replaceAt(constraints, i, { ...c, left: source }) }, undefined, now),
+  });
         return (
           <Item
-            key={i} heading={`Constraint ${i}${c.enabled === false ? " (off, not checked)" : ""}`} removeLabel={`Remove constraint ${c.name}`}
-            onRemove={() => (set({ ...project, constraints: removeAt(constraints, i) }, `The constraint "${c.name}" was removed.`), refocus(i))}
+            key={i} heading={`Constraint, ${OP_HEADING[c.op] ?? c.op}${c.enabled === false ? " (off, not checked)" : ""}`} removeLabel={`Remove constraint ${c.name}`}
+            onRemove={() => (set({ ...project, constraints: removeAt(constraints, i) }, `The constraint "${c.name}" was removed.`), onRemoved())}
           >
             <Problems issues={issues.filter((issue) => issue.where === `constraint.${i}`)} />
             <div className="row">
               <Text label="Name" value={c.name} onChange={(name) => change(i, { ...c, name })} />
-              <Text label="Unit" value={c.unit} className="narrow" onChange={(unit) => change(i, { ...c, unit: optional(unit) })} />
+              <Text label="Unit" optional value={c.unit} className="narrow" onChange={(unit) => change(i, { ...c, unit: optional(unit) })} />
             </div>
+            {left.choice}
+            {left.way === "code" && left.field}
             <div className="row">
-              <Text label="Left side" code value={c.left} issues={at("left")} className="grow" onChange={(left) => change(i, { ...c, left })} />
+              {left.way !== "code" && left.field}
               <Field label="Comparison" className="narrow">
                 {(tie) => (
                   <Select
@@ -662,12 +1181,12 @@ export function ConstraintsPanel({ project, set, issues }: PanelProps) {
                   />
                 )}
               </Field>
-              <Text label="Right side" code value={c.right} issues={at("right")} className="grow" onChange={(right) => change(i, { ...c, right })} />
+              <CodeText label="Right side" mode="line" project={project} value={c.right} issues={at("right")} className="grow" onChange={(right) => change(i, { ...c, right })} />
             </div>
             {/* the list starts again when a constraint is added or removed, because the places of the others change */}
             {c.op === "==" && <Tolerance key={constraints.length} c={c} change={(next) => change(i, next)} />}
             <CheckField
-              label="Check this constraint" checked={c.enabled !== false}
+              label="Enabled" checked={c.enabled !== false}
               hint="Clear the box to turn the constraint off without removing it. Runs and the candidate test then skip it, and results say so."
               onChange={(on) => {
                 // a constraint that is on has no field for it in the project file
@@ -677,42 +1196,59 @@ export function ConstraintsPanel({ project, set, issues }: PanelProps) {
             />
           </Item>
         );
-      })}
-      <p><button type="button" className="btn btn-secondary" onClick={() => add({ name: `Constraint ${constraints.length}`, left: "", op: "<=", right: "" })}><Icon name="plus" />Add a constraint</button></p>
-      <PresetForm
-        heading="Add a constraint from a preset" presets={CONSTRAINT_PRESETS} project={project} action="Add the constraint"
-        onUse={(preset, names, functions) => set({ ...project, functions, constraints: [...constraints, presetConstraint(preset, names, project)] })}
-      />
-    </section>
-  );
 }
 
 export function FunctionsPanel(props: PanelProps) {
-  const { project, set, issues } = props;
+  const { project, set, issues, go } = props;
   const names = defNames(project.functions);
+  // The functions that the objective and the constraints are written as are shown under the others, to be read, and are changed on their own pages (S6.1).
+  // The project file does not change: they stay among its functions.
+  const written = writtenOn(project), helpers = helpersOf(project.functions ?? "", written);
+  // What the editor sent last. The stored text joins it with the written functions and may end in other blank lines, so the
+  // editor keeps its own text while the two agree but for those: a text it did not send would replace its content and move the caret.
+  const [typed, setTyped] = useState<string>();
+  const shownText = !written.length ? project.functions ?? "" : typed !== undefined && typed.trimEnd() === helpers.text.trimEnd() ? typed : helpers.text;
+  const own = issues.filter((i) => i.where === "functions");
+  const store = (text: string) => set({ ...project, functions: joinFunctions(text, written) });
+  // Renames are offered for the functions in the editor, by their place there. Every function of the project still claims its name.
+  const shownNames = defNames(shownText);
   const renames = useRenames(props, names);
   // A function is renamed in the text itself, so each function has its own old name, by its place in the text.
   // That holds only while the text has as many functions as when it took the focus: after one was added or
   // deleted the places no longer say which function is which, and nothing is offered.
-  const fields: [string, string][] = [...names.map((name, n): [string, string] => [`function.${n}`, name]), ["function.count", String(names.length)]];
-  const same = renames.was["function.count"] === String(names.length);
-  const offers = same ? names.map((name, n) => renames.offer(`function.${n}`, name, "function")).filter(Boolean) : [];
+  const fields: [string, string][] = [...shownNames.map((name, n): [string, string] => [`function.${n}`, name]), ["function.count", String(shownNames.length)]];
+  const same = renames.was["function.count"] === String(shownNames.length);
+  const offers = same ? shownNames.map((name, n) => renames.offer(`function.${n}`, name, "function")).filter(Boolean) : [];
   return (
     <section aria-labelledby="panel-heading">
-      <h3 id="panel-heading" tabIndex={-1}>Functions</h3>
+      <Heading icon="square-function">Functions</Heading>
       <p className="lead">
-        Helper functions for logic that one expression cannot hold. They are written in a small part of Python: <code>def</code>, assignment,{" "}
-        <code>if</code>, <code>for</code> and <code>return</code>. A function gets the variables it needs as arguments, and positions start at 0.
+        Helper functions for logic that one expression cannot hold. They are written in a part of Python: names, <code>if</code>,{" "}
+        <code>for</code> and <code>while</code> loops, comprehensions, and lists that the function builds and changes. A function gets the variables it needs as arguments, and positions start at 0.
+        The objective, a constraint or a later function then calls it by its name, for example <code>excess(x, 10)</code> where <code>x</code> is a list.
       </p>
-      <Field label="Function definitions" issues={issues.filter((i) => i.where === "functions")} className="wide" hint={offers.length ? offers.map((offer, n) => <span key={n}>{offer} </span>) : undefined}>
-        {(tie) => (
-          <textarea
-            {...tie} className="textarea code" rows={14} spellCheck={false} value={project.functions ?? ""}
-            onFocus={() => (same ? renames.focus(fields, "function") : renames.reset(fields))}
-            onChange={(event) => set({ ...project, functions: optional(event.target.value) })}
-          />
-        )}
-      </Field>
+      <p><LanguageGuide /></p>
+      <CodeText
+        label="Function definitions" mode="program" rows={14} project={project} value={shownText} className="wide"
+        issues={written.length ? own.map((i) => ({ ...i, line: i.line === undefined ? undefined : helpers.line(i.line) })) : own}
+        hint={offers.length ? offers.map((offer, n) => <span key={n}>{offer} </span>) : undefined}
+        onFocus={() => (same ? renames.focus(fields, "function") : renames.reset(fields))}
+        onChange={(functions) => (written.length ? (setTyped(functions), store(functions)) : set({ ...project, functions: optional(functions) }))}
+      />
+      {/* only while there is nothing: a start that works, so that the part does not open as an empty box */}
+      {shownText.trim() === "" && (
+        <p><button type="button" className="btn btn-secondary" onClick={() => (written.length ? store(EXAMPLE_FUNCTION) : set({ ...project, functions: EXAMPLE_FUNCTION }))}><Icon name="plus" />Insert an example</button></p>
+      )}
+      {written.map((w) => (
+        <section key={w.block.name}>
+          <div className="item-head">
+            <h4 className="item-title">Written on {w.owner}</h4>
+            <button type="button" className="btn btn-quiet btn-compact" onClick={() => go(w.page)}>Open {w.owner}<Icon name="chevron-right" /></button>
+          </div>
+          <Sample code={w.block.text.trimEnd()} />
+          <p className="hint">The Python code of {w.owner === "Objective" ? "the objective" : `the left side of ${w.owner.replace(/^Constraint/, "constraint")}`}. It is read only here: change it, or switch back to an expression, on its own page.</p>
+        </section>
+      ))}
     </section>
   );
 }
@@ -720,7 +1256,7 @@ export function FunctionsPanel(props: PanelProps) {
 // The drawing
 
 const DRAWINGS = [
-  { value: "", label: "No drawing" }, { value: "route", label: "A route through points" },
+  { value: "", label: "No visualization" }, { value: "route", label: "A route through points" },
   { value: "routes", label: "Several routes from one depot" },
   { value: "line", label: "A fitted line over data points" }, { value: "selection", label: "Which items are chosen" },
 ];
@@ -748,10 +1284,10 @@ export function ViewPanel({ project, set, issues }: PanelProps) {
   const change = (next: object) => set({ ...project, view: { ...view, ...next } as View });
   return (
     <section aria-labelledby="panel-heading">
-      <h3 id="panel-heading" tabIndex={-1}>Drawing</h3>
-      <p className="lead">A drawing shows a solution as a picture, while a run improves it and in its result. Without one, a solution is shown as a table.</p>
+      <Heading icon="route">Solution Visualization</Heading>
+      <p className="lead">A visualization shows a solution as a picture, while a run improves it and in its result. Without one, a solution is shown as a table.</p>
       <Field label="What to draw">
-        {(tie) => <Select {...tie} value={view?.kind ?? ""} options={DRAWINGS} onChange={(kind) => set({ ...project, view: start(kind) }, kind === "" ? "The drawing was removed." : undefined)} />}
+        {(tie) => <Select {...tie} value={view?.kind ?? ""} options={DRAWINGS} onChange={(kind) => set({ ...project, view: start(kind) }, kind === "" ? "The solution visualization was removed." : undefined)} />}
       </Field>
       <Problems issues={issues.filter((i) => i.where === "view" && !i.line)} />
       {view?.kind === "route" && (
@@ -773,6 +1309,11 @@ export function ViewPanel({ project, set, issues }: PanelProps) {
               {(tie) => <Num {...tie} value={view.depot} onChange={(depot) => change({ depot })} />}
             </Field>
             {distance("row of the two columns, the depot included")}
+            <Pick
+              label="Column with the demand" value={view.demand} options={columns} none="None, show no load"
+              hint="One value for each item, or one for each row with the depot. The drawing then gives the load of each route, in the unit of the column."
+              onChange={(demand) => change({ demand: optional(demand) })}
+            />
           </div>
         </>
       )}
@@ -782,8 +1323,8 @@ export function ViewPanel({ project, set, issues }: PanelProps) {
             <Pick label="Column along the bottom (x)" value={view.x} options={columns} onChange={(x) => change({ x })} />
             <Pick label="Column up the side (y)" value={view.y} options={columns} onChange={(y) => change({ y })} />
           </div>
-          <Text
-            label="Expression of the line" code className="wide" value={view.expression} issues={issues.filter((i) => i.where === "view" && i.line)}
+          <CodeText
+            label="Expression of the line" mode="line" project={project} className="wide" value={view.expression} issues={issues.filter((i) => i.where === "view" && i.line)}
             hint="It gives one value for each row of the x column, for example offset + gain * voltage."
             onChange={(expression) => change({ expression })}
           />

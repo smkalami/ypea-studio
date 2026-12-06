@@ -11,7 +11,7 @@
 // sums in index order.
 
 import { npSum } from "../numpy.ts";
-import { argsort, type Method } from "./common.ts";
+import { argsort, type Context, type Method } from "./common.ts";
 
 /**
  * Eigenvalues (ascending) and eigenvectors of the symmetric n by n matrix A (row-major), by
@@ -68,6 +68,115 @@ function reflect(x: number): number {
   return y > 1 ? 2 - y : y;
 }
 
+/**
+ * One run of CMA-ES with lambda `lam` and `mu` parents, from ypea's CMAES.initialize(): it evaluates
+ * the initial mean (x0, or a random one). `step(iter)` is ypea's iterate() at iteration `iter` of the run.
+ * IPOP-CMA-ES starts a new one at each restart.
+ */
+export function cmaesRun(ctx: Context, lam: number, mu: number, sigma0: number, x0: Float64Array | undefined) {
+  const { rng, evaluator: ev, dim: n } = ctx;
+  // Math.log differs from np.log in the last digit for some inputs (measured: for 3, so for
+  // every mu of 3 or more), and then the weights differ from ypea's in the last digit too.
+  const top = mu === Math.floor(lam / 2) ? Math.log((lam + 1) / 2) : Math.log(mu + 0.5);
+  const raw = Float64Array.from({ length: mu }, (_, i) => top - Math.log(i + 1));
+  const total = npSum(raw);
+  const weights = raw.map((x) => x / total);
+  const me = 1 / npSum(weights.map((x) => x * x));
+  const cc = (4 + me / n) / (n + 4 + (2 * me) / n);
+  const cs = (me + 2) / (n + me + 5);
+  const c1 = 2 / ((n + 1.3) * (n + 1.3) + me);
+  const cmu = Math.min(1 - c1, (2 * (0.25 + me + 1 / me - 2)) / ((n + 2) * (n + 2) + me));
+  const damps = 1 + 2 * Math.max(0, Math.sqrt((me - 1) / (n + 1)) - 1) + cs;
+  const chiN = Math.sqrt(n) * (1 - 1 / (4 * n) + 1 / (21 * n * n));
+
+  let mean = x0 ? x0.slice() : rng.fill(new Float64Array(n));
+  let sigma = sigma0;
+  const C = new Float64Array(n * n), ps = new Float64Array(n), pc = new Float64Array(n);
+  let B: Float64Array = new Float64Array(n * n), D: Float64Array = new Float64Array(n).fill(1);
+  for (let i = 0; i < n; i++) C[i * n + i] = B[i * n + i] = 1;
+  // the initial mean, so a best exists. ypea's self.pop is this, then each generation
+  let last = ev.evaluate(mean.slice());
+
+  const iterate = (iter: number) => {
+    // X = reflect(mean + (sigma * ((Z @ B) * D)) @ B.T), read from the left as Python does. This
+    // is the symmetric root B D B^T z, so a run does not depend on the signs or the basis of
+    // the eigenvectors, which differ between this decomposition and NumPy's.
+    const X = new Float64Array(lam * n), step = new Float64Array(n), z = new Float64Array(n);
+    for (let i = 0; i < lam; i++) {
+      for (let j = 0; j < n; j++) z[j] = rng.standardNormal();
+      for (let k = 0; k < n; k++) {
+        let w = 0;
+        for (let j = 0; j < n; j++) w += z[j] * B[j * n + k];
+        step[k] = sigma * (w * D[k]);
+      }
+      for (let j = 0; j < n; j++) {
+        let s = 0;
+        for (let k = 0; k < n; k++) s += step[k] * B[j * n + k];
+        X[i * n + j] = reflect(mean[j] + s);
+      }
+    }
+    const pop = (last = ev.evaluate(X));
+    const order = argsort(ev, pop).subarray(0, mu);
+
+    // steps actually taken (after reflection), and their weighted mean
+    const Y = new Float64Array(mu * n), yw = new Float64Array(n);
+    for (let r = 0; r < mu; r++) {
+      for (let j = 0; j < n; j++) {
+        Y[r * n + j] = (pop.X[order[r] * n + j] - mean[j]) / sigma;
+        yw[j] += weights[r] * Y[r * n + j];
+      }
+    }
+    mean = mean.map((m, j) => m + sigma * yw[j]);
+
+    // C^(-1/2) y_w = B D^-1 B^T y_w
+    const t = new Float64Array(n);
+    for (let k = 0; k < n; k++) {
+      let s = 0;
+      for (let j = 0; j < n; j++) s += B[j * n + k] * yw[j];
+      t[k] = s / D[k];
+    }
+    const a = Math.sqrt(cs * (2 - cs) * me);
+    let sq = 0;
+    for (let i = 0; i < n; i++) {
+      let s = 0;
+      for (let k = 0; k < n; k++) s += B[i * n + k] * t[k];
+      ps[i] = (1 - cs) * ps[i] + a * s;
+      sq += ps[i] * ps[i];
+    }
+    const psNorm = Math.sqrt(sq);
+    const hsig = psNorm / Math.sqrt(1 - (1 - cs) ** (2 * iter)) / chiN < 1.4 + 2 / (n + 1) ? 1 : 0;
+    const b = hsig * Math.sqrt(cc * (2 - cc) * me);
+    for (let j = 0; j < n; j++) pc[j] = (1 - cc) * pc[j] + b * yw[j];
+
+    const keep = 1 - c1 - cmu + c1 * ((1 - hsig) * cc * (2 - cc));
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        let rankMu = 0;
+        for (let r = 0; r < mu; r++) rankMu += weights[r] * Y[r * n + i] * Y[r * n + j];
+        C[i * n + j] = keep * C[i * n + j] + c1 * (pc[i] * pc[j]) + cmu * rankMu;
+      }
+    }
+    // the exponent stops at 700, as in ypea, so that exp cannot overflow
+    sigma = Math.min(sigma * Math.exp(Math.min((cs / damps) * (psNorm / chiN - 1), 700)), 1); // the whole search space is [0, 1]
+
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) C[i * n + j] = C[j * n + i] = (C[i * n + j] + C[j * n + i]) / 2;
+    }
+    const e = eigh(C, n);
+    B = e.vectors;
+    D = e.values.map((x) => Math.sqrt(Math.max(x, 1e-20)));
+  };
+  return {
+    step: iterate,
+    get pop() { return last; },
+    get mean() { return mean; },
+    get sigma() { return sigma; },
+    C, pc,
+    get B() { return B; },
+    get D() { return D; },
+  };
+}
+
 export const cmaes: Method = {
   id: "cmaes",
   name: "Covariance Matrix Adaptation Evolution Strategy",
@@ -85,102 +194,13 @@ export const cmaes: Method = {
     sigma0: { kind: "number", default: 0.3, min: 1e-9, max: 1e6, help: "Initial step size, in code units (the search space is [0, 1] per code)." },
   },
   start(ctx) {
-    const { rng, evaluator: ev, dim: n } = ctx;
+    const n = ctx.dim;
     const lam = (ctx.settings.pop_size as number | null) ?? 4 + Math.floor(3 * Math.log(n));
     const mu = (ctx.settings.mu as number | null) ?? Math.floor(lam / 2);
     if (mu > lam) throw new Error(`${cmaes.name}: "mu" must not exceed the population size (${lam})`);
-
-    // Math.log differs from np.log in the last digit for some inputs (measured: for 3, so for
-    // every mu of 3 or more), and then the weights differ from ypea's in the last digit too.
-    const top = mu === Math.floor(lam / 2) ? Math.log((lam + 1) / 2) : Math.log(mu + 0.5);
-    const raw = Float64Array.from({ length: mu }, (_, i) => top - Math.log(i + 1));
-    const total = npSum(raw);
-    const weights = raw.map((x) => x / total);
-    const me = 1 / npSum(weights.map((x) => x * x));
-    const cc = (4 + me / n) / (n + 4 + (2 * me) / n);
-    const cs = (me + 2) / (n + me + 5);
-    const c1 = 2 / ((n + 1.3) * (n + 1.3) + me);
-    const cmu = Math.min(1 - c1, (2 * (0.25 + me + 1 / me - 2)) / ((n + 2) * (n + 2) + me));
-    const damps = 1 + 2 * Math.max(0, Math.sqrt((me - 1) / (n + 1)) - 1) + cs;
-    const chiN = Math.sqrt(n) * (1 - 1 / (4 * n) + 1 / (21 * n * n));
-
-    let mean = rng.fill(new Float64Array(n));
-    let sigma = ctx.settings.sigma0 as number;
-    const C = new Float64Array(n * n), ps = new Float64Array(n), pc = new Float64Array(n);
-    let B: Float64Array = new Float64Array(n * n), D: Float64Array = new Float64Array(n).fill(1);
-    for (let i = 0; i < n; i++) C[i * n + i] = B[i * n + i] = 1;
-    ev.evaluate(mean.slice()); // the initial mean, so a best exists
+    const run = cmaesRun(ctx, lam, mu, ctx.settings.sigma0 as number, ctx.x0);
+    ctx.population = () => run.pop;
     let iter = 0;
-
-    return () => {
-      iter++;
-      // X = reflect(mean + (sigma * ((Z @ B) * D)) @ B.T), read from the left as Python does. This
-      // is the symmetric root B D B^T z, so a run does not depend on the signs or the basis of
-      // the eigenvectors, which differ between this decomposition and NumPy's.
-      const X = new Float64Array(lam * n), step = new Float64Array(n), z = new Float64Array(n);
-      for (let i = 0; i < lam; i++) {
-        for (let j = 0; j < n; j++) z[j] = rng.standardNormal();
-        for (let k = 0; k < n; k++) {
-          let w = 0;
-          for (let j = 0; j < n; j++) w += z[j] * B[j * n + k];
-          step[k] = sigma * (w * D[k]);
-        }
-        for (let j = 0; j < n; j++) {
-          let s = 0;
-          for (let k = 0; k < n; k++) s += step[k] * B[j * n + k];
-          X[i * n + j] = reflect(mean[j] + s);
-        }
-      }
-      const pop = ev.evaluate(X);
-      const order = argsort(ev, pop).subarray(0, mu);
-
-      // steps actually taken (after reflection), and their weighted mean
-      const Y = new Float64Array(mu * n), yw = new Float64Array(n);
-      for (let r = 0; r < mu; r++) {
-        for (let j = 0; j < n; j++) {
-          Y[r * n + j] = (pop.X[order[r] * n + j] - mean[j]) / sigma;
-          yw[j] += weights[r] * Y[r * n + j];
-        }
-      }
-      mean = mean.map((m, j) => m + sigma * yw[j]);
-
-      // C^(-1/2) y_w = B D^-1 B^T y_w
-      const t = new Float64Array(n);
-      for (let k = 0; k < n; k++) {
-        let s = 0;
-        for (let j = 0; j < n; j++) s += B[j * n + k] * yw[j];
-        t[k] = s / D[k];
-      }
-      const a = Math.sqrt(cs * (2 - cs) * me);
-      let sq = 0;
-      for (let i = 0; i < n; i++) {
-        let s = 0;
-        for (let k = 0; k < n; k++) s += B[i * n + k] * t[k];
-        ps[i] = (1 - cs) * ps[i] + a * s;
-        sq += ps[i] * ps[i];
-      }
-      const psNorm = Math.sqrt(sq);
-      const hsig = psNorm / Math.sqrt(1 - (1 - cs) ** (2 * iter)) / chiN < 1.4 + 2 / (n + 1) ? 1 : 0;
-      const b = hsig * Math.sqrt(cc * (2 - cc) * me);
-      for (let j = 0; j < n; j++) pc[j] = (1 - cc) * pc[j] + b * yw[j];
-
-      const keep = 1 - c1 - cmu + c1 * ((1 - hsig) * cc * (2 - cc));
-      for (let i = 0; i < n; i++) {
-        for (let j = 0; j < n; j++) {
-          let rankMu = 0;
-          for (let r = 0; r < mu; r++) rankMu += weights[r] * Y[r * n + i] * Y[r * n + j];
-          C[i * n + j] = keep * C[i * n + j] + c1 * (pc[i] * pc[j]) + cmu * rankMu;
-        }
-      }
-      // the exponent stops at 700, as in ypea, so that exp cannot overflow
-      sigma = Math.min(sigma * Math.exp(Math.min((cs / damps) * (psNorm / chiN - 1), 700)), 1); // the whole search space is [0, 1]
-
-      for (let i = 0; i < n; i++) {
-        for (let j = i + 1; j < n; j++) C[i * n + j] = C[j * n + i] = (C[i * n + j] + C[j * n + i]) / 2;
-      }
-      const e = eigh(C, n);
-      B = e.vectors;
-      D = e.values.map((x) => Math.sqrt(Math.max(x, 1e-20)));
-    };
+    return () => run.step(++iter);
   },
 };

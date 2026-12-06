@@ -1194,6 +1194,99 @@
      "seed": 72
     }
    }
+  },
+  {
+   "name": "constrained_three_bar_truss",
+   "ypea": {
+    "class": "PSO",
+    "kwargs": {
+     "pop_size": 20
+    }
+   },
+   "scales": [
+    1.6069699311880172,
+    1.4876284912916604,
+    0.7974895201699894
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "Three-bar truss",
+    "data": [
+     {
+      "name": "l",
+      "kind": "number",
+      "value": 100,
+      "unit": "cm"
+     },
+     {
+      "name": "P",
+      "kind": "number",
+      "value": 2,
+      "unit": "kN/cm²"
+     },
+     {
+      "name": "sigma",
+      "kind": "number",
+      "value": 2,
+      "unit": "kN/cm²"
+     }
+    ],
+    "variables": [
+     {
+      "name": "x1",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 1,
+      "unit": "cm²"
+     },
+     {
+      "name": "x2",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 1,
+      "unit": "cm²"
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "(2 * ops.sqrt(2) * x1 + x2) * l",
+     "unit": "cm³"
+    },
+    "constraints": [
+     {
+      "name": "Stress of bar 1",
+      "left": "(ops.sqrt(2) * x1 + x2) / (ops.sqrt(2) * (x1 * x1) + 2 * x1 * x2) * P",
+      "op": "<=",
+      "right": "sigma",
+      "unit": "kN/cm²"
+     },
+     {
+      "name": "Stress of bar 2",
+      "left": "x2 / (ops.sqrt(2) * (x1 * x1) + 2 * x1 * x2) * P",
+      "op": "<=",
+      "right": "sigma",
+      "unit": "kN/cm²"
+     },
+     {
+      "name": "Stress of bar 3",
+      "left": "1 / (x1 + ops.sqrt(2) * x2) * P",
+      "op": "<=",
+      "right": "sigma",
+      "unit": "kN/cm²"
+     }
+    ],
+    "run": {
+     "method": "pso",
+     "settings": {
+      "pop_size": 20
+     },
+     "budget": 3000,
+     "seed": 44
+    }
+   }
   }
  ]
 }

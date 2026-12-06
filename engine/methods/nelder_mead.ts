@@ -22,8 +22,11 @@ export const nelderMead: Method = {
     const { reflection, expansion, contraction, shrink, initial_step: step, restart_tol: tol } = ctx.settings as Record<string, number>;
     if (!(expansion > reflection)) throw new Error("Nelder-Mead Simplex: \"expansion\" must be greater than \"reflection\"");
 
+    // the first start is from x0 when the run has one, and every restart is random
+    let start = ctx.x0;
     const begin = (): Population => {
-      const x0 = rng.fill(new Float64Array(dim)), X = new Float64Array((dim + 1) * dim);
+      const x0 = start ?? rng.fill(new Float64Array(dim)), X = new Float64Array((dim + 1) * dim);
+      start = undefined;
       for (let i = 0; i <= dim; i++) X.set(x0, i * dim);
       for (let i = 0; i < dim; i++) X[(i + 1) * dim + i] += x0[i] + step > 1 ? -step : step;
       return ev.evaluate(X);
@@ -33,6 +36,7 @@ export const nelderMead: Method = {
     const better = (a: Population, b: Population, i: number) => ev.better(a.F[0], a.V[0], b.F[i], b.V[i]);
 
     let pop = begin();
+    ctx.population = () => pop;
     return () => {
       const s = take(pop, argsort(ev, pop), dim), X = s.X;
       // np.linalg.norm(axis=1) is the square root of a pairwise sum of squares

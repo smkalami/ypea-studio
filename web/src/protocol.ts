@@ -5,13 +5,16 @@
 // This file has no browser code, so it is tested in Node.
 
 import { LanguageError } from "../../engine/lang/index.ts";
+import { checkConstruction, type ConstructionOptions, resolveHeuristic } from "../../engine/construction.ts";
 import { METHODS, resolveSettings } from "../../engine/methods/index.ts";
+import { makeVariable } from "../../engine/variables.ts";
 import { buildCurve, buildProblem, parseProject, type PlainSolution, type Project } from "../../engine/project.ts";
-import { randomCandidate, runProject, testCandidate, type Inspection, type Progress, type RunResult } from "../../engine/run.ts";
-import { exportPython } from "../../export/python.ts";
+import { randomCandidate, runProject, testCandidate, type Inspection, type Member, type Progress, type RunResult } from "../../engine/run.ts";
+import { exportExperimentPython, exportPython, type ExperimentSpec } from "../../export/python.ts";
 import { solutionFigure } from "../../export/figures/build.ts";
 import { figureSvg } from "../../export/figures/figure.ts";
-import { reportHtml, type ReportInput } from "../../export/report.ts";
+import { experimentReportHtml, type ExperimentReportInput, reportHtml, type ReportInput } from "../../export/report.ts";
+import { helpersOf, linesOf, writtenOn } from "./names.ts";
 
 /**
  * Page to run worker. A worker does one run at a time. Cancel is `worker.terminate()`, so it
@@ -19,10 +22,14 @@ import { reportHtml, type ReportInput } from "../../export/report.ts";
  */
 export type RunRequest = { type: "run"; project: unknown; runIndex?: number; quiet?: boolean };
 
-/** Run worker to page. `result` or `error` comes once and is the last message. `curve` is the fitted line of a line view. */
+/**
+ * Run worker to page. `result` or `error` comes once and is the last message. `curve` is the fitted
+ * line of a line view. `population` is what the solver kept at the end, sent apart from the result
+ * so that the files written from a result do not carry it. A quiet run sends none.
+ */
 export type RunMessage =
   | { type: "progress"; progress: Progress; curve?: number[] }
-  | { type: "result"; result: RunResult; curve?: number[] }
+  | { type: "result"; result: RunResult; curve?: number[]; population?: Member[] }
   | { type: "error"; message: string };
 
 /**
@@ -35,6 +42,8 @@ export type HelpRequest =
   | { type: "test"; project: unknown; solution: PlainSolution }
   | { type: "random"; project: unknown; seed: number }
   | { type: "python"; project: unknown; result: RunResult }
+  | { type: "experiment-python"; project: unknown; experiment: ExperimentSpec }
+  | { type: "experiment-report"; input: Omit<ExperimentReportInput, "project"> & { project: unknown } }
   | { type: "report"; input: Omit<ReportInput, "project"> & { project: unknown } }
   | { type: "drawing"; project: unknown; solution: PlainSolution; curve?: number[] };
 
@@ -49,6 +58,8 @@ export interface Issue {
   /** For code: the line and column, both from 1. */
   line?: number;
   column?: number;
+  /** Set when the problem is only a next step of a project that is not finished yet, such as "Add a variable". It is said as that step, not as a fault. */
+  step?: string;
 }
 
 export type HelpReply =
@@ -74,8 +85,9 @@ export function handleRun(request: RunRequest, post: (message: RunMessage) => vo
         return {};
       }
     };
-    const result = runProject(project, {
+    const { population, ...result } = runProject(project, {
       runIndex: request.runIndex,
+      population: !request.quiet,
       onProgress: request.quiet ? undefined : (progress) => {
         const now = performance.now();
         if (now - last < minIntervalMs) return;
@@ -83,7 +95,7 @@ export function handleRun(request: RunRequest, post: (message: RunMessage) => vo
         post({ type: "progress", progress, ...drawn(progress.best.solution) });
       },
     });
-    post({ type: "result", result, ...drawn(result.best.solution) });
+    post({ type: "result", result, ...drawn(result.best.solution), ...(population ? { population } : {}) });
   } catch (error) {
     post({ type: "error", message: messageOf(error) });
   }
@@ -141,7 +153,7 @@ export function locate(message: string, json: unknown): string {
 export function checkProject(json: unknown): Issue[] {
   // an unfinished project gets a plain next step instead of the file format's wording
   if (isObject(json) && Array.isArray(json.variables) && json.variables.length === 0) {
-    return [{ where: "variables", message: "Add at least one variable." }];
+    return [{ where: "variables", message: "Add at least one variable.", step: "Add a variable" }];
   }
   let project: Project;
   const issues: Issue[] = [];
@@ -153,7 +165,7 @@ export function checkProject(json: unknown): Issue[] {
       break;
     } catch (error) {
       const message = messageOf(error), where = locate(message, copy);
-      issues.push({ where, message: message.replace(/^Project file: /, "") });
+      issues.push(boundsIssue(where, message, copy) ?? { where, message: message.replace(/^Project file: /, "") });
       // The drawing, the baseline and the reference only show or compare. When one of them is what
       // fails, for example after a column it names was removed, it is set aside and the check goes
       // on, so that the expressions that lost the same name show their own problem too.
@@ -165,13 +177,22 @@ export function checkProject(json: unknown): Issue[] {
     try {
       const method = Object.hasOwn(METHODS, setup.method) ? METHODS[setup.method] : undefined;
       if (!method) throw new Error(`Unknown solver "${setup.method}".`);
-      resolveSettings(method, setup.settings);
+      const settings = resolveSettings(method, setup.settings);
+      if (method.discrete) checkConstruction(project.variables, method.name);
+      // the data that the heuristic names, with a shape that one variable takes
+      if (method.params.heuristic && settings.heuristic !== null) {
+        resolveHeuristic(settings.heuristic, project.data, project.variables.map(makeVariable), settings as unknown as ConstructionOptions);
+      }
+      // a baseline that no longer fits has its own problem above, with its fix
+      if (setup.settings.x0 === "baseline" && isObject(json) && json.baseline === undefined) {
+        throw new Error(`Starting from the baseline ("x0") needs a baseline. Store one under Test a Candidate, or turn the start from the baseline off.`);
+      }
     } catch (error) {
       issues.push({ where: `experiment.${setup.id}`, message: messageOf(error) });
     }
   }
   if (project.objective.source.trim() === "") {
-    issues.push({ where: "objective", message: "Write what to minimize or maximize, or use a preset." });
+    issues.push({ where: "objective", message: "Write what to minimize or maximize, or use a preset.", step: "Write the objective" });
     project.objective.source = "0";
   }
 
@@ -199,10 +220,18 @@ export function checkProject(json: unknown): Issue[] {
         break;
       }
       const field = fields.get(error.field);
+      // A problem in the function that the objective or a constraint is written as belongs to that page, at its line in that function (S6.2).
+      // The other functions are shown without those, so a line there is counted without them.
+      const text = project.functions ?? "", written = field ? [] : writtenOn(project);
+      const owner = error.line === undefined ? undefined : written.find((w) => {
+        const { first, count } = linesOf(text, w.block);
+        return error.line! >= first && error.line! < first + count;
+      });
+      const line = error.line === undefined ? undefined : owner ? error.line - linesOf(text, owner.block).first + 1 : field ? error.line : helpersOf(text, written).line(error.line);
       issues.push({
-        where: field?.where ?? "functions",
+        where: field?.where ?? owner?.where ?? "functions",
         message: error.message.replace(/^In .*?, line \d+, column \d+: /, ""),
-        line: error.line,
+        line,
         column: error.column,
       });
       // a problem in the functions hides everything that uses them
@@ -214,12 +243,27 @@ export function checkProject(json: unknown): Issue[] {
   return issues;
 }
 
+/**
+ * The engine's "upper bound is below lower bound" of a variable with one pair of limits, said with
+ * the names of the fields and put at the field of the lowest value ("Lowest value must be 10 or less").
+ * Limits of a list keep the engine's words: their grid names the row itself.
+ */
+function boundsIssue(where: string, message: string, json: unknown): Issue | undefined {
+  const at = where.match(/^variable\.(\d+)$/);
+  if (!at || !/upper bound is below lower bound/.test(message) || !isObject(json)) return undefined;
+  const v = list(json.variables)[Number(at[1])];
+  if (typeof v?.lb !== "number" || typeof v?.ub !== "number") return undefined;
+  return { where: `${where}.lb`, message: `Lowest value must be ${String(Number(v.ub.toPrecision(6)))} or less.` };
+}
+
 /** The helper worker's side: one request, one reply. */
 export function handleHelp(request: HelpRequest): HelpReply {
   try {
     if (request.type === "check") return { type: "checked", issues: checkProject(request.project) };
     if (request.type === "report") return { type: "text", text: reportHtml({ ...request.input, project: parseProject(request.input.project) }) };
+    if (request.type === "experiment-report") return { type: "text", text: experimentReportHtml({ ...request.input, project: parseProject(request.input.project) }) };
     const project = parseProject(request.project);
+    if (request.type === "experiment-python") return { type: "text", text: exportExperimentPython(project, request.experiment) };
     if (request.type === "python") return { type: "text", text: exportPython(project, request.result) };
     // empty when the project has no drawing, or none that can be drawn
     if (request.type === "drawing") {
@@ -249,6 +293,8 @@ export interface WorkerLike {
 }
 
 export const TIME_LIMIT_MS = 5000;
+/** How long a helper's script may take to load before the check gives up. */
+export const LOAD_LIMIT_MS = 60_000;
 export const tooLong = (limitMs: number) =>
   `This takes too long, so it was stopped after ${limitMs / 1000} seconds. Look for a loop over a very large range in the functions.`;
 
@@ -263,8 +309,14 @@ export function ask(worker: WorkerLike, request: HelpRequest, limitMs = TIME_LIM
       worker.terminate();
       resolve(reply);
     };
-    const timer = setTimeout(() => end({ type: "error", message: tooLong(limitMs) }), limitMs);
-    worker.onmessage = (event) => end(event.data);
+    // The time limit is for the code, so it starts when the worker has loaded and taken the request ("started").
+    // On a slow computer the script alone can take seconds to load, and ending it then would blame the user's code.
+    let timer = setTimeout(() => end({ type: "error", message: "The check could not start: its script did not load." }), LOAD_LIMIT_MS);
+    worker.onmessage = (event) => {
+      if (event.data?.type !== "started") return end(event.data);
+      clearTimeout(timer);
+      timer = setTimeout(() => end({ type: "error", message: tooLong(limitMs) }), limitMs);
+    };
     worker.onerror = (event) => end({ type: "error", message: `The check could not run. ${event.message ?? ""}`.trim() });
     worker.postMessage(request);
   });

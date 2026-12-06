@@ -1,0 +1,54 @@
+/* The gallery of benchmark functions (Benchmarks.tsx). The landscapes use the colors of the
+   viridis map, --map-1 (lowest) to --map-9 (highest), the same in both themes, because the
+   picture carries its own ground. Lines and the mark of the minimum use --map-ink. */
+.gallery-controls { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-sm); }
+.gallery-controls .segmented { flex-wrap: wrap; }
+.gallery-scale { display: flex; align-items: center; gap: var(--space-xs); font-size: var(--text-sm); color: var(--ink-3); }
+.gallery-scale svg { inline-size: var(--field-narrow); block-size: var(--space-sm); border-radius: var(--radius-xs); }
+/* A card of the gallery is compact (owner, 2026-12-06): a small picture beside the name and one line, and the closed
+   Formula under both. Placed after the link, the Formula is drawn above its stretched area, so a click opens the Formula and not the project. */
+.gallery .card { grid-template-columns: var(--space-2xl) minmax(0, 1fr); column-gap: var(--space-sm); align-items: center; }
+.gallery .card > svg { grid-row: 1 / span 2; inline-size: var(--space-2xl); block-size: var(--space-2xl); border-radius: var(--radius-sm); }
+.gallery .card > .disclosure { grid-column: 1 / -1; position: relative; }
+/* inside a card the Formula is the house disclosure drawn quietly: no frame of its own, a compact line in the size of the card's text */
+.gallery .card > .disclosure { border: 0; }
+.gallery .card > .disclosure > summary { min-block-size: var(--control-h-compact); padding-inline: var(--space-xs); margin-inline: calc(var(--space-xs) * -1); color: var(--ink-2); font-size: var(--text-sm); font-weight: var(--weight-medium); }
+.gallery .card > .disclosure > .disclosure-body { padding-inline: 0; }
+.gallery .card math { display: block; max-inline-size: 100%; overflow-x: auto; overflow-y: hidden; padding-block: var(--space-2xs); color: var(--ink); font-size: var(--text-base); }
+/* A long formula breaks into lines (benchmarks.ts): a line that goes on with the one above is indented,
+   and the definition of a helper (g, w, S) steps back, so that the eye finds f first. */
+.gallery .card math.formula-more { padding-inline-start: var(--space-md); padding-block-start: 0; }
+.gallery .card math.formula-helper { color: var(--ink-3); }
+/* one toolbar line: the search takes the room of a field, and the choices stand beside it */
+.gallery-search { flex: 0 1 var(--field); }
+/* A card of several objectives is not a link: its name, then the mark of the version that will solve it, where the chevron of a link would be. */
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); min-block-size: var(--line-lg); }
+
+.map-1 { fill: var(--map-1); }
+.map-2 { fill: var(--map-2); }
+.map-3 { fill: var(--map-3); }
+.map-4 { fill: var(--map-4); }
+.map-5 { fill: var(--map-5); }
+.map-6 { fill: var(--map-6); }
+.map-7 { fill: var(--map-7); }
+.map-8 { fill: var(--map-8); }
+.map-9 { fill: var(--map-9); }
+.map-lines { fill: none; stroke: var(--map-ink); stroke-opacity: 0.35; }
+.map-mark { fill: var(--map-9); stroke: var(--map-ink); }
+
+/* "View Front" on a card of several objectives takes its own line under the name, before the Formula. */
+.gallery .card > .btn { grid-column: 1 / -1; justify-self: start; }
+/* The front viewer: the dialog is as wide as a figure at its largest, and the 3-D view takes a drag instead of a scroll. */
+.dialog:has(.front-view) { inline-size: min(calc(var(--figure-max) + 2 * var(--space-md)), calc(100vw - 2 * var(--gutter))); }
+.front-view { display: grid; gap: var(--space-sm); }
+.front-view > .segmented { justify-self: start; }
+.front-turn { display: grid; gap: var(--space-xs); }
+.front-turn .drawing-box { touch-action: none; cursor: grab; }
+.front-turn .drawing-box:active { cursor: grabbing; }
+
+/* A card of the problem library (ProblemLibrary.tsx): the icon of its type before the name, in the accent, and the chevron at the end. */
+.problem-types .card-link { justify-content: flex-start; }
+.problem-types .card-link > .icon:first-child { color: var(--accent-ink); }
+.problem-types .card-title { flex: 1; }
+/* the dialog of a problem type: its sentence, its fields and its buttons under each other, with room between them */
+.generate { display: grid; gap: var(--space-sm); }

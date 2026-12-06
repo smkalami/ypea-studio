@@ -9,7 +9,7 @@ import benchmark from "../../examples/benchmark.json" with { type: "json" };
 import knapsack from "../../examples/knapsack.json" with { type: "json" };
 import linefit from "../../examples/linefit.json" with { type: "json" };
 import tsp from "../../examples/tsp.json" with { type: "json" };
-import { ask, checkProject, handleHelp, handleRun, locate, type RunMessage, tooLong, type WorkerLike } from "./protocol.ts";
+import { ask, checkProject, handleHelp, handleRun, type HelpRequest, locate, type RunMessage, tooLong, type WorkerLike } from "./protocol.ts";
 
 test("every worked example passes the check", () => {
   for (const example of [benchmark, linefit, knapsack, tsp, assignment]) {
@@ -31,9 +31,18 @@ test("a language problem names its field, line and column, and every field shows
 
   // a problem in the functions is one problem, with its line
   const withFunctions: any = structuredClone(knapsack);
-  withFunctions.functions = "def total(a):\n    return sum(a)\n\ndef broken(a):\n    while True:\n        return 1\n";
+  withFunctions.functions = "def total(a):\n    return sum(a)\n\ndef broken(a):\n    try:\n        return 1\n";
   const [only, ...rest] = checkProject(withFunctions);
   assert.deepEqual([only.where, only.line, rest.length], ["functions", 5, 0]);
+
+  // a problem in the function that the objective is written as names the Objective, at its line in that function (S6.2),
+  // and a problem in another function is counted at its line in Functions, which does not show the objective's function
+  const onObjective: any = structuredClone(knapsack);
+  onObjective.functions = "def objective(take):\n    total = 0\n    try:\n        return 1\n";
+  onObjective.objective.source = "objective(take)";
+  assert.deepEqual(checkProject(onObjective).map((i) => [i.where, i.line]), [["objective", 3]]);
+  onObjective.functions = "def objective(take):\n    return sum(take)\n\ndef helper(a):\n    try:\n        return 1\n";
+  assert.deepEqual(checkProject(onObjective).map((i) => [i.where, i.line]), [["functions", 2]]);
 
   // the expression of the drawing is code too
   const fit: any = structuredClone(linefit);
@@ -76,7 +85,8 @@ test("a problem of the project file is placed on the part of the editor it belon
     return issues[0].where;
   };
   assert.equal(where(linefit, (p) => (p.variables[1].lb = "low")), "variable.1.lb");
-  assert.equal(where(linefit, (p) => (p.variables[1].ub = -1)), "variable.1");
+  // limits the wrong way round are put at the field of the lowest value (actions J1.4)
+  assert.equal(where(linefit, (p) => (p.variables[1].ub = -1)), "variable.1.lb");
   assert.equal(where(linefit, (p) => (p.variables[1].name = "voltage")), "variable.1.name");
   assert.equal(where(linefit, (p) => (p.variables[0].name = "sum")), "variable.0.name");
   assert.equal(where(linefit, (p) => (p.variables[0].name = "my offset")), "variable.0.name");
@@ -150,13 +160,29 @@ test("an answer in time is passed on, and the worker is ended", async () => {
   assert.equal(ended, 2);
 });
 
+test("the time limit counts from the moment the helper has loaded, so a slow load is not blamed on the code", async () => {
+  let ended = 0;
+  const slow: WorkerLike = {
+    onmessage: null, onerror: null, terminate: () => void ended++,
+    // the script takes 300 ms to load, then the check itself 100 ms: more than the limit of 200 ms in all, but within it after the load
+    postMessage(request) {
+      setTimeout(() => this.onmessage!({ data: { type: "started" } }), 300);
+      setTimeout(() => this.onmessage!({ data: handleHelp(request as HelpRequest) }), 400);
+    },
+  };
+  const reply = await ask(slow, { type: "check", project: benchmark }, 200);
+  assert.equal(reply.type, "checked");
+  assert.equal(ended, 1);
+});
+
 test("code that never ends is stopped at the time limit, by ending a real worker", async () => {
-  // a real thread in a loop that nothing but terminate() can stop
-  const thread = new Worker("for (;;) {}", { eval: true });
+  // a real thread that takes the request, says so as the helper does, and loops so that nothing but terminate() can stop it
+  const thread = new Worker(`const { parentPort } = require("node:worker_threads"); parentPort.on("message", () => { parentPort.postMessage({ type: "started" }); for (;;) {} });`, { eval: true });
   let exited = false;
   const gone = new Promise<void>((resolve) => thread.once("exit", () => resolve(void (exited = true))));
   await new Promise((resolve) => thread.once("online", resolve));
   const worker: WorkerLike = { onmessage: null, onerror: null, terminate: () => thread.terminate(), postMessage: (message) => thread.postMessage(message) };
+  thread.on("message", (data) => worker.onmessage?.({ data }));
   const started = performance.now();
   const reply = await ask(worker, { type: "check", project: benchmark }, 200);
   const took = performance.now() - started;

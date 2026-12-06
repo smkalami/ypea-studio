@@ -1,13 +1,13 @@
 // The Test part: a candidate typed by hand, taken from the baseline or drawn at random, and
 // what the problem says about it. Also the two comparison values of a project: the baseline
-// (the solution in use today) and the reference (a known answer).
+// (a solution that the user already has) and the reference solution.
 
 import { useState } from "react";
 import type { PlainSolution, Project } from "../../engine/project.ts";
 import type { Inspection } from "../../engine/run.ts";
 import type { VariableSpec } from "../../engine/variables.ts";
-import { breach, type ConstraintSeen, ruleWords } from "../../export/report.ts";
-import { show, withUnit } from "./draft.ts";
+import { breach, type ConstraintSeen, isNotFinite, NOT_FINITE, ruleWords } from "../../export/report.ts";
+import { count, resizedReference, show, withUnit } from "./draft.ts";
 import { Drawing } from "./Drawing.tsx";
 import type { HelpReply, HelpRequest, Issue } from "./protocol.ts";
 import { Alert, Checkbox } from "./ui/controls.tsx";
@@ -104,7 +104,7 @@ export function CandidatePanel({ project, set, issues, texts, setTexts, outcome,
     setBusy(false);
     if (reply.type === "tested") {
       setOutcome({ solution, inspection: reply.inspection, curve: reply.curve });
-      say(`Candidate tested. Objective ${withUnit(reply.inspection.objective, unit)}. ${reply.inspection.feasible ? verdict(reply.inspection.checks) : "A constraint is broken."}`);
+      say(`Candidate tested. Objective ${withUnit(reply.inspection.objective, unit)}.${isNotFinite(reply.inspection.objective) ? ` ${NOT_FINITE}` : ""} ${reply.inspection.feasible ? verdict(reply.inspection.checks) : "A constraint is broken."}`);
       return solution;
     }
     const failure = reply.type === "error" ? reply.message.replace(/^Project file: /, "") : "The test gave no answer.";
@@ -117,17 +117,29 @@ export function CandidatePanel({ project, set, issues, texts, setTexts, outcome,
     setTexts(next);
     void test(next);
   };
-  const random = async () => {
-    const { baseline, reference, ...rest } = project;
-    const reply = await help({ type: "random", project: rest, seed: crypto.getRandomValues(new Uint32Array(1))[0] });
-    if (reply.type === "candidate") fill(reply.solution);
-    else setOutcome({ failure: reply.type === "error" ? reply.message.replace(/^Project file: /, "") : "No candidate was drawn." });
-  };
   const type = (name: string, text: string) => {
     setTexts({ ...texts, [name]: text });
     setOutcome(undefined);
   };
-  const reference = project.reference;
+  /**
+   * Draws a random candidate in the engine, from a new seed. Without a name every value is
+   * replaced and tested. With one, only that variable takes its drawn value, and the others keep
+   * what was typed: each variable is drawn from its own codes, so its value alone is a fair draw.
+   */
+  const random = async (name?: string) => {
+    const { baseline, reference, ...rest } = project;
+    const reply = await help({ type: "random", project: rest, seed: crypto.getRandomValues(new Uint32Array(1))[0] });
+    if (reply.type !== "candidate") return setOutcome({ failure: reply.type === "error" ? reply.message.replace(/^Project file: /, "") : "No candidate was drawn." });
+    if (name === undefined) return fill(reply.solution);
+    type(name, candidateTexts({ [name]: reply.solution[name] })[name]);
+    say(`A random value of ${name} was drawn.`);
+  };
+  const draw = (name: string) => (
+    <button type="button" className="btn btn-quiet btn-compact beside-field" aria-label={`Draw ${name} at random`} onClick={() => void random(name)}>
+      <Icon name="solver-random" />Random
+    </button>
+  );
+  const reference = project.reference, resized = resizedReference(project);
   const setReference = (next: NonNullable<Project["reference"]>, note?: string) => {
     const { reference: old, ...rest } = project;
     set(next.objective === undefined && next.solution === undefined ? rest : { ...rest, reference: next }, note);
@@ -135,10 +147,10 @@ export function CandidatePanel({ project, set, issues, texts, setTexts, outcome,
 
   return (
     <section aria-labelledby="panel-heading">
-      <h3 id="panel-heading" tabIndex={-1}>Test a candidate</h3>
+      <h3 id="panel-heading" tabIndex={-1}>Test a Candidate</h3>
       <p className="lead">
         Test one solution before any run. Its objective value and each constraint show whether the problem says what you mean.
-        Positions start at 0.
+        Type the values, draw all of them at random, or draw one variable with its Random button and type the others. Positions start at 0.
       </p>
       {blocked.length > 0 && <Alert kind="warning"><strong>Fix this first:</strong> {blocked[0].message}</Alert>}
       {project.variables.length === 0 && <p className="empty">The project has no variables yet. Add one under Variables, then test a candidate here.</p>}
@@ -159,32 +171,36 @@ export function CandidatePanel({ project, set, issues, texts, setTexts, outcome,
                   <label key={i} className="check"><Checkbox checked={values[i] === 1} onChange={() => toggle(i)} />{i}</label>
                 ))}
               </div>
+              <div>{draw(v.name)}</div>
             </fieldset>
           );
         }
         return (
-          <Field key={v.name} label={label} hint={valuesHint(v)} className={layout === "number" ? "" : "wide"}>
-            {(tie) => layout === "rows" || layout === "groups"
-              ? <textarea {...tie} className="textarea code" rows={Math.min(8, Math.max(2, Number(v.k ?? v.shape?.[0]) || 2))} spellCheck={false} value={text} onChange={(event) => type(v.name, event.target.value)} />
-              : <input {...tie} type="text" className="input code" autoComplete="off" spellCheck={false} value={text} onChange={(event) => type(v.name, event.target.value)} />}
-          </Field>
+          <div className="row" key={v.name}>
+            <Field label={label} hint={valuesHint(v)} className={layout === "number" ? "" : "grow"}>
+              {(tie) => layout === "rows" || layout === "groups"
+                ? <textarea {...tie} className="textarea code" rows={Math.min(8, Math.max(2, Number(v.k ?? v.shape?.[0]) || 2))} spellCheck={false} value={text} onChange={(event) => type(v.name, event.target.value)} />
+                : <input {...tie} type="text" className="input code" autoComplete="off" spellCheck={false} value={text} onChange={(event) => type(v.name, event.target.value)} />}
+            </Field>
+            {draw(v.name)}
+          </div>
         );
       })}
 
       <div className="row actions">
-        <button type="button" className="btn btn-secondary" aria-busy={busy || undefined} onClick={() => !busy && void test()}><Icon name="check" />Test this candidate</button>
-        {project.baseline && <button type="button" className="btn btn-quiet" onClick={() => fill(project.baseline!.solution)}>Fill from the baseline</button>}
-        <button type="button" className="btn btn-quiet" onClick={() => void random()}>Fill with a random candidate</button>
+        <button type="button" className="btn btn-secondary" aria-busy={busy || undefined} onClick={() => !busy && void test()}><Icon name="check" />Test This Candidate</button>
+        {project.baseline && <button type="button" className="btn btn-quiet" onClick={() => fill(project.baseline!.solution)}>Fill From the Baseline</button>}
+        <button type="button" className="btn btn-quiet" onClick={() => void random()}><Icon name="solver-random" />Fill With a Random Candidate</button>
         {busy && <span className="hint">Testing.</span>}
       </div>
 
       {outcome && "failure" in outcome && <Alert kind="danger" role="alert"><strong>Problem:</strong> {outcome.failure}</Alert>}
       {outcome && "inspection" in outcome && (
-        <div className="tested">
+        <div className="inset tested">
           <h4>What the problem says about this candidate</h4>
           <dl className="facts">
             <dt>Objective ({project.objective.sense === "min" ? "to minimize" : "to maximize"})</dt>
-            <dd className="value">{withUnit(outcome.inspection.objective, unit)}</dd>
+            <dd className="value"><Value value={outcome.inspection.objective} unit={unit} /></dd>
             <dt>Constraints</dt>
             <dd>{verdict(outcome.inspection.checks)}</dd>
           </dl>
@@ -198,14 +214,17 @@ export function CandidatePanel({ project, set, issues, texts, setTexts, outcome,
       <p className="lead">Every result is compared with these two values, when they are given. Both are stored from the candidate above.</p>
       <div className="pair">
         <fieldset className="item">
-          <legend className="visually-hidden">In use today (baseline)</legend>
-          <p className="item-title" aria-hidden="true">In use today (baseline)</p>
-          <p>The baseline is the solution in use today.</p>
+          <legend className="visually-hidden">Baseline</legend>
+          <p className="item-title" aria-hidden="true">Baseline</p>
+          <p>A baseline is a solution that you already have, such as the plan you use now.</p>
           <Problems issues={issues.filter((i) => i.where === "baseline")} />
+          {issues.some((i) => i.where === "baseline") && (
+            <p>The variables changed after this baseline was stored, so the project cannot run with it. Store a candidate of the new shape as the baseline, or remove it. Earlier results keep the baseline they were compared with.</p>
+          )}
           {project.baseline && (
             <div className="stored">
               <p>Stored: <strong>{String(project.baseline.label)}</strong>, {Object.entries(project.baseline.solution ?? {}).map(([name, value]) => `${name} = ${show(value)}`).join(", ")}.</p>
-              <button type="button" className="btn btn-quiet btn-compact" onClick={() => { const { baseline, ...rest } = project; set(rest, "The baseline was removed."); }}><Icon name="trash" />Remove the baseline</button>
+              <button type="button" className="btn btn-quiet btn-compact" onClick={() => { const { baseline, ...rest } = project; set(rest, "The baseline was removed."); }}><Icon name="trash" />Remove the Baseline</button>
             </div>
           )}
           <Field label="Name of the baseline">
@@ -219,27 +238,41 @@ export function CandidatePanel({ project, set, issues, texts, setTexts, outcome,
                 if (solution) set({ ...project, baseline: { label: baselineLabel, solution } });
               }}
             >
-              Store this candidate as the baseline
+              Store This Candidate as the Baseline
             </button>
           </p>
         </fieldset>
 
         <fieldset className="item">
-          <legend className="visually-hidden">Known answer (reference)</legend>
-          <p className="item-title" aria-hidden="true">Known answer (reference)</p>
-          <p>A reference is an answer that is already known, such as the best value a problem can reach.</p>
+          <legend className="visually-hidden">Reference solution</legend>
+          <p className="item-title" aria-hidden="true">Reference solution</p>
+          <p>A reference solution is a solution or a value that is already known, such as the best value published for a problem.</p>
           <Problems issues={issues.filter((i) => i.where === "reference")} />
+          {reference?.solution && issues.some((i) => i.where === "reference") && (
+            <p>The variables changed after this solution was stored, so the project cannot run with it. Store a candidate of the new shape, or remove it. Earlier results keep the reference they were compared with.</p>
+          )}
+          {/* the same one step as on the page of the variable (S4.2) */}
+          {issues.some((i) => i.where === "reference") && resized && (
+            <p>
+              <button
+                type="button" className="btn btn-secondary btn-compact"
+                onClick={() => set({ ...project, reference: resized.reference }, `The reference solution was resized.${resized.objectiveKept ? "" : " Its stated objective was removed, because the objective at the new size is not the same. Test a candidate to see the new value."}`)}
+              >
+                {resized.sizes.length === 1 ? `Resize Reference to ${count(resized.sizes[0])} Values` : "Resize Reference to the New Sizes"}
+              </button>
+            </p>
+          )}
           {reference?.solution && (
             <div className="stored">
               <p>Stored solution: {Object.entries(reference.solution).map(([name, value]) => `${name} = ${show(value)}`).join(", ")}.</p>
-              <button type="button" className="btn btn-quiet btn-compact" onClick={() => { const { solution, ...rest } = reference; setReference(rest, "The known solution was removed."); }}><Icon name="trash" />Remove the known solution</button>
+              <button type="button" className="btn btn-quiet btn-compact" onClick={() => { const { solution, ...rest } = reference; setReference(rest, "The reference solution was removed."); }}><Icon name="trash" />Remove the Reference Solution</button>
             </div>
           )}
           <div className="row">
-            <Field label={`Known objective value${unit ? ` (${unit})` : ""}`}>
+            <Field label={`Reference objective value${unit ? ` (${unit})` : ""}`}>
               {(tie) => <Num {...tie} value={reference?.objective} onChange={(objective) => setReference({ ...reference, objective: objective as number | undefined })} />}
             </Field>
-            <Field label="Name of the reference" hint={reference ? undefined : "Give a known value or store a known solution first."}>
+            <Field label="Name of the reference" hint={reference ? undefined : "Give a reference value or store a reference solution first."}>
               {(tie) => <input {...tie} type="text" className="input" value={reference?.label ?? ""} onChange={(event) => reference && setReference({ ...reference, label: event.target.value || undefined })} disabled={!reference} />}
             </Field>
           </div>
@@ -251,7 +284,7 @@ export function CandidatePanel({ project, set, issues, texts, setTexts, outcome,
                 if (solution) setReference({ ...reference, solution });
               }}
             >
-              Store this candidate as the known solution
+              Store This Candidate as the Reference Solution
             </button>
           </p>
         </fieldset>
@@ -260,13 +293,18 @@ export function CandidatePanel({ project, set, issues, texts, setTexts, outcome,
   );
 }
 
+/** A value with its unit, and the sentence that a NaN or an infinity needs. */
+export function Value({ value, unit }: { value: unknown; unit?: string }) {
+  return <>{withUnit(value, unit)}{isNotFinite(value) && <span className="hint not-finite">{NOT_FINITE}</span>}</>;
+}
+
 /** One constraint as a result or a test lists it. */
 export type Check = ConstraintSeen & { name: string };
 
 /** The constraints of a candidate in one sentence. Only a constraint that is on can hold or be broken. */
 function verdict(checks: Check[]): string {
   const applied = checks.filter((c) => c.applied !== false), broken = applied.filter((c) => !c.satisfied).length;
-  return checks.length === 0 ? "None."
+  return checks.length === 0 ? "No constraints."
     : applied.length === 0 ? "None is checked: every constraint is off."
     : broken > 0 ? `${broken} of ${applied.length} broken.`
     : applied.length < checks.length ? "Every constraint that is on holds." : "Every constraint holds.";

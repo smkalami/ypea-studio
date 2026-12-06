@@ -26,7 +26,7 @@ const problems = [];
 page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
 const button = (label) => page.getByRole("button", { name: label, exact: true });
 const side = (label) => page.locator(".sidebar").getByRole("button", { name: new RegExp(`^${label}`) });
-const saved = () => page.locator(".saving").filter({ hasText: "All changes saved" }).waitFor({ timeout: 60_000 });
+const saved = () => page.locator(".saving").filter({ hasText: "Saved in this browser" }).waitFor({ timeout: 60_000 });
 const step = async (label, action) => {
   const start = Date.now();
   try {
@@ -64,7 +64,7 @@ await step("open the Data part", async () => {
 });
 await step("edit the objective by one character", async () => {
   await side("Objective").click();
-  const box = page.locator("textarea").first();
+  const box = page.locator(".cm-content, textarea").first();
   await box.click();
   await page.keyboard.press("Control+End");
   await page.keyboard.type(" ");
@@ -86,7 +86,7 @@ await step("candidate test part", async () => {
   await page.waitForTimeout(500);
 });
 await step("open the Share part", async () => {
-  await side("Share").click();
+  await side("Export and share").click();
   await page.waitForTimeout(300);
 });
 for (const label of ["Download the report", "Download the Python script", "Download the project with results", "Download the project"]) {

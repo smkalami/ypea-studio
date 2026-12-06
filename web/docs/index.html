@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="The book of YPEA Studio: the basics of optimization and the use of the app, chapter by chapter, with worked examples to open." />
+    %DOCS_HEAD%
+  </head>
+  <body>
+    <!-- The first page of the documentation. The build puts the shared frame around it (docs-frame.ts). -->
+    %DOCS_TOP%
+        <p>
+          YPEA Studio is a free app that runs in your browser. You describe an optimization problem once: what may change, what to
+          make as small or as large as possible, and the limits a solution must keep. Then you solve that one problem with as many
+          metaheuristics as you like, which the app calls solvers, and keep every result. There is nothing to install and no account.
+        </p>
+        <p>
+          This documentation is one book. It teaches optimization and the app together, from the first idea to a comparison that you
+          could put in a paper. Read it in order, or jump to the chapter you need.
+        </p>
+        <figure class="drawing">
+          <img src="./docs-img/workspace.png" alt="The window of YPEA Studio with the example 0/1 knapsack open. A sidebar on the left lists three numbered groups: 1. Define the problem, 2. Solve it, 3. Read the results. At the top of the main area is the Run button. Below it are the name of the project and its one variable, take." />
+          <figcaption>A project in YPEA Studio. The sidebar follows the work in its order: define the problem, solve it, read the results.</figcaption>
+        </figure>
+
+        <h3 id="who">Who this book is for</h3>
+        <ul>
+          <li><strong>You are new to optimization.</strong> Start with Part 1. It needs no software and only a little mathematics, and every formula is also said in words.</li>
+          <li><strong>You know optimization and want to use the app.</strong> Start with <a href="./docs/first-project/">A first project</a>, which takes about ten minutes, and come back to Part 1 when a term is new.</li>
+          <li><strong>You use the <code>ypea</code> package in Python.</strong> Studio follows the package: the same types of variables, the same solvers with the same settings, and the same rule for constraints. <a href="./docs/export/">Export and continue in Python</a> shows how a project becomes a script.</li>
+        </ul>
+
+        <h3 id="how">How to read it</h3>
+        <ul>
+          <li>Chapters are numbered and follow each other. The contents are on the left, the sections of the page you are on are on the right, and the previous and the next chapter are at the end of each page.</li>
+          <li>Every chapter ends with "What you learned" and says where to go next.</li>
+          <li>A link that says "Open this example in Studio" makes a new project from a worked example, in this browser. You can change anything in it. Try the first one: <a href="./#/example/knapsack">Open the example 0/1 knapsack in Studio</a>.</li>
+          <li>Pictures of the app show the light theme. Names in quotation marks, such as "Add a variable", are the words on the screen.</li>
+          <li>Positions start at 0 everywhere, on screen and in code, as in Python.</li>
+        </ul>
+
+        %DOCS_PAGES%
+
+        <h3 id="author">Author</h3>
+        <p>%CREATED_BY%</p>
+
+          %DOCS_BOTTOM%
+  </body>
+</html>

@@ -2,7 +2,8 @@
 // Checked against NumPy 2.4 for lengths 1 to 20000 (spec/parity/numpy.json).
 //
 // - np.sum and np.mean of a 1-D array, and of each row with axis=-1, add in pairs: npSum.
-// - np.sum with axis=0 adds row after row, in index order: a plain loop.
+// - np.sum with axis=0 adds row after row, in index order: a plain loop. With one column the
+//   column is contiguous and NumPy adds in pairs again: axisSum.
 // - Python's built-in sum() on an array adds in index order: a plain loop.
 
 /** np.sum(a[start:end]) for a contiguous run of numbers. */
@@ -33,6 +34,20 @@ function pairwise(a: ArrayLike<number>, start: number, end: number): number {
   let half = Math.floor(n / 2);
   half -= half % 8;
   return pairwise(a, start, start + half) + pairwise(a, start + half, end);
+}
+
+/**
+ * a.sum(axis=0) of `rows` rows of `d` numbers (row-major from 0), also a.sum(axis=1) of one (m, rows, d)
+ * block: row after row, but in pairs when d is 1 (measured on NumPy 2.5 for d from 1 to 7).
+ */
+export function axisSum(a: ArrayLike<number>, rows: number, d: number): Float64Array {
+  const out = new Float64Array(d);
+  if (d === 1) out[0] = npSum(a, 0, rows);
+  else {
+    for (let c = 0; c < d; c++) out[c] = a[c];
+    for (let i = 1; i < rows; i++) for (let c = 0; c < d; c++) out[c] += a[i * d + c];
+  }
+  return out;
 }
 
 /** np.mean(a[start:end]). */

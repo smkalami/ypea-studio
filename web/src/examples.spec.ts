@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseProject } from "../../engine/project.ts";
 import { APPLICATIONS } from "../../examples/applications.ts";
+import { CARD_LINES } from "./card-lines.ts";
 
 test("the list of applications is the names and descriptions of their project files, and each has its import", () => {
   const source = readFileSync(new URL("./examples.ts", import.meta.url), "utf8");
@@ -16,4 +17,13 @@ test("the list of applications is the names and descriptions of their project fi
     assert.ok(source.includes(`  ${id}: () => import("../../examples/${id}.json"),`), `examples.ts has no import for ${id}`);
   }
   assert.equal(new Set(APPLICATIONS.map((a) => a.name)).size, 7);
+});
+
+test("every example card has one short line, and no other line is kept", () => {
+  const cards = ["linefit", "knapsack", "tsp", "vrp", "assignment", ...APPLICATIONS.map((a) => a.id)];
+  assert.deepEqual(Object.keys(CARD_LINES).sort(), cards.sort());
+  for (const [id, line] of Object.entries(CARD_LINES)) {
+    assert.ok(line.length <= 60, `${id}: ${line.length} characters`);
+    assert.doesNotMatch(line, /synthetic|\.$/, id);
+  }
 });

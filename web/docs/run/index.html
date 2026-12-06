@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Running a solver in YPEA Studio and reading its result: the run bar, the status, the objective, the constraints, the solution, the history chart, new seeds, and the table of all results." />
+    %DOCS_HEAD%
+  </head>
+  <body>
+    <!-- A chapter of the documentation. The build puts the shared frame around it (docs-frame.ts). -->
+    %DOCS_TOP%
+        <p>
+          The problem is defined and a solver is set up. This chapter is about the run itself and, above all, about reading what it
+          returns. A result in Studio is more than one number: it says whether the solution is feasible, how each constraint stands,
+          how the run went, and what exactly produced it.
+        </p>
+
+        <h3 id="runbar">The run bar</h3>
+        <figure class="drawing">
+          <img src="./docs-img/runbar.png" alt="The run bar: the blue Run button, the line Quick run: Genetic Algorithm, 20,000 evaluations, seed 1, and below it the message Run finished. Best feasible solution found." />
+          <figcaption>The run bar after a run.</figcaption>
+        </figure>
+        <p>
+          The run bar stays at the top of every part of a project. Beside the "Run" button it names what will run: the setup, its
+          solver, its budget and its seed. So you can press "Run" while you look at a constraint. The app then opens the page of the solver that runs, and the bar
+          offers "Back to" and the name of the part you came from. On any other part, "Show the result" leads to the last result.
+        </p>
+        <ul>
+          <li>The run happens inside your browser, on your computer. The page stays usable while it goes on.</li>
+          <li>During a run the bar counts the evaluations used and shows the best objective so far, and the button reads "Cancel". A canceled run stores no result.</li>
+          <li>Leaving the project or closing the page stops a run.</li>
+          <li>A project that still has a problem does not run, and the app shows the part that holds the problem.</li>
+          <li>The message line of the run bar also reports other events, such as a removal with its "Undo" button.</li>
+        </ul>
+
+        <h3 id="result">A result from top to bottom</h3>
+        <figure class="drawing">
+          <img src="./docs-img/result-tsp.png" alt="The result of the example Traveling salesman, headed Result of Quick run. Best feasible solution found. Objective, minimized: 488.45 km. Baseline, Nearest-neighbor tour: 630.84 km. Difference from the baseline: minus 142.39 km, 22.6% lower, which is better. Evaluations: 50,000 of 50,000, and the time. Solution: the variable route with a list of 30 positions. On the left a map of the round trip, on the right a chart of the best value against the evaluations." />
+          <figcaption>The result of the example "Traveling salesman" with Simulated Annealing and seed 1. <a href="./#/example/tsp">Open this example in Studio</a> and press "Run" to get the same.</figcaption>
+        </figure>
+        <ul>
+          <li>
+            <strong>The status.</strong> "Best feasible solution found" or "No feasible solution found". Read this first. Nothing below it
+            means much if the solution is not feasible.
+          </li>
+          <li>
+            <strong>The objective,</strong> with its direction and its unit: "Objective (minimized) 488.45 km".
+          </li>
+          <li>
+            <strong>The comparison values,</strong> when the project has them (<a href="./docs/candidate/#compare">chapter 12</a>): the
+            value of the baseline and the difference from it, in the unit and as a percentage, and the same for the reference
+            solution, as "Baseline" and "Reference solution".
+          </li>
+          <li>
+            <strong>The evaluations</strong> used, of the budget, and the time the run took. The time depends on your computer. The
+            evaluations do not.
+          </li>
+          <li>
+            <strong>The constraints.</strong> One row for each: its value, its limit, whether it holds, and its breach
+            (<a href="./docs/objective-constraints/#breach">chapter 10</a>). A constraint that was turned off is listed as not
+            checked.
+          </li>
+          <li>
+            <strong>The solution.</strong> The value of every variable, with its unit.
+          </li>
+          <li>
+            <strong>The drawing,</strong> when the project has one, with a few sentences that say what it shows.
+          </li>
+          <li>
+            <strong>The history chart:</strong> the best value against the evaluations used
+            (<a href="./docs/search/#convergence">chapter 4</a>). Point at the chart, or focus it and press the left or right arrow
+            key, to read a value.
+          </li>
+          <li>
+            <strong>What produced it.</strong> A note names the solver, the seed and the number of the run. The last line gives the time
+            the run finished, the version of the app and the release of ypea it was tested with, and says that the project
+            definition that produced this result is stored with it.
+          </li>
+        </ul>
+
+        <h3 id="infeasible">When no feasible solution was found</h3>
+        <p>
+          On a problem with tight constraints, a run can end without a single feasible candidate. The status then reads "No feasible
+          solution found", and a warning says: "The solution below is the candidate that breaks the constraints least. It is not
+          feasible." The table of constraints shows which ones are broken and by how much. What to try, in this order:
+        </p>
+        <ul>
+          <li><strong>Check the model.</strong> Test a candidate that you know is feasible (<a href="./docs/candidate/">chapter 12</a>). If it reads as broken, a constraint is written the wrong way.</li>
+          <li><strong>Look at the breach.</strong> A small breach of one constraint suggests that a larger budget or another seed will do. A large breach of several suggests that the limits cannot all hold together.</li>
+          <li><strong>Give an equality a tolerance.</strong> An "equal to" constraint between decimal numbers that is "Exact" is very hard to keep.</li>
+          <li><strong>Move structure into the variables.</strong> A total that must hold is better as "Amounts that add up to a total" than as a constraint (<a href="./docs/variable-types/">chapter 2</a>).</li>
+          <li><strong>Try another solver.</strong></li>
+        </ul>
+
+        <h3 id="seed">One run, and the next seed</h3>
+        <figure class="drawing">
+          <img src="./docs-img/result-note.png" alt="The note under a result: This is one run of a randomized solver (Genetic Algorithm) with a recorded seed (seed 1, run 0). A run with another seed can give a different answer. Running again adds a new run and keeps this one, up to the last 10 runs of this experiment. Pin a run to keep it longer. The button Run again with a new seed follows." />
+          <figcaption>The note under every result.</figcaption>
+        </figure>
+        <p>
+          "Run again with a new seed" writes the next seed into the experiment and runs it. The earlier run stays: an experiment keeps
+          its last 10 runs, in this browser only. "Run" above the result lists them newest first, each with its number, its time, its
+          seed, its objective and whether it is feasible, and the result, its summary and its downloads follow the run you pick. "Pin"
+          keeps a run beyond the last 10, and "Delete this run" removes it. "All results" and "Compare over many runs" use the newest run
+          of each experiment.
+        </p>
+        <p>
+          Under the result, "Population at the end of run" lists what the solver kept when the run ended: for each member its rank, its
+          objective, its scaled violation and whether it is feasible. The table sorts by any of them. Next to it, one member is shown in
+          full: its values by variable, its codes (the numbers in [0, 1] that the solver works on) and each constraint with both sides.
+          "Previous", "Next" and the arrow keys step through the members. A solver that keeps one solution, such as hill climbing, shows
+          that one solution, and Nelder-Mead shows its simplex.
+        </p>
+        <p>For more than two or three seeds, use "Compare over many runs" (<a href="./docs/compare/">chapter 15</a>).</p>
+
+        <h3 id="stale">Results and later edits</h3>
+        <p>
+          A stored result belongs to the definition that produced it, and that definition is stored with it. If you change the project
+          or the setup after a run, the result stays, with a note: "the project or this experiment has changed since this run. The
+          result belongs to the definition as it was then." In "All results" such a row reads "(of an earlier definition)". Run again
+          to get a result of the definition as it is now.
+        </p>
+
+        <h3 id="all">All results</h3>
+        <p>
+          "All results" is the principle of Studio in one table: the same problem, solved by each solver of the project. Each row is
+          the last run of one setup, with its name, its solver, its status, its objective and its evaluations, and "Open" leads to the
+          full result.
+        </p>
+        <figure class="drawing">
+          <img src="./docs-img/all-results.png" alt="The part All results of the knapsack project. Row one: Quick run, Genetic Algorithm, Best feasible solution found, 617 dollars, 20,000 evaluations, Open. Row two: Annealing, Simulated Annealing, Best feasible solution found, 605 dollars, 20,000 evaluations, Open." />
+          <figcaption>Two setups of the knapsack project, each with its last run.</figcaption>
+        </figure>
+        <p>
+          The rows may have different budgets and seeds, and each is a single run. So this table is a record of what you tried, not a
+          ranking.
+        </p>
+
+        <h3 id="judge">Is this result good?</h3>
+        <ul>
+          <li><strong>Against what you know.</strong> The difference from the baseline says whether the result is worth using. The difference from a reference solution says how much is left to gain.</li>
+          <li><strong>Against the limits.</strong> A constraint that sits exactly at its limit, like the 50 kg of the bag, is one that shapes the solution. Relaxing it would change the answer.</li>
+          <li><strong>Against the chart.</strong> A history that is still improving at the end asks for a larger budget. One that went flat early says that this solver, with these settings, has no more to give on this run.</li>
+          <li><strong>Against other seeds and other solvers.</strong> If three solvers and several seeds end near the same value, that value is probably close to the best. If they scatter widely, the problem is hard and none of the numbers should be trusted yet.</li>
+        </ul>
+        <p>None of this is a proof. A metaheuristic gives a good solution, and how good is something you argue from evidence like this.</p>
+
+        <h3 id="learned">What you learned</h3>
+        <ul>
+          <li>"Run" is at the top of every part and names what it will run. A run counts evaluations, can be canceled, and stops when you leave the project.</li>
+          <li>A result gives the status, the objective, the comparison values, every constraint, the solution, the drawing, the history and what produced it.</li>
+          <li>An experiment keeps its last result. A new seed either replaces it or goes into a copy.</li>
+          <li>"All results" lists the last run of every solver of the project.</li>
+        </ul>
+        <p>Next, <a href="./docs/compare/">chapter 15</a> repeats the runs, so that solvers can be compared fairly.</p>
+
+          %DOCS_BOTTOM%
+  </body>
+</html>

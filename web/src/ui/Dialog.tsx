@@ -1,19 +1,93 @@
 // The dialogs of the app, on the modal dialog element of the browser: the page behind is
 // inert, Tab stays inside, Escape closes, and the focus returns to the control that opened it.
+// A click outside closes too, except in a dialog that asks for a confirmation (owner feedback F70).
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Field } from "./fields.tsx";
+import { Icon, type IconName } from "./Icon.tsx";
 
-/** A modal dialog that is open while it is rendered. `onClose` is called after it has closed, however that happened. */
-export function Dialog({ heading, onClose, children }: { heading: string; onClose: () => void; children: ReactNode }) {
+/**
+ * A modal dialog that is open while it is rendered. `onClose` is called after it has closed, however that happened.
+ * The heading stays in place and only the body scrolls. `closable` adds a Close button beside the heading, for a
+ * dialog of choices that has no Cancel of its own at the end. `outside` false keeps it open on a click outside.
+ */
+export function Dialog({ heading, onClose, closable, outside = true, children }: { heading: string; onClose: () => void; closable?: boolean; outside?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
-  useEffect(() => ref.current?.showModal(), []);
+  /** Whether the pointer went down outside the box, so that a selection dragged out of a field does not close it. */
+  const downOutside = useRef(false);
+  const isOutside = (event: { clientX: number; clientY: number }) => {
+    const box = ref.current!.getBoundingClientRect();
+    return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+  };
+  useEffect(() => {
+    const opener = document.activeElement;
+    ref.current?.showModal();
+    // The browser gives the focus back when the dialog closes. A dialog that is taken away while open does not close, so it is done here.
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected && (!document.activeElement || document.activeElement === document.body)) opener.focus({ preventScroll: true });
+    };
+  }, []);
   return (
-    <dialog ref={ref} className="dialog" aria-labelledby={id} onClose={onClose}>
-      <h2 id={id}>{heading}</h2>
-      {children}
+    <dialog
+      ref={ref} className="dialog" aria-labelledby={id} onClose={onClose}
+      onPointerDown={(event) => (downOutside.current = event.target === ref.current && isOutside(event))}
+      onClick={(event) => outside && downOutside.current && event.target === ref.current && isOutside(event) && ref.current!.close()}
+    >
+      <div className="dialog-head">
+        <h2 id={id}>{heading}</h2>
+        {closable && <button type="button" className="btn btn-quiet btn-icon btn-compact" aria-label="Close" data-tip="Close" onClick={() => ref.current?.close()}><Icon name="x" /></button>}
+      </div>
+      <div className="dialog-body">{children}</div>
     </dialog>
+  );
+}
+
+/** One choice of a picker: an icon, a name in bold and a short description under it. */
+export interface Choice {
+  value: string;
+  icon: IconName;
+  title: string;
+  text: ReactNode;
+  /** A short mark beside the title, such as "Common first choice". */
+  badge?: string;
+}
+
+/**
+ * A dialog to browse choices on cards, in groups that each have a title and a sentence. A click
+ * on a card calls `onPick` and closes the dialog. `value` marks the current choice.
+ */
+export function PickerDialog({ heading, groups, value, onPick, onClose }: { heading: string; groups: { title?: string; text?: string; choices: Choice[] }[]; value?: string; onPick: (value: string) => void; onClose: () => void }) {
+  const id = useId();
+  return (
+    <Dialog heading={heading} onClose={onClose} closable>
+      <form method="dialog" className="picker">
+        {groups.map((group, g) => (
+          <section key={g} aria-label={group.title}>
+            {group.title && <h3>{group.title}</h3>}
+            {group.text && <p className="hint">{group.text}</p>}
+            <ul className="cards choices">
+              {group.choices.map((choice) => (
+                <li key={choice.value} className={choice.value === value ? "card is-chosen" : "card"}>
+                  {/* closed here, not by the form: a pick may take the dialog away before a submission of the form could close it */}
+                  <button
+                    type="button" className="card-link" aria-describedby={`${id}-${choice.value}`} aria-current={choice.value === value ? "true" : undefined}
+                    onClick={(event) => {
+                      const dialog = event.currentTarget.closest("dialog");
+                      if (choice.value !== value) onPick(choice.value);
+                      dialog?.close();
+                    }}
+                  >
+                    <Icon name={choice.icon} /><span className="card-title">{choice.title}</span>{choice.badge && <span className="badge">{choice.badge}</span>}
+                  </button>
+                  <span className="card-text" id={`${id}-${choice.value}`}>{choice.text}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </form>
+    </Dialog>
   );
 }
 
@@ -21,7 +95,7 @@ export function Dialog({ heading, onClose, children }: { heading: string; onClos
 export function ConfirmDialog({ heading, body, action, onDone, children }: { heading: string; body: ReactNode; action: string; onDone: (confirmed: boolean) => void; children?: ReactNode }) {
   const confirmed = useRef(false);
   return (
-    <Dialog heading={heading} onClose={() => onDone(confirmed.current)}>
+    <Dialog heading={heading} onClose={() => onDone(confirmed.current)} outside={false}>
       <p>{body}</p>
       {children}
       <form method="dialog" className="dialog-actions">
@@ -38,7 +112,7 @@ export function NameDialog({ heading, label, initial, action, onDone }: { headin
   const [refused, setRefused] = useState(false);
   const accepted = useRef(false);
   return (
-    <Dialog heading={heading} onClose={() => onDone(accepted.current ? text.trim() : undefined)}>
+    <Dialog heading={heading} onClose={() => onDone(accepted.current ? text.trim() : undefined)} outside={text === initial}>
       <form
         method="dialog"
         onSubmit={(event) => {

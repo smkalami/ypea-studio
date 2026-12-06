@@ -1,7 +1,7 @@
 // Imperialist Competitive Algorithm, from ypea/algorithms/ica.py.
 
 import { npSum } from "../numpy.ts";
-import { argsort, copyRow, type Method, popSize, randomPopulation, ranks, take } from "./common.ts";
+import { argsort, copyRow, type Method, popSize, initialPopulation, ranks, take } from "./common.ts";
 
 export const ica: Method = {
   id: "ica",
@@ -41,8 +41,9 @@ export const ica: Method = {
       return p.map((v) => v / total);
     };
 
-    let pop = randomPopulation(ctx, n);
+    let pop = initialPopulation(ctx, n);
     pop = take(pop, argsort(ev, pop), dim);
+    ctx.population = () => pop;
     // imps[k] is the country that rules empire k, and empireOf[i] is the empire of country i
     const imps = Array.from({ length: empire_count }, (_, k) => k);
     const empireOf = new Int32Array(n);

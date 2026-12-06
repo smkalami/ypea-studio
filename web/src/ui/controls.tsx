@@ -1,13 +1,19 @@
 // The shared controls that are more than a styled element: the select, the check box, the
 // disclosure, the callout, the icon button and the theme choice.
 
-import { useEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { Icon, type IconName } from "./Icon.tsx";
 import { applyTheme, storedTheme, type Theme } from "./theme.ts";
 
 export interface Option {
   value: string;
   label: string;
+  /** Shown before the label, in the field and in the list. The label still says everything. */
+  icon?: IconName;
+  /** A few faint words after the label, for a label that is a short name. */
+  detail?: string;
+  /** A short description under the label in the list, in a fainter color. The label is then bold. */
+  description?: string;
 }
 
 interface SelectProps {
@@ -33,6 +39,7 @@ export function Select({ id, value, options, onChange, disabled, ...described }:
   const root = useRef<HTMLDivElement>(null);
   const typed = useRef({ text: "", at: 0 });
   const chosen = options.findIndex((option) => option.value === value);
+  const icons = options.some((option) => option.icon), details = options.some((option) => option.detail);
 
   const show = (at = Math.max(chosen, 0)) => {
     const box = root.current!.getBoundingClientRect(), below = window.innerHeight - box.bottom;
@@ -85,7 +92,8 @@ export function Select({ id, value, options, onChange, disabled, ...described }:
         aria-activedescendant={open ? `${id}-option-${active}` : undefined} {...described}
         onClick={() => (open ? setOpen(false) : show())} onKeyDown={onKeyDown} onBlur={() => setOpen(false)}
       >
-        <span className="select-value">{options[chosen]?.label ?? ""}</span>
+        {options[chosen]?.icon && <Icon name={options[chosen].icon} />}
+        <span className="select-value">{options[chosen]?.label ?? ""}{options[chosen]?.detail && <span className="option-detail">{options[chosen].detail}</span>}</span>
         <Icon name="chevron-down" className="chevron" />
       </button>
       {open && (
@@ -97,7 +105,12 @@ export function Select({ id, value, options, onChange, disabled, ...described }:
               // the pointer must not take the focus away from the trigger
               onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setActive(index)} onClick={() => choose(index)}
             >
-              <span>{option.label}</span>
+              {/* every option keeps the place of the icon and of the short name, so the words stand in columns */}
+              {option.icon ? <Icon name={option.icon} /> : icons && <span className="icon" />}
+              {option.description
+                ? <span className="option-text"><span className="option-title">{option.label}</span><span className="option-description">{option.description}</span></span>
+                : <span className={details ? "option-short" : undefined}>{option.label}</span>}
+              {details && <span className="option-detail">{option.detail}</span>}
               {index === chosen && <Icon name="check" />}
             </li>
           ))}
@@ -162,17 +175,51 @@ export function Loading({ children }: { children: ReactNode }) {
   );
 }
 
+/** A choice between a few named ways, all in view: one tab stop, and the arrow keys move. */
+export function Ways({ legend, value, options, onChange }: { legend: string; value: string; options: Option[]; onChange: (value: string) => void }) {
+  const name = useId();
+  return (
+    <fieldset className="segmented words">
+      <legend className="visually-hidden">{legend}</legend>
+      {options.map((option) => (
+        <label key={option.value}>
+          <input type="radio" name={name} className="visually-hidden" checked={value === option.value} onChange={() => onChange(option.value)} />
+          <span>{option.label}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 const THEMES: [Theme, string, IconName][] = [["system", "Same as the system", "monitor"], ["light", "Light", "sun"], ["dark", "Dark", "moon"]];
+
+const THEME_EVENT = "ypea-theme";
+/** Applies a theme and tells every place that shows the choice: the switch of the header and the View menu. */
+export function chooseTheme(theme: Theme): void {
+  applyTheme(theme);
+  window.dispatchEvent(new CustomEvent(THEME_EVENT, { detail: theme }));
+}
+/** The theme that is chosen now, kept up to date. */
+export function useTheme(): Theme {
+  const [theme, setTheme] = useState(storedTheme);
+  useEffect(() => {
+    // the choice comes with the event, because storage may be blocked
+    const follow = (event: Event) => setTheme((event as CustomEvent<Theme>).detail);
+    window.addEventListener(THEME_EVENT, follow);
+    return () => window.removeEventListener(THEME_EVENT, follow);
+  }, []);
+  return theme;
+}
 
 /** The choice of theme: three named choices, one tab stop, arrow keys move. */
 export function ThemeSwitch() {
-  const [theme, setTheme] = useState(storedTheme);
+  const theme = useTheme();
   return (
     <fieldset className="segmented">
       <legend className="visually-hidden">Theme</legend>
       {THEMES.map(([value, label, icon]) => (
         <label key={value} data-tip={`Theme: ${label}`}>
-          <input type="radio" name="theme" className="visually-hidden" checked={theme === value} onChange={() => (applyTheme(value), setTheme(value))} />
+          <input type="radio" name="theme" className="visually-hidden" checked={theme === value} onChange={() => chooseTheme(value)} />
           <Icon name={icon} />
           <span className="visually-hidden">{label}</span>
         </label>

@@ -8,6 +8,7 @@ export const vns: Method = {
   id: "vns",
   name: "Variable Neighborhood Search",
   ypea: "VNS",
+  renamed: { strategy: ["improvement"] },
   suits: ALL_KINDS,
   params: {
     variant: {
@@ -29,7 +30,8 @@ export const vns: Method = {
     const levels = variant === "basic" ? [null] : Array.from({ length: nb.levels }, (_, level) => level);
     const improved = (pop: ReturnType<LocalSearch["random"]>) => (variant === "reduced" ? pop : search.descend(pop, levels));
     let k = 1;
-    let pop = improved(search.random());
+    let pop = improved(search.first());
+    ctx.population = () => pop;
 
     return () => {
       // a non-finite solution says nothing about its neighbors: start elsewhere. Shaking uses the basic move of each variable.

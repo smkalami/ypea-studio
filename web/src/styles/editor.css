@@ -1,0 +1,53 @@
+/*
+  The code editor. It reads tokens only, and it loads with the editor's script, not with the page.
+  The frame is the one of a text field. The classes that start with cm- and tok- are written by
+  CodeMirror. Its own styles have two class names, so every rule here has three.
+*/
+
+.code-editor {
+  min-inline-size: 0; overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--control-border); border-radius: var(--radius-sm);
+  transition: border-color var(--duration-fast) var(--ease), box-shadow var(--duration-fast) var(--ease);
+}
+.code-editor:has([aria-invalid="true"]) { border-color: var(--danger-ink); }
+/* The halo is drawn on the frame, not on the text inside it. */
+.code-editor:has(.cm-focused) { border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
+.code-editor:has(.cm-focused [aria-invalid="true"]) { border-color: var(--danger-ink); }
+/* the dotted ring of the editor itself, which the halo on the frame replaces */
+.code-editor .cm-editor.cm-focused { outline: none; }
+.code-editor .cm-editor .cm-content:focus-visible { box-shadow: none; }
+/* Forced colors remove shadows, so the frame gets the system outline there. */
+@media (forced-colors: active) {
+  .code-editor:has(.cm-focused) { outline: var(--focus-width) solid Highlight; outline-offset: var(--focus-offset); }
+}
+
+.code-editor .cm-editor { background: transparent; color: var(--ink); font-size: var(--text-code); }
+.code-editor .cm-editor .cm-scroller { font-family: var(--font-mono); line-height: var(--line-code); }
+.code-editor .cm-editor .cm-content {
+  /* as a text area: one line of text gives the height of a control */
+  padding-block: var(--space-xs);
+  min-block-size: calc(var(--rows) * var(--line-code) + 2 * var(--space-xs));
+  caret-color: var(--ink);
+}
+.code-editor .cm-editor .cm-line { padding-inline: var(--space-xs) var(--control-pad-x); }
+/* the gutter is as tall as the editor, also where the text is shorter */
+/* CodeMirror writes the height of the text on the gutter itself, so this rule has to be stronger than that: the band of line numbers is as tall as the field also where lines are still empty */
+.code-editor .cm-editor .cm-gutters { align-self: stretch; min-block-size: calc(var(--rows) * var(--line-code) + 2 * var(--space-xs)) !important; background: var(--surface-2); color: var(--ink-3); border: 0; border-inline-end: 1px solid var(--line); }
+.code-editor .cm-editor .cm-lineNumbers .cm-gutterElement { padding-inline: var(--space-xs); }
+
+/* The line of the caret is marked only while the editor has the focus, or every code field of a form would show one. */
+.code-editor .cm-editor .cm-activeLine, .code-editor .cm-editor .cm-activeLineGutter { background: transparent; }
+.code-editor .cm-editor.cm-focused .cm-activeLine { background: var(--surface-2); }
+.code-editor .cm-editor.cm-focused .cm-activeLineGutter { background: var(--surface-3); color: var(--ink); }
+.code-editor .cm-editor.cm-focused .cm-matchingBracket { background: var(--accent-soft); box-shadow: var(--bracket-edge); }
+.code-editor .cm-editor.cm-focused .cm-nonmatchingBracket { background: transparent; color: var(--danger-ink); text-decoration: underline; }
+/* a line that a problem names. The problem itself is said under the field. */
+.code-editor .cm-editor .cm-problem-line { text-decoration: underline wavy var(--danger-ink); text-underline-offset: var(--space-2xs); }
+
+/* Colors of the code: keywords, numbers, names being defined and comments. Everything else keeps the color of text. */
+.code-editor .cm-editor .tok-keyword, .code-editor .cm-editor .tok-bool, .sample .tok-keyword, .sample .tok-bool { color: var(--syntax-keyword); }
+.code-editor .cm-editor .tok-number, .sample .tok-number { color: var(--syntax-number); }
+.code-editor .cm-editor .tok-string, .sample .tok-string { color: var(--syntax-string); }
+.code-editor .cm-editor .tok-definition, .sample .tok-definition { color: var(--syntax-name); }
+.code-editor .cm-editor .tok-comment, .sample .tok-comment { color: var(--ink-3); font-style: italic; }

@@ -3,6 +3,7 @@
 // source with the same draws in the same order and the same order of arithmetic, because a
 // seeded Python run must follow the app.
 
+import type { Heuristic } from "../construction.ts";
 import type { Evaluator, Population } from "../evaluator.ts";
 import { npSum } from "../numpy.ts";
 import type { Rng } from "../rng.ts";
@@ -14,7 +15,9 @@ export type Settings = Record<string, SettingValue>;
 export type ParamSpec =
   | { kind: "number"; default: number | null; min: number; max: number; integer?: boolean; nullable?: boolean; help: string }
   | { kind: "choice"; default: string; options: string[]; help: string }
-  | { kind: "boolean"; default: boolean; help: string };
+  | { kind: "boolean"; default: boolean; help: string }
+  /** A data item of the project, or 1 / it, as the text "1 / distance" (construction.ts, resolveHeuristic). Null for none. */
+  | { kind: "heuristic"; default: null; help: string };
 
 export type VariableKind = "real" | "integer" | "binary" | "ordering";
 
@@ -27,6 +30,15 @@ export interface Context {
   settings: Settings;
   /** The evaluation budget of the run (ypea's max_nfe). */
   budget: number;
+  /**
+   * Set by the method in start(): what it keeps as ypea's self.pop, read once after the run for
+   * the explorer of the population. It only reads, so it changes no draw and no result.
+   */
+  population?: () => Population;
+  /** ypea's x0: the codes of one starting solution (the project's baseline), or undefined for a random start. */
+  x0?: Float64Array;
+  /** The table of the setting "heuristic" of the solvers that build solutions (construction.ts), or undefined without one. */
+  heuristic?: Heuristic;
 }
 
 export interface Method {
@@ -36,9 +48,18 @@ export interface Method {
   ypea: string;
   /** Kinds of variables the method suits. For others the app shows a note. */
   suits: VariableKind[];
+  /** The method builds discrete solutions and refuses decimal numbers and fixed sums (checkConstruction), as GRASP does. */
+  discrete?: true;
   params: Record<string, ParamSpec>;
   /** ypea arguments that take two settings as one pair, for example tenure=(tenure_min, tenure_max). */
   pairs?: Record<string, [string, string]>;
+  /**
+   * Settings that ypea 1.0.0 renamed, as its class attribute `renamed`: the old name, then the new
+   * name and, where the values changed too, the new value of each old one (keyed by the old value as
+   * text). Old files and stored runs are read with the new names (renameSettings), and a script for an
+   * earlier ypea release writes the old ones (oldSettings).
+   */
+  renamed?: Record<string, [string, Record<string, SettingValue>?]>;
   /** ypea's initialize(): evaluates the first population. Returns ypea's iterate(). */
   start(ctx: Context): () => void;
 }
@@ -50,6 +71,18 @@ export const popSize: Extract<ParamSpec, { kind: "number" }> = {
 /** ypea's random_population(): n rows of uniform codes, drawn row by row, then evaluated. */
 export function randomPopulation(ctx: Context, n: number): Population {
   return ctx.evaluator.evaluate(ctx.rng.fill(new Float64Array(n * ctx.dim)));
+}
+
+/**
+ * ypea's initial_population(): the x0 row first, then n - 1 random rows, so a start from x0
+ * draws one row fewer. Without x0 it draws what randomPopulation draws. Restarts stay random.
+ */
+export function initialPopulation(ctx: Context, n: number): Population {
+  if (!ctx.x0) return randomPopulation(ctx, n);
+  const X = new Float64Array(n * ctx.dim);
+  X.set(ctx.x0);
+  ctx.rng.fill(X.subarray(ctx.dim));
+  return ctx.evaluator.evaluate(X);
 }
 
 /** ypea's argsort(): indices from best to worst by Deb's rule. Stable, so ties keep their order. */

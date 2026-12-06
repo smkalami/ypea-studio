@@ -1,5 +1,5 @@
-# Exported from YPEA Studio 0.1.0. Tested with ypea 0.11.0, which needs Python 3.12 or newer.
-# Install it with: pip install ypea==0.11.0
+# Exported from YPEA Studio 0.1.0. Tested with ypea 1.0.0, which needs Python 3.12 or newer.
+# Install it with: pip install ypea==1.0.0
 #
 # Calibration line fit
 # Fit the offset and gain of a pressure sensor to calibration readings. The data are synthetic.
@@ -8,6 +8,10 @@
 # How closely the Python run follows the app:
 # - With CMA-ES (ypea.CMAES) the two runs agree within a small tolerance, which grows with the
 #   length of the run: about 1e-11 of the best value after 1000 evaluations.
+# - With IPOP-CMA-ES (ypea.IPOPCMAES) the same holds, since each of its runs is CMA-ES. Its
+#   restarts came at the same evaluations as in the app in all 40 measured runs.
+# - With FA (ypea.FA) the two runs agree to the last digits, not exactly: about 3e-14 of the
+#   best value after 3000 evaluations, because its attraction uses exp.
 # - With every other solver the two runs are the same, number for number.
 # - Functions such as exp, log, sin, cos and tan, a power other than 2, and the square of a single
 #   number can differ in the last digit between the two languages. A run that uses them can
@@ -24,11 +28,88 @@ import numpy as np
 import ypea
 
 
+# The data
+
+# Table calibration
+voltage = np.array([
+    0.5, 0.86, 1.23, 1.59, 1.95, 2.32, 2.68, 3.05, 3.41, 3.77, 4.14, 4.5,
+], dtype=float)  # V
+pressure = np.array([
+    14.38, 22.92, 33.06, 42.04, 50.67, 59.25, 67.85, 80.15, 87.83, 94.4, 104.85, 113.34,
+], dtype=float)  # kPa
+
+
+# The problem
+
+def objective(sol):
+    # The value to minimize, in kPa^2.
+    offset = sol.offset
+    gain = sol.gain
+    return sum((pressure - (offset + gain * voltage)) ** 2)
+
+
+# The run
+
+def main():
+    # a name or a unit that the console cannot show must not stop the script
+    try:
+        sys.stdout.reconfigure(errors="replace")
+    except AttributeError:  # an output without this setting, as in a notebook
+        pass
+    if ypea.__version__ != "1.0.0":
+        print("Note: this script was tested with ypea 1.0.0, and ypea " + ypea.__version__,
+              "is installed. The numbers can differ.", file=sys.stderr)
+
+    problem = ypea.Problem(
+        [
+            ypea.Real("offset", lb=-10, ub=10),  # kPa
+            ypea.Real("gain", lb=0, ub=100),  # kPa/V
+        ],
+        objective,
+        sense="min",
+    )
+    solver = ypea.NelderMead(
+        reflection=1,
+        expansion=2,
+        contraction=0.5,
+        shrink=0.5,
+        initial_step=0.1,
+        restart_tol=1e-10,
+        max_nfe=2000,  # the budget, in evaluations
+    )
+    base_seed = 1  # the seed of the experiment in the app
+    run_index = 0  # which run of the experiment this is, counted from 0
+    seed = ypea.StudioRng(ypea.derive_seed(base_seed, run_index))
+    # as in the app, a candidate that divides by zero counts as the worst, without a warning
+    with np.errstate(all="ignore"):
+        result = solver.solve(problem, seed=seed)
+
+    best = result.best.solution
+    f = result.best.obj_value
+    print("Best feasible solution found")
+    print("Objective:", f, "kPa^2")
+    print("Solution:")
+    print("  offset =", best.offset, "kPa")
+    print("  gain =", best.gain, "kPa/V")
+    print("Evaluations:", result.nfe, "of", 2000)
+    # the objective value of the baseline, as the app computed it
+    print("Baseline (Current settings):", 236.8362000000003, "kPa^2")
+    print("  This run minus it:", f - 236.8362000000003)
+    # the objective value of the reference, as the app computed it
+    print("Reference (Least-squares line):", 9.967286268906392, "kPa^2")
+    print("  This run minus it:", f - 9.967286268906392)
+
+    # for programs that read the result: set the environment variable YPEA_STUDIO_JSON to get
+    # one more line, the whole result as JSON with every digit
+    if os.environ.get("YPEA_STUDIO_JSON"):
+        print(json.dumps(result.to_dict()))
+
+
 # The ops functions of the app. Each one is the NumPy function of the same name. They are made
 # inside a function and live only in ops, so that sum, min, max, abs, len and range keep their
 # Python meaning in the rest of this file.
 def make_ops():
-    """The `ops` namespace of the limited Python syntax, defined in real Python (spec/language.md).
+    """The `ops` namespace of the limited Python syntax, defined in real Python.
 
     An exported script carries this module, and the Studio translator must give the same values.
     Every function is the NumPy function of the same name, restricted to what the app supports.
@@ -104,89 +185,13 @@ def make_ops():
             raise ValueError("ops.dot needs two lists, or a table and a list")
         return np.dot(a, b)
 
+    import builtins
     import types
 
-    return types.SimpleNamespace(**locals())
+    return types.SimpleNamespace(**builtins.locals())
 
 
 ops = make_ops()
-
-
-# The data
-
-# Table calibration
-voltage = np.array([
-    0.5, 0.86, 1.23, 1.59, 1.95, 2.32, 2.68, 3.05, 3.41, 3.77, 4.14, 4.5,
-], dtype=float)  # V
-pressure = np.array([
-    14.38, 22.92, 33.06, 42.04, 50.67, 59.25, 67.85, 80.15, 87.83, 94.4, 104.85, 113.34,
-], dtype=float)  # kPa
-
-
-# The problem
-
-def objective(sol):
-    # The value to minimize, in kPa^2.
-    offset = sol.offset
-    gain = sol.gain
-    return sum((pressure - (offset + gain * voltage)) ** 2)
-
-
-# The run
-
-def main():
-    # a name or a unit that the console cannot show must not stop the script
-    try:
-        sys.stdout.reconfigure(errors="replace")
-    except AttributeError:  # an output without this setting, as in a notebook
-        pass
-    if ypea.__version__ != "0.11.0":
-        print("Note: this script was tested with ypea 0.11.0, and ypea " + ypea.__version__,
-              "is installed. The numbers can differ.", file=sys.stderr)
-
-    problem = ypea.Problem(
-        [
-            ypea.Real("offset", lb=-10, ub=10),  # kPa
-            ypea.Real("gain", lb=0, ub=100),  # kPa/V
-        ],
-        objective,
-        sense="min",
-    )
-    solver = ypea.NelderMead(
-        reflection=1,
-        expansion=2,
-        contraction=0.5,
-        shrink=0.5,
-        initial_step=0.1,
-        restart_tol=1e-10,
-        max_nfe=2000,  # the budget, in evaluations
-    )
-    base_seed = 1  # the seed of the experiment in the app
-    run_index = 0  # which run of the experiment this is, counted from 0
-    seed = ypea.StudioRng(ypea.derive_seed(base_seed, run_index))
-    # as in the app, a candidate that divides by zero counts as the worst, without a warning
-    with np.errstate(all="ignore"):
-        result = solver.solve(problem, seed=seed)
-
-    best = result.best.solution
-    f = result.best.obj_value
-    print("Best feasible solution found")
-    print("Objective:", f, "kPa^2")
-    print("Solution:")
-    print("  offset =", best.offset, "kPa")
-    print("  gain =", best.gain, "kPa/V")
-    print("Evaluations:", result.nfe, "of", 2000)
-    # the objective value of the baseline, as the app computed it
-    print("Baseline (Current settings):", 236.8362000000003, "kPa^2")
-    print("  This run minus it:", f - 236.8362000000003)
-    # the objective value of the reference, as the app computed it
-    print("Reference (Least-squares line):", 9.967286268906392, "kPa^2")
-    print("  This run minus it:", f - 9.967286268906392)
-
-    # for programs that read the result: set the environment variable YPEA_STUDIO_JSON to get
-    # one more line, the whole result as JSON with every digit
-    if os.environ.get("YPEA_STUDIO_JSON"):
-        print(json.dumps(result.to_dict()))
 
 
 if __name__ == "__main__":

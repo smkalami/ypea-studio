@@ -31,7 +31,8 @@ export const tabu: Method = {
     if (low > high) throw new Error(`${tabu.name}: "tenure_min" must not exceed "tenure_max"`);
     const either = ctx.settings.tabu_rule === "either";
     const search = new LocalSearch(ctx, ctx.settings.inversion_attribute as "edges" | "positions"), nb = search.nb;
-    let pop = search.random();
+    let pop = search.first();
+    ctx.population = () => pop;
     /** For every attribute, the last iteration in which it is tabu. */
     const memory = new Map<number, number>();
     let iteration = 0;

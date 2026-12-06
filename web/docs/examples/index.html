@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="The thirteen worked examples of YPEA Studio: what each problem is, which variable type and solver it uses, what it teaches, and a link that opens it in the app." />
+    %DOCS_HEAD%
+  </head>
+  <body>
+    <!-- A chapter of the documentation. The build puts the shared frame around it (docs-frame.ts). -->
+    %DOCS_TOP%
+        <p>
+          Studio comes with thirteen worked examples. Each is a complete project: data, variables, objective, constraints where the
+          problem has them, and a solver setup that is ready to run. Opening one makes a copy in your browser, so you can change
+          anything. This chapter says what each example is and what it is good for learning.
+        </p>
+
+        <h3 id="how">How to use the examples</h3>
+        <ul>
+          <li><strong>Run first.</strong> Open an example and press "Run". Every example has the seed 1, so you get the result that everyone gets.</li>
+          <li><strong>Then read.</strong> Go down the problem page: which type has the variable, how short is the objective, what do the functions do?</li>
+          <li><strong>Then change one thing.</strong> Add a solver, tighten a limit, or change a setting, and compare the results.</li>
+          <li><strong>Or start from one.</strong> The quickest way to your own problem is often an example of the same kind with your own data.</li>
+        </ul>
+        <div class="table-box">
+          <table class="table">
+            <thead><tr><th>Example</th><th>Variables</th><th>Constraints</th><th>Solver of its setup</th><th>Budget</th></tr></thead>
+            <tbody>
+              <tr><th><a href="#linefit">Calibration line fit</a></th><td>2 decimal numbers</td><td>None</td><td>Nelder-Mead Simplex</td><td>2,000</td></tr>
+              <tr><th><a href="#knapsack">0/1 knapsack</a></th><td>Yes or no values</td><td>1</td><td>Genetic Algorithm</td><td>20,000</td></tr>
+              <tr><th><a href="#tsp">Traveling salesman</a></th><td>An ordering of 30</td><td>None</td><td>Simulated Annealing</td><td>50,000</td></tr>
+              <tr><th><a href="#vrp">Vehicle routing</a></th><td>15 items in 4 ordered groups</td><td>1</td><td>Simulated Annealing</td><td>50,000</td></tr>
+              <tr><th><a href="#assignment">Assignment</a></th><td>An ordering of 8</td><td>None</td><td>Simulated Annealing</td><td>20,000</td></tr>
+              <tr><th><a href="#benchmark">Benchmark functions</a></th><td>10 decimal numbers</td><td>None</td><td>Particle Swarm Optimization</td><td>20,000</td></tr>
+              <tr><th><a href="#dispatch">Economic dispatch</a></th><td>6 decimal numbers</td><td>2</td><td>L-SHADE</td><td>30,000</td></tr>
+              <tr><th><a href="#eil51">Traveling salesman, eil51</a></th><td>An ordering of 51</td><td>None</td><td>Iterated Local Search</td><td>100,000</td></tr>
+              <tr><th><a href="#coloring">Graph coloring</a></th><td>36 whole numbers</td><td>None</td><td>Tabu Search</td><td>100,000</td></tr>
+              <tr><th><a href="#pid">PID tuning</a></th><td>3 decimal numbers</td><td>2</td><td>L-SHADE</td><td>3,000</td></tr>
+              <tr><th><a href="#inventory">Inventory control</a></th><td>10 whole numbers</td><td>None</td><td>SHADE</td><td>5,000</td></tr>
+              <tr><th><a href="#antenna">Antenna array</a></th><td>49 yes or no values</td><td>None</td><td>Iterated Local Search</td><td>20,000</td></tr>
+              <tr><th><a href="#vrptw">Routing with time windows</a></th><td>An ordering of 25</td><td>None</td><td>Simulated Annealing</td><td>100,000</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          The first six have synthetic data and are made for learning the tool. The last seven are the application examples of the
+          documentation of ypea, with published data, and show what a real model looks like.
+        </p>
+
+        <h3 id="linefit">Calibration line fit</h3>
+        <p>
+          A pressure sensor gives a voltage, and a straight line turns the voltage into a pressure. The two variables are the
+          <code>offset</code> and the <code>gain</code> of that line, and the objective is the squared error over twelve calibration
+          readings: <code>sum((pressure - (offset + gain * voltage)) ** 2)</code>.
+        </p>
+        <ul>
+          <li><strong>What it teaches:</strong> the smallest complete project, a baseline ("Current settings"), a reference solution ("Least-squares line", the exact answer of this problem), and the drawing of a fitted line.</li>
+          <li><strong>Try:</strong> run it and read "Difference from the reference solution". Then give the same budget to Random Search and see how far it stays from the reference.</li>
+        </ul>
+        <p><a href="./#/example/linefit">Open this example in Studio</a>.</p>
+
+        <h3 id="knapsack">0/1 knapsack</h3>
+        <p>
+          Twenty items have a value and a weight. Choose the items with the largest total value whose total weight is at most 50 kg.
+          This is the problem of <a href="./docs/first-project/">chapter 7</a>.
+        </p>
+        <ul>
+          <li><strong>What it teaches:</strong> yes or no values, a constraint with a unit, how a breach reads, and the drawing of chosen items.</li>
+          <li><strong>Try:</strong> turn the constraint off and run again, to see what the limit costs.</li>
+        </ul>
+        <p><a href="./#/example/knapsack">Open this example in Studio</a>.</p>
+
+        <h3 id="tsp">Traveling salesman</h3>
+        <p>
+          Find a short round trip through 30 cities. The variable is an ordering, and the objective is one line:
+          <code>sum(distance[route, ops.roll(route, -1)])</code>.
+        </p>
+        <figure class="drawing">
+          <img src="./docs-img/route.png" alt="The drawing of a result of the example Traveling salesman: a map with 30 numbered points, joined by one closed route that does not cross itself, with a scale bar in kilometers." />
+          <figcaption>The route of the result with seed 1, 488.45 km long.</figcaption>
+        </figure>
+        <ul>
+          <li><strong>What it teaches:</strong> an ordering, a table of distances as data, a solver that works on the values themselves, and a baseline from a simple rule (the nearest neighbor tour, 630.84 km).</li>
+          <li><strong>Try:</strong> add a second setup with Simulated Annealing on "Codes between 0 and 1" and compare. This shows what moves made for orderings are worth.</li>
+        </ul>
+        <p><a href="./#/example/tsp">Open this example in Studio</a>.</p>
+        <figure class="drawing">
+          <img src="./figures/sketch-tsp.svg" alt="Two small tours through eight points numbered 0 to 7. In the first, two legs cross. In the second, the part 3, 4, 5 of the order is reversed to 5, 4, 3, and the crossing is gone." />
+          <figcaption>
+            The classic move on a route, from the documentation of ypea: reversing a part of the order removes a crossing. The
+            inversion move of Studio's solvers does this.
+          </figcaption>
+        </figure>
+
+        <h3 id="vrp">Vehicle routing</h3>
+        <p>
+          Four vehicles leave one depot, serve 15 customers and return. The total distance should be as small as possible, and no
+          vehicle may carry more than 60 kg. The variable has the type "Items in ordered groups": each group is the route of one
+          vehicle.
+        </p>
+        <figure class="drawing">
+          <img src="./docs-img/routes.png" alt="The drawing of a result of the example Vehicle routing: a map with the depot as a square and 15 numbered customers. Four routes in different colors, named Route 0 to Route 3 beside their lines, each leave the depot and return to it. A legend gives the stops and the length of each route, from 101.1 km to 166.3 km, and a scale bar shows 20 km." />
+          <figcaption>The routes of a result. Each route has its own color and its name.</figcaption>
+        </figure>
+        <ul>
+          <li><strong>What it teaches:</strong> ordered groups, functions with loops (<a href="./docs/functions/#example">chapter 11</a> reads them line by line), and a constraint that calls a function.</li>
+          <li><strong>Try:</strong> lower the limit from 60 kg to 50 kg and watch the routes change.</li>
+        </ul>
+        <p><a href="./#/example/vrp">Open this example in Studio</a>.</p>
+
+        <h3 id="assignment">Assignment</h3>
+        <p>
+          Give each of 8 workers one task so that the total cost is as small as possible. Row <code>i</code> of the cost table is
+          worker <code>i</code>, and the ordering <code>task</code> says which task each worker gets.
+        </p>
+        <ul>
+          <li><strong>What it teaches:</strong> that an ordering is not only a route. Whenever every item is used exactly once, an ordering fits.</li>
+          <li><strong>Try:</strong> write the objective from the preset "Assignment cost" in a new project and compare the text.</li>
+        </ul>
+        <p><a href="./#/example/assignment">Open this example in Studio</a>.</p>
+
+        <h3 id="benchmark">Benchmark functions</h3>
+        <p>
+          The sphere function, <code>sum(x ** 2)</code>, of 10 decimal numbers between −10 and 10. Its best value is 0, with every
+          variable at 0, and the project stores that as its reference.
+        </p>
+        <math display="block" tabindex="0"><mrow><mi>f</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo>=</mo><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>0</mn></mrow><mn>9</mn></munderover><msubsup><mi>x</mi><mi>i</mi><mn>2</mn></msubsup></mrow></math>
+        <ul>
+          <li><strong>What it teaches:</strong> the place to try solvers for decimal numbers, since the answer is known and a run takes a moment.</li>
+          <li><strong>Try:</strong> replace the objective by another test function, such as Rastrigin's <code>10 * len(x) + sum(x * x - 10 * ops.cos(2 * ops.pi * x))</code>, which has many local optima, and compare Particle Swarm Optimization, CMA-ES and Hill Climbing.</li>
+        </ul>
+        <p><a href="./#/example/benchmark">Open this example in Studio</a>.</p>
+        <figure class="drawing">
+          <img src="./figures/benchmarks.png" alt="Twelve standard test functions of two variables as colored maps, dark for lower and bright for higher values: Sphere, Rosenbrock, Rastrigin, Ackley, Griewank, Schwefel 2.26, Levy, Michalewicz, Styblinski-Tang, Alpine 1, Salomon and Expanded Schaffer F6. The sphere is one smooth bowl. Most of the others are covered with many small hills and valleys." />
+          <figcaption>Standard test functions, from the documentation of ypea. Only the sphere is in the example. The others can be typed as an objective.</figcaption>
+        </figure>
+        <p>
+          The gallery of benchmark functions on the start page opens each of these functions as a project. Under Engineering Design it also holds
+          the six engineering design problems of ypea: the pressure vessel (in its mixed and continuous forms), the welded beam, the
+          tension/compression spring, the speed reducer, the three-bar truss and the gear train. Each opens with its constraints (the gear train has bounds only), its units, and the
+          best known solution from the literature as its reference.
+        </p>
+        <p>
+          With "Shift" or "Rotate" checked, a function opens moved, turned, or both, as ypea's
+          <code>problem(name, n, shift=True, rotate=True, seed=s)</code> gives it. The project holds ypea's shift vector and rotation
+          matrix as data, and its objective is f(z) with z = R (x − shift), plus the optimum of the function where that is not zero.
+          A rotated function no longer splits into one problem per variable, which tests a solver much harder. The seeds 0, 1 and 2
+          are offered, and a rotation for 2, 5, 10, 20, 30 or 50 variables. The values agree with ypea's to about 10<sup>−12</sup>,
+          not exactly, because NumPy multiplies by the matrix in its own order. Michalewicz cannot be moved, because its optimum
+          holds only inside the box.
+        </p>
+
+        <h3 id="generators">New problems from a generator</h3>
+        <p>
+          Under New Problem, the start page holds ten classic problem types. A card asks for the size of the instance and a seed,
+          and builds a random instance as a new project with its data, variables and objective, its constraints and a baseline where the
+          problem has them, and the suggested solver. The same size and seed always give the same project, in every browser, and the project's description
+          says how it was made. Edit it like any other project.
+        </p>
+        <ul>
+          <li><strong>Traveling Salesman:</strong> cities on a 100 km square, a route as an ordering, the nearest-neighbor tour as the baseline.</li>
+          <li><strong>Vehicle Routing:</strong> customers, vehicles and a capacity. Demands fill about 80 percent of the fleet, so a plan that keeps the limit exists.</li>
+          <li><strong>Knapsack:</strong> the strongly correlated items of Pisinger (2005), with the best value by dynamic programming as the reference.</li>
+          <li><strong>Assignment:</strong> workers and tasks with random costs, and an ordering that gives each worker one task.</li>
+          <li><strong>Graph Coloring:</strong> a graph that hides a coloring without conflicts, which is stored as the reference.</li>
+          <li><strong>Curve Fitting:</strong> noisy readings of Newton's law of cooling, and the three parameters to fit.</li>
+          <li><strong>Bin Packing:</strong> items of Falkenauer's uniform class as ordered groups, one group for each bin, with first fit decreasing as the baseline.</li>
+          <li><strong>Facility Location:</strong> a yes or no for each candidate site, and each customer served by its nearest open site.</li>
+          <li><strong>Portfolio:</strong> weights that add up to 1, the least risk for a target return, and a covariance from a factor model.</li>
+          <li><strong>Job Shop Scheduling:</strong> jobs that visit every machine once, as in Taillard (1993), and an ordering of the operations that a function turns into a schedule and its makespan.</li>
+        </ul>
+        <p>
+          The instances follow the usual generators of the literature, but they are drawn with Studio's own random generator, so
+          none of them is a published instance.
+        </p>
+
+        <h3 id="dispatch">Economic dispatch</h3>
+        <p>
+          Six generating units share a demand of 1263 MW at the lowest fuel cost. The power they deliver must equal the demand plus
+          the transmission losses, which depend on the powers themselves, and no unit may run inside one of its prohibited operating
+          zones. It is the test system of Gaing (2003).
+        </p>
+        <figure class="drawing">
+          <img src="./figures/sketch-economic-dispatch.svg" alt="Four generators G1 to G4, each with a curve of fuel cost against output, feed a bus. The power of the bus goes to the load as demand, less the losses. The rule: generation equals demand plus losses, and the aim is to meet the demand at the lowest total cost." />
+          <figcaption>The idea of economic dispatch, from the documentation of ypea. The sketch has four generators. The example has six.</figcaption>
+        </figure>
+        <ul>
+          <li><strong>What it teaches:</strong> an "equal to" constraint with a tolerance (<a href="./docs/objective-constraints/#tolerance">chapter 10</a>), a right side that calls a function, a second constraint that measures a depth of breach, and the best known cost as a reference (15,449.9 $/h).</li>
+          <li><strong>Try:</strong> set the tolerance to "Exact" and see how the status of the result changes.</li>
+        </ul>
+        <p><a href="./#/example/dispatch">Open this example in Studio</a>.</p>
+
+        <h3 id="eil51">Traveling salesman, eil51</h3>
+        <p>
+          The 51 cities of the instance eil51 from the library TSPLIB, whose best length is known to be 426. The setup uses Iterated
+          Local Search with the perturbation "double_bridge".
+        </p>
+        <ul>
+          <li><strong>What it teaches:</strong> how close a metaheuristic comes to a known optimum, and what a larger budget buys.</li>
+          <li><strong>Try:</strong> compare Iterated Local Search, Tabu Search and Simulated Annealing over 10 runs.</li>
+        </ul>
+        <p><a href="./#/example/eil51">Open this example in Studio</a>.</p>
+
+        <h3 id="coloring">Graph coloring</h3>
+        <p>
+          Give each square of a 6 by 6 chessboard one of 7 colors, so that as few pairs of squares of one color as possible stand on
+          the same row, column or diagonal. A coloring with no such pair exists, so the reference is 0. The variable is a list of 36
+          whole numbers from 0 to 6, and square <code>r * 6 + c</code> is row <code>r</code>, column <code>c</code>. It is the graph
+          queen6_6 of the DIMACS benchmarks.
+        </p>
+        <figure class="drawing">
+          <img src="./figures/sketch-graph-coloring.svg" alt="The same small graph of seven nodes, numbered 1 to 7, drawn twice. On the left it is colored with three colors and no edge joins two nodes of one color. On the right it is colored with two colors and three edges join nodes of one color." />
+          <figcaption>
+            The idea of graph coloring on a small graph, from the documentation of ypea: a conflict is an edge whose two ends have
+            one color. The sketch numbers its nodes from 1 and is not the chessboard of the example.
+          </figcaption>
+        </figure>
+        <ul>
+          <li><strong>What it teaches:</strong> whole numbers as labels, an objective that counts, and Tabu Search.</li>
+          <li><strong>Try:</strong> lower the upper bound from 6 to 5. Fewer colors make the problem harder.</li>
+        </ul>
+        <p><a href="./#/example/coloring">Open this example in Studio</a>.</p>
+
+        <h3 id="pid">PID tuning</h3>
+        <p>
+          Tune the three gains <code>kp</code>, <code>ki</code> and <code>kd</code> of a PID controller for a step of the set point. The
+          objective is the ITAE, the time-weighted absolute error, which a function finds by simulating the control loop step by
+          step. Two constraints limit the overshoot to 5 percent and the control signal to 10.
+        </p>
+        <figure class="drawing">
+          <img src="./figures/sketch-pid-tuning.svg" alt="A control loop. The set point minus the measured output y gives the error e. The PID block, with the gains Kp, Ki and Kd, turns e into the control signal u, which drives the plant, whose output y is fed back." />
+          <figcaption>The control loop that the example simulates, from the documentation of ypea.</figcaption>
+        </figure>
+        <ul>
+          <li><strong>What it teaches:</strong> an objective that is a simulation written in the language, constraints on results of the same simulation, and a baseline from a classic rule (Ziegler and Nichols).</li>
+          <li><strong>Try:</strong> turn the overshoot constraint off and see how much faster the loop may become.</li>
+        </ul>
+        <p><a href="./#/example/pid">Open this example in Studio</a>.</p>
+
+        <h3 id="inventory">Inventory control</h3>
+        <p>
+          A warehouse supplies four shops. Each of the five places has a reorder point <code>s</code> and an order size
+          <code>q</code>: when its stock on hand and on the way is at or below <code>s</code>, it orders up to <code>s + q</code>. The
+          objective is the mean cost per day of holding stock, ordering and lost sales, simulated over 60 scenarios of random demand.
+        </p>
+        <figure class="drawing">
+          <img src="./figures/sketch-inventory.svg" alt="A supplier delivers to a warehouse in 5 days, and the warehouse to four shops in 2 days. The shops meet random demand, which is lost when a shop is empty. A chart of the inventory position over the days falls until it reaches the reorder point s, where an order is placed that brings it up to the level S." />
+          <figcaption>The supply chain and the ordering rule, from the documentation of ypea. The level S of the sketch is <code>s + q</code> in the example.</figcaption>
+        </figure>
+        <ul>
+          <li><strong>What it teaches:</strong> a longer function that works on whole lists at once, uncertain data handled by scenarios, and a solver for decimal numbers (SHADE) on whole numbers.</li>
+          <li><strong>Try:</strong> compare SHADE with the Genetic Algorithm, which the app would suggest for whole numbers.</li>
+        </ul>
+        <p><a href="./#/example/inventory">Open this example in Studio</a>.</p>
+
+        <h3 id="antenna">Antenna array</h3>
+        <p>
+          A symmetric antenna array has 100 elements. The 49 yes or no values switch pairs of elements on or off, and the objective is
+          the level of the highest side lobe against the main beam, as a ratio: 0.1 is −20 dB. The reference is the best published
+          value, −21.33 dB, which is 0.0858.
+        </p>
+        <figure class="drawing">
+          <img src="./figures/sketch-antenna-array.svg" alt="An illustrative radiation pattern: relative amplitude against angle, with a tall main beam at broadside and lower side lobes on both sides, and a line that marks the peak side lobe level. Below, an example of a symmetric layout of elements that are on or off, spaced half a wavelength apart." />
+          <figcaption>What the objective measures, from the documentation of ypea: the height of the tallest side lobe.</figcaption>
+        </figure>
+        <ul>
+          <li><strong>What it teaches:</strong> an engineering objective on yes or no values, and Iterated Local Search on a problem without an ordering.</li>
+          <li><strong>Try:</strong> compare with the Genetic Algorithm over 10 runs.</li>
+        </ul>
+        <p><a href="./#/example/antenna">Open this example in Studio</a>.</p>
+
+        <h3 id="vrptw">Routing with time windows</h3>
+        <p>
+          The first 25 customers of Solomon's instance C101. Each customer has a demand and a time window in which service may
+          start, and a vehicle carries at most 200 units. The variable is one ordering of all customers, and a function cuts that
+          order in the best way into routes that keep the capacity and every time window. The rules live
+          inside the objective, and the project has no constraint.
+        </p>
+        <figure class="drawing">
+          <img src="./figures/sketch-vrptw.svg" alt="Eight customers numbered 1 to 8 around a depot, each with a time window such as 8 to 9 in which service may start. Below, the same customers as one row, the giant tour, which is split into routes where capacity and time windows allow." />
+          <figcaption>
+            One order of all customers, split into routes, from the documentation of ypea. The sketch numbers customers from 1. In
+            the example, customer <code>i</code> is row <code>i + 1</code> of the tables.
+          </figcaption>
+        </figure>
+        <ul>
+          <li><strong>What it teaches:</strong> the strongest idea of modeling in this book: put the hard rules into the decoding of a solution, not into constraints. Compare it with "Vehicle routing", which uses groups and a constraint.</li>
+          <li><strong>Try:</strong> read the functions with <a href="./docs/functions/">chapter 11</a> at hand.</li>
+        </ul>
+        <p><a href="./#/example/vrptw">Open this example in Studio</a>.</p>
+
+        <h3 id="learned">What you learned</h3>
+        <ul>
+          <li>Thirteen examples cover every kind of variable in use: decimal numbers, whole numbers, yes or no values, orderings and ordered groups.</li>
+          <li>Six teach the tool on small synthetic data, and seven show published problems from the documentation of ypea.</li>
+          <li>Each one is a starting point: run it, read it, change one thing, or replace its data with your own.</li>
+        </ul>
+        <p>Next, <a href="./docs/limits/">chapter 18</a> lists the limits of the app and says where your data stay.</p>
+
+          %DOCS_BOTTOM%
+  </body>
+</html>

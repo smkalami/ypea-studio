@@ -1434,7 +1434,7 @@
     "class": "VNS",
     "kwargs": {
      "variant": "general",
-     "strategy": "best",
+     "improvement": "best",
      "candidate_size": 100
     }
    },
@@ -2140,7 +2140,7 @@
      "method": "vns",
      "settings": {
       "variant": "general",
-      "strategy": "best",
+      "improvement": "best",
       "candidate_size": 100
      },
      "budget": 5011,

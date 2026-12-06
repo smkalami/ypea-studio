@@ -1,4 +1,11 @@
 [
+  ["on-github", "github-bg", 4.5, "GitHub mark in the header"],
+  ["on-github", "github-bg-hover", 4.5, "GitHub mark under the pointer"],
+  ["ink-2", "rail-bg", 4.5, "entry of the sidebar"],
+  ["ink-3", "rail-bg", 4.5, "group name and count in the sidebar"],
+  ["accent-ink", "rail-bg", 4.5, "Add a solver in the sidebar"],
+  ["danger-ink", "rail-bg", 4.5, "problem mark in the sidebar"],
+  ["ink", "rail-hover", 7, "entry of the sidebar under the pointer"],
   ["ink-3", "surface-2", 4.5, "empty state and hints on an inset panel"],
   ["ink-2", "surface-2", 4.5, "body text on an inset panel"],
   ["ink", "surface-2", 7, "values on an inset panel"],
@@ -19,5 +26,15 @@
   ["series-6", "surface", 3, "line of series 6 in a figure"],
   ["series-7", "surface", 3, "line of series 7 in a figure"],
   ["ink-3", "surface", 3, "dashed line of a history that is not a result"],
-  ["accent-ink", "surface", 3, "line of a chart"]
+  ["accent-ink", "surface", 3, "line of a chart"],
+  ["syntax-keyword", "surface", 4.5, "keyword color of code in the editor"],
+  ["syntax-keyword", "surface-2", 4.5, "keyword color of code on the line of the caret"],
+  ["syntax-number", "surface", 4.5, "number color of code in the editor"],
+  ["syntax-number", "surface-2", 4.5, "number color of code on the line of the caret"],
+  ["syntax-string", "surface", 4.5, "string color of code in the editor"],
+  ["syntax-string", "surface-2", 4.5, "string color of code on the line of the caret"],
+  ["syntax-name", "surface", 4.5, "name color of code in the editor"],
+  ["syntax-name", "surface-2", 4.5, "name color of code on the line of the caret"],
+  ["ink-3", "surface-3", 4.5, "detail of a completion on the chosen entry"],
+  ["ink", "accent-soft", 7, "a matching bracket"]
 ]

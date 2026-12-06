@@ -19,20 +19,25 @@
 /* ---------------------------------------------------------------- rows of fields */
 .row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-sm); }
 .row.actions { align-items: center; gap: var(--space-xs); }
-.row > .field { flex: 0 1 var(--field); }
-.row > .field.narrow { flex-basis: var(--field-narrow); }
+/* fields share the width of their row, up to twice their usual width, so a wide window is used and a field stays a field */
+.row > .field { flex: 1 1 var(--field); max-inline-size: calc(2 * var(--field)); }
+.row > .field.narrow { flex-basis: var(--field-narrow); max-inline-size: var(--field); }
 .row > .field.grow { flex: 1 1 var(--field); }
 .row > .field.setting { flex-basis: var(--field); }
 .field { max-inline-size: var(--field); }
 .field.narrow { max-inline-size: var(--field-narrow); }
-.field.wide, .row > .field.wide { flex: 1 1 100%; max-inline-size: var(--measure); }
+.field.wide, .row > .field.wide { flex: 1 1 100%; max-inline-size: var(--page-wide); }
 .row > .field.grow { max-inline-size: none; }
 .field.setting { max-inline-size: var(--field); }
-.lead, .suggested { max-inline-size: var(--measure); }
-/* A quiet button in a hint (an offer): its words start where the words of the hint start, also when it wraps onto a line of its own. */
-.hint > .btn, .hint > span > .btn { margin-inline-start: calc((var(--space-xs) + 1px) * -1); }
-/* A button after the fields of a row stands beside their controls, below the line of the labels. */
-.row > .beside-field { margin-block-start: calc(var(--line-sm) + var(--space-2xs) + (var(--control-h) - var(--control-h-compact)) / 2); }
+/* code takes the width that is there, as the lists of variables, tables and constraints do */
+.field:has(.code-editor), .row > .field:has(.code-editor), .field:has(.textarea.code), .row > .field:has(.textarea.code) { max-inline-size: none; }
+.lead, .suggested { max-inline-size: var(--page-wide); }
+/* A quiet button in a hint (an offer): its words start where the words of the hint start, also when it wraps onto a line of its own.
+   It is a compact button, so it moves back by the padding of a compact button and its border. */
+.hint > .btn, .hint > span > .btn { margin-inline-start: calc((var(--space-row) + 1px) * -1); }
+/* A button after the fields of a row stands beside their controls, below the line of the labels and the gap of a field. A compact one stands at their middle. */
+.row > .beside-field { margin-block-start: calc(var(--line-sm) + var(--space-xs)); }
+.row > .beside-field.btn-compact { margin-block-start: calc(var(--line-sm) + var(--space-xs) + (var(--control-h) - var(--control-h-compact)) / 2); }
 .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-xs) var(--space-sm); }
 
 .problems { display: grid; gap: var(--space-2xs); color: var(--danger-ink); font-size: var(--text-sm); line-height: var(--line-sm); }
@@ -49,6 +54,19 @@
 .select-trigger { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); text-align: start; cursor: pointer; }
 .select-value { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chevron { inline-size: var(--icon-sm); block-size: var(--icon-sm); color: var(--ink-3); transition: rotate var(--duration-fast) var(--ease); }
+/* an option may carry an icon before its words */
+.select-trigger > .icon:first-child, .listbox li > .icon:first-child { flex: none; inline-size: var(--icon-sm); block-size: var(--icon-sm); color: var(--ink-3); }
+.select-value, .listbox li > span { flex: 1; }
+.listbox li > .option-short { flex: none; min-inline-size: var(--short-name); color: var(--ink); font-weight: var(--weight-medium); }
+.option-detail { color: var(--ink-3); }
+/* an option with a description: its name in bold, the description under it, fainter, wrapping in a list of a fixed width */
+.listbox:has(.option-text) { inline-size: var(--popup-wide); }
+.listbox li:has(.option-text) { align-items: flex-start; }
+.listbox li:has(.option-text) > .icon { margin-block-start: calc((var(--line-base) - var(--icon-sm)) / 2); }
+.option-text { display: grid; gap: 0; }
+.option-title { color: var(--ink); font-weight: var(--weight-semibold); }
+.option-description { color: var(--ink-3); font-size: var(--text-sm); line-height: var(--line-sm); font-weight: var(--weight-normal); }
+.select-value > .option-detail { margin-inline-start: var(--space-xs); }
 .select-trigger[aria-expanded="true"] .chevron, .disclosure[open] > summary .chevron { rotate: 180deg; }
 .listbox {
   position: absolute; inset-inline-start: 0; inset-block-start: calc(100% + var(--space-2xs)); z-index: var(--z-menu);
@@ -59,7 +77,7 @@
 .listbox.above { inset-block-start: auto; inset-block-end: calc(100% + var(--space-2xs)); }
 .listbox li {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm);
-  min-block-size: var(--control-h-compact); padding: var(--space-2xs) var(--space-xs);
+  min-block-size: var(--control-h-compact); padding: var(--space-2xs) var(--space-row);
   border-radius: var(--radius-sm); color: var(--ink); cursor: pointer;
 }
 .listbox li.active { background: var(--surface-3); }
@@ -90,6 +108,9 @@
   border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--ink-3); cursor: pointer;
   transition: background var(--duration-fast) var(--ease), box-shadow var(--duration-fast) var(--ease);
 }
+/* choices in words wrap onto a second line in a narrow window, as the filters of the gallery do, instead of widening the page */
+.segmented.words { flex-wrap: wrap; }
+.segmented.words label { inline-size: auto; padding-inline: var(--space-sm); border-color: var(--control-border); font-size: var(--text-sm); }
 .segmented label:hover { background: var(--surface-3); color: var(--ink); }
 .segmented label:has(input:checked) { background: var(--accent-soft); border-color: var(--accent-ink); color: var(--accent-ink); }
 .segmented label:has(input:focus-visible) { border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
@@ -103,8 +124,10 @@
   transition: box-shadow var(--duration-fast) var(--ease);
 }
 .disclosure > summary::-webkit-details-marker { display: none; }
+/* an open part: the header meets its body with square lower corners */
+.disclosure[open] > summary { border-end-start-radius: 0; border-end-end-radius: 0; }
 .disclosure > summary:hover { background: var(--surface-3); }
-.disclosure-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); padding: var(--space-xs) var(--control-pad-x) var(--space-sm); }
+.disclosure-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); padding: var(--space-row) var(--control-pad-x) var(--space-sm); }
 
 /* ---------------------------------------------------------------- file button */
 .file { display: grid; justify-items: start; gap: var(--space-2xs); max-inline-size: var(--field); }
@@ -113,14 +136,33 @@
 
 /* ---------------------------------------------------------------- dialog and drawer */
 .dialog {
-  inline-size: min(var(--dialog-width), calc(100vw - 2 * var(--gutter))); padding: var(--space-md);
+  inline-size: min(var(--dialog-width), calc(100vw - 2 * var(--gutter))); max-block-size: calc(100dvh - 2 * var(--gutter)); padding: 0; overflow: hidden;
   background: var(--surface); color: var(--ink-2); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-lg);
 }
+/* the heading stays and only the body scrolls. The body ends a corner radius above the edge, so its scroll bar stays inside the rounded corners. */
+.dialog[open] { display: flex; flex-direction: column; }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); padding: var(--space-md) var(--space-md) var(--space-sm); }
+.dialog-body { min-block-size: 0; overflow-y: auto; padding: var(--space-2xs) var(--space-md) calc(var(--space-md) - var(--radius-md)); margin-block-end: var(--radius-md); }
+.dialog:has(.picker) .dialog-head { border-block-end: 1px solid var(--line); }
+.dialog:has(.picker) .dialog-body { padding-block-start: var(--space-sm); }
 .dialog::backdrop, .drawer::backdrop { background: var(--scrim); }
-.dialog h2 { font-size: var(--text-xl); line-height: var(--line-xl); margin-block-end: var(--space-sm); }
+.dialog h2 { font-size: var(--text-xl); line-height: var(--line-xl); }
 .dialog .field { max-inline-size: none; }
 /* the places that use a name, in the dialog that asks before a removal */
 .uses { display: grid; gap: var(--space-2xs); margin-block-start: var(--space-xs); padding-inline-start: var(--space-md); list-style: disc; overflow-wrap: anywhere; }
+.sample { margin: 0; padding: var(--space-sm); overflow-x: auto; background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-sm); line-height: var(--line-base); }
+/* Keyboard Shortcuts (owner feedback F69): a short lead, the keys as key caps joined by "+", and where they do not apply. */
+/* the two lists of keys share one column of keys, so their words line up */
+.shortcuts { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: var(--space-md); row-gap: var(--space-sm); }
+.shortcuts > * { grid-column: 1 / -1; }
+.shortcuts > .facts { grid-template-columns: subgrid; }
+.shortcuts h3 { margin-block-start: var(--space-xs); font-size: var(--text-base); line-height: var(--line-base); }
+.shortcuts .hint { display: grid; gap: var(--space-2xs); margin: 0; padding-inline-start: var(--space-md); list-style: disc; }
+.keys { display: inline-flex; align-items: center; gap: var(--space-2xs); color: var(--ink-3); white-space: nowrap; }
+.key {
+  min-inline-size: var(--line-sm); padding: 0 var(--space-2xs); text-align: center; color: var(--ink); font-size: var(--text-sm); line-height: var(--line-sm);
+  background: var(--surface-2); border: 1px solid var(--control-border); border-radius: var(--radius-xs);
+}
 .dialog-actions { display: flex; justify-content: space-between; gap: var(--space-xs); margin-block-start: var(--space-md); }
 .drawer {
   inset-inline: 0 auto; margin: 0; inline-size: min(var(--drawer-width), calc(100vw - var(--space-xl)));
@@ -138,21 +180,39 @@
 }
 
 /* ---------------------------------------------------------------- tables
-   A wide table scrolls inside its own box, never the page. Numbers are aligned at the end. */
-.table-box { max-inline-size: 100%; overflow-x: auto; border-radius: var(--radius-sm); }
+   One table for the whole app (owner feedback F63, F64). Text and its heading start at the start, numbers and
+   their heading end at the end with figures of one width, and nothing is centered. Quiet headings over one
+   rule, light rules between rows, no boxes. Words break only between words, so a wide table scrolls inside
+   its own box, never the page. The box is positioned, so that a visually hidden text in a cell stays inside it too. */
+.table-box { position: relative; max-inline-size: 100%; overflow-x: auto; border-radius: var(--radius-sm); }
 .table { inline-size: 100%; border-collapse: collapse; }
-.table.preview { inline-size: auto; }
-.table th, .table td { padding: var(--space-xs) var(--space-sm); border-block-end: 1px solid var(--line); text-align: start; vertical-align: middle; }
+.table th, .table td { padding: var(--space-row) var(--space-sm); border-block-end: 1px solid var(--line); text-align: start; vertical-align: middle; overflow-wrap: break-word; }
 .table th:first-child, .table td:first-child { padding-inline-start: 0; }
 .table th:last-child, .table td:last-child { padding-inline-end: 0; }
-.table thead th { color: var(--ink-3); font-size: var(--text-sm); line-height: var(--line-sm); font-weight: var(--weight-medium); white-space: nowrap; }
-.table tbody th { color: var(--ink); font-weight: var(--weight-medium); overflow-wrap: anywhere; }
-.table td { overflow-wrap: anywhere; }
+/* headings break between words and sit on the rule, so that a unit in a heading does not widen its column */
+.table thead th { color: var(--ink-3); font-size: var(--text-sm); line-height: var(--line-sm); font-weight: var(--weight-medium); vertical-align: bottom; }
+.table tbody th { color: var(--ink); font-weight: var(--weight-medium); }
 .table .num { text-align: end; font-variant-numeric: tabular-nums; }
+/* a value and its words stay on one line */
+.table td.num { white-space: nowrap; }
 .table caption { caption-side: top; padding-block-end: var(--space-2xs); color: var(--ink-3); font-size: var(--text-sm); line-height: var(--line-sm); text-align: start; }
-/* a table of many columns keeps its words whole and scrolls in its box */
-.comparison .table th, .comparison .table td, .table.constraints th, .table.constraints td { overflow-wrap: normal; }
-.table.constraints { min-inline-size: var(--measure); }
+/* a cell that holds only a check box or a grip is as narrow as its control */
+.table .tight { inline-size: var(--control-h-compact); padding-inline-end: 0; }
+/* A table whose whole row opens its item (F33). The button of the first cell is the way in by keyboard, and it reads as a link. */
+.row-link { cursor: pointer; }
+.row-link:hover > * { background: var(--rail-hover); }
+.row-link th > .btn-plain { color: var(--accent-ink); }
+.row-actions { white-space: nowrap; text-align: end; }
+.row-actions > * { vertical-align: middle; }
+/* The one modifier: a table whose cells hold fields (the settings of a solver, the limits of a list). It is as wide as its
+   columns need, its rows align at the top so that a hint under a field does not move the name, and the names do not break. */
+.bounds { display: grid; gap: var(--space-2xs); }
+.table.form { inline-size: auto; }
+.table.form td { vertical-align: top; }
+.table.form tbody th { white-space: nowrap; vertical-align: top; padding-block-start: calc(var(--space-row) + (var(--control-h) - var(--line-base)) / 2); }
+.table.form td.value { inline-size: var(--field); min-inline-size: var(--field-narrow); }
+.table.form td.value .check-box { margin-block-start: calc((var(--control-h) - var(--mark)) / 2); }
+.table.form .hint { margin: 0; padding-block-start: calc((var(--control-h) - var(--line-sm)) / 2); }
 .table .actions { white-space: nowrap; }
 .table .actions .btn { vertical-align: middle; }
 .table .actions .btn + .btn { margin-inline-start: var(--space-2xs); }
@@ -160,16 +220,6 @@
 .table .holds { color: var(--success-ink); }
 .table .broken { color: var(--danger-ink); }
 .table .holds .icon, .table .broken .icon { inline-size: var(--icon-sm); block-size: var(--icon-sm); margin-inline-end: var(--space-2xs); vertical-align: text-bottom; }
-
-/* The list of projects becomes labeled cards on a narrow window. */
-@media (max-width: 900px) {
-  .projects thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
-  .projects, .projects tbody, .projects tr, .projects th, .projects td { display: block; }
-  .projects tr { margin-block-end: var(--space-xs); padding: var(--space-sm); border: 1px solid var(--line); border-radius: var(--radius-md); }
-  .projects th, .projects td, .projects th:first-child, .projects td:last-child { padding: var(--space-2xs) 0; border: 0; text-align: start; }
-  .projects td[data-label]::before { content: attr(data-label) ": "; color: var(--ink-3); }
-  .projects .actions { white-space: normal; }
-}
 
 /* ---------------------------------------------------------------- cards that are one button
    The button holds the title, and its area is stretched over the whole card. */
@@ -180,6 +230,8 @@
   transition: background var(--duration-fast) var(--ease), border-color var(--duration-fast) var(--ease), box-shadow var(--duration-fast) var(--ease);
 }
 .card:hover { background: var(--surface-2); border-color: var(--control-border); }
+/* a card that only shows, with no link in it, does not answer the pointer */
+.card.is-static:hover { background: var(--surface); border-color: var(--line); }
 .card:has(.card-link:focus-visible) { border-color: var(--focus-edge); box-shadow: var(--focus-halo); }
 .card-link {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); min-block-size: var(--line-lg);
@@ -196,25 +248,65 @@
 
 /* ---------------------------------------------------------------- one item of a list being edited */
 .item { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); padding: var(--space-sm) var(--space-md) var(--space-md); border: 1px solid var(--line); border-radius: var(--radius-md); }
-.item-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); }
+.item.compact { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-xs); padding: var(--space-sm); }
+.item.compact > :not(.item-remove) { grid-column: 1; }
+.item.compact > .item-remove { grid-column: 2; grid-row: 1; align-self: start; margin-block-start: calc(var(--line-sm) + var(--space-2xs)); }
+.dialog:has(.choices) { inline-size: min(var(--form), calc(100vw - 2 * var(--gutter))); }
+.card.is-chosen { border-color: var(--accent-ink); background: var(--accent-soft); }
+.choices .card-title { white-space: normal; }
+.picker { display: grid; gap: var(--space-md); }
+.picker h3 { color: var(--ink); font-size: var(--text-base); line-height: var(--line-base); font-weight: var(--weight-semibold); }
+.picker .cards { margin-block-start: var(--space-xs); }
+.choices .card-link > .icon { inline-size: var(--icon-md); block-size: var(--icon-md); color: var(--accent-ink); order: -1; }
+.choices .card-link { justify-content: flex-start; align-items: flex-start; }
+.choices .card-link > .icon { margin-block-start: calc((var(--line-base) - var(--icon-md)) / 2); }
+/* a card that is chosen by its check box (the solvers of an experiment): the box comes first, then the icon */
+.choices .card-link > .check-box { order: -2; }
+/* a small outlined mark of a few words: "Studio 1.1" on a gallery card, "Common first choice" on a solver's card */
+.badge {
+  flex: none; padding-inline: var(--space-xs); border: 1px solid var(--line); border-radius: var(--radius-pill);
+  color: var(--ink-2); font-size: var(--text-xs); line-height: var(--line-xs); white-space: nowrap;
+}
+.choices .card-link > .badge { margin-inline-start: auto; margin-block-start: calc((var(--line-base) - var(--line-xs)) / 2); font-weight: var(--weight-normal); }
+/* the grip of an item that can be dragged to another place (Reorder.tsx), and the line where it will land */
+.grip { display: inline-grid; place-items: center; inline-size: var(--control-h-compact); block-size: var(--control-h-compact); flex: none; color: var(--ink-3); border-radius: var(--radius-sm); cursor: grab; }
+.grip:hover { background: var(--surface-3); color: var(--ink); }
+.grip:active { cursor: grabbing; }
+.grip .icon { inline-size: var(--icon-sm); block-size: var(--icon-sm); }
+[data-reorder][data-dragging] { opacity: 0.5; }
+[data-reorder] { position: relative; }
+[data-reorder][data-drop]::before {
+  content: ""; position: absolute; inset-inline: 0; block-size: var(--focus-width);
+  background: var(--accent-ink); border-radius: var(--radius-pill); pointer-events: none;
+}
+[data-reorder][data-drop="before"]::before { inset-block-start: calc(var(--space-2xs) * -1 - var(--focus-width)); }
+[data-reorder][data-drop="after"]::before { inset-block-end: calc(var(--space-2xs) * -1 - var(--focus-width)); }
+.item-head { display: flex; align-items: center; gap: var(--space-xs); }
+.item-head .item-title { flex: 1; }
+.item-remove { display: flex; }
 .item-title { color: var(--ink); font-weight: var(--weight-semibold); }
 
 /* ---------------------------------------------------------------- sidebar navigation
    The selected entry has a wash, accent text and more weight. It has no stripe. */
-.nav-group { margin-block: var(--space-md) var(--space-2xs); padding-inline: var(--space-xs); color: var(--ink-3); font-size: var(--text-sm); line-height: var(--line-sm); font-weight: var(--weight-semibold); }
+.nav-group { margin-block: var(--space-md) var(--space-xs); padding-inline: var(--space-row); color: var(--ink-3); font-size: var(--text-sm); line-height: var(--line-sm); font-weight: var(--weight-semibold); }
 .nav-group:first-child { margin-block-start: 0; }
 .sidebar ul + ul { margin-block-start: var(--space-xs); }
 .nav-item {
   display: flex; align-items: center; gap: var(--space-xs); inline-size: 100%; min-block-size: var(--control-h-compact);
-  padding: var(--space-2xs) var(--space-xs); margin-block: 1px;
+  padding: var(--space-2xs) var(--space-row); margin-block: 1px;
   background: transparent; color: var(--ink-2); border: 1px solid transparent; border-radius: var(--radius-sm); text-align: start; cursor: pointer;
   transition: background var(--duration-fast) var(--ease), box-shadow var(--duration-fast) var(--ease);
 }
-.nav-item:hover { background: var(--surface-3); color: var(--ink); }
-.nav-item[aria-current="true"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: var(--weight-semibold); }
+.nav-item:hover { background: var(--rail-hover); color: var(--ink); }
+a.nav-item { text-decoration: none; }
+/* on the color of the sidebar the wash would not show, so the selected entry takes the surface of the page */
+.workspace > .sidebar .nav-item[aria-current="true"], .workspace > .sidebar .nav-item[aria-current="page"] { background: var(--surface); border-color: var(--line); }
+.nav-item[aria-current="true"], .nav-item[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: var(--weight-semibold); }
 .nav-item .label { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
 .nav-item .count { color: var(--ink-3); font-size: var(--text-xs); line-height: var(--line-xs); font-weight: var(--weight-normal); font-variant-numeric: tabular-nums; }
 .nav-item .mark { display: grid; color: var(--danger-ink); }
+.nav-item .pinned { display: grid; color: var(--ink-3); }
+.nav-item .earlier { display: grid; color: var(--warning-ink); }
 .nav-item .icon { inline-size: var(--icon-sm); block-size: var(--icon-sm); }
 .nav-item.new { color: var(--accent-ink); }
 
@@ -223,7 +315,7 @@
 .loading { display: flex; align-items: center; gap: var(--space-xs); color: var(--ink-3); }
 @keyframes turn { to { rotate: 360deg; } }
 @media (prefers-reduced-motion: no-preference) {
-  .loading .icon, .saving[data-state="saving"] .icon { animation: turn var(--duration-spin) linear infinite; }
+  .loading .icon, .saving[data-state="saving"] .icon, .run-status[data-state="running"] .icon { animation: turn var(--duration-spin) linear infinite; }
 }
 
 .facts { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: var(--space-2xs) var(--space-md); margin: 0; }
@@ -239,6 +331,8 @@ progress::-moz-progress-bar { background: var(--accent-ink); }
 
 /* ---------------------------------------------------------------- drawings and charts
    A drawing keeps its natural width, so its text keeps its size, and scrolls in its own box when the window is narrower. */
+/* the words of a comparison keep the reading width, while its tables and charts take the room */
+.comparison > p, .comparison .disclosure p { max-inline-size: var(--measure); }
 .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--figure)), 1fr)); gap: var(--space-md); align-items: start; }
 .drawing { margin: 0; max-inline-size: var(--figure-max); min-inline-size: 0; }
 .drawing-box { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
@@ -250,7 +344,37 @@ progress::-moz-progress-bar { background: var(--accent-ink); }
 
 @media (max-width: 650px) {
   .row > .field, .row > .field.narrow, .field, .field.narrow, .file { flex-basis: 100%; max-inline-size: none; }
-  .row > .beside-field { margin-block-start: 0; }
+  .row > .beside-field, .row > .beside-field.btn-compact { margin-block-start: 0; }
   .facts { grid-template-columns: minmax(0, 1fr); }
   .facts dd { margin-block-end: var(--space-xs); }
 }
+
+/* ---- data grid and candidate */
+.data-grid-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); }
+/* A page of the grid scrolls in its own box, so its messages and buttons stay near the selected cell. The padding is room for the halo of a cell at the edge. */
+.data-grid-box > .table-box { max-block-size: calc(16 * var(--control-h)); overflow: auto; padding: var(--space-2xs); }
+.data-grid { inline-size: auto; cursor: cell; }
+.data-grid th, .data-grid td { padding-block: var(--space-2xs); }
+.data-grid td:last-child { padding-inline-end: var(--space-sm); }
+.data-grid thead th { position: sticky; inset-block-start: 0; background: var(--surface); }
+/* the grid takes the focus, and its selected cell shows it */
+:root .data-grid:focus-visible { box-shadow: none; }
+.data-grid td.is-active { background: var(--accent-soft); color: var(--ink); }
+/* The halo is drawn inside the cell, so that the header and the neighboring cells, which paint later, never cover one of its sides. */
+.data-grid:focus td.is-active { box-shadow: var(--focus-halo-inset); }
+.data-grid td > .input { inline-size: 100%; min-block-size: var(--control-h-compact); text-align: end; }
+@media (forced-colors: active) {
+  .data-grid:focus td.is-active { outline: var(--focus-width) solid Highlight; outline-offset: calc(var(--focus-width) * -1); }
+}
+
+/* ---- runs and population */
+.run-picker { display: grid; gap: var(--space-xs); }
+.run-picker .field { flex: 1 1 var(--measure); max-inline-size: var(--measure); }
+/* the list beside the member on a wide screen, under it on a narrow one */
+.members { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--figure)), 1fr)); gap: var(--space-md); align-items: start; }
+.members-list { max-block-size: var(--figure); overflow: auto; }
+.members-list thead th { position: sticky; inset-block-start: 0; background: var(--surface); }
+.members-list tr.is-current > * { background: var(--accent-soft); }
+.member { display: grid; gap: var(--space-sm); min-inline-size: 0; }
+.member h5 { margin: 0; color: var(--ink); font-size: var(--text-base); line-height: var(--line-base); font-weight: var(--weight-semibold); }
+.member-codes { margin: 0; max-block-size: var(--space-3xl); overflow: auto; padding: var(--space-row) var(--space-sm); background: var(--code-bg); border-radius: var(--radius-sm); overflow-wrap: anywhere; }

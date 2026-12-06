@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="The objective, constraints and feasibility in YPEA Studio: violations, tolerances for equalities, scales, and the rule that compares two candidates." />
+    %DOCS_HEAD%
+  </head>
+  <body>
+    <!-- A chapter of the documentation. The build puts the shared frame around it (docs-frame.ts). -->
+    %DOCS_TOP%
+        <p>
+          A solver does one thing over and over: it compares two candidates and keeps the better one. This chapter says exactly what
+          "better" means in Studio, first without constraints and then with them. The rules here are the ones the app computes with.
+        </p>
+
+        <h3 id="objective">The objective</h3>
+        <p>
+          The objective is one number computed from a candidate, with a direction: minimize it (a cost, an error, a distance) or
+          maximize it (a profit, a value). Computing the objective of one candidate is one <em>evaluation</em>. Evaluations are the unit
+          in which this book and the app measure effort.
+        </p>
+        <p>
+          An objective must give a number for every candidate. If a formula divides by zero or takes the root of a negative number, the
+          result is not a finite number. Studio then counts the candidate as the worst possible one, so the search moves away from it
+          and the run goes on.
+        </p>
+        <p>
+          A project has exactly one objective. When you care about two things, such as cost and delay, you either add them with weights
+          into one number or turn one of them into a constraint ("the delay is at most 2 hours").
+        </p>
+
+        <h3 id="constraints">Constraints and feasibility</h3>
+        <p>
+          A constraint compares two expressions: a left side <math><mi>L</mi></math>, a comparison, and a right side <math><mi>R</mi></math>,
+          which is usually the limit. There are three comparisons: "at most" (<math><mrow><mi>L</mi><mo>≤</mo><mi>R</mi></mrow></math>), "at least"
+          (<math><mrow><mi>L</mi><mo>≥</mo><mi>R</mi></mrow></math>) and "equal to" (<math><mrow><mi>L</mi><mo>=</mo><mi>R</mi></mrow></math>).
+        </p>
+        <p>
+          A candidate that keeps every constraint is <em>feasible</em>. One that breaks at least one is <em>infeasible</em>. The set of
+          all feasible candidates is the feasible region.
+        </p>
+        <figure class="drawing">
+          <img src="./figures/constraints.svg" alt="A problem with two variables. The feasible region is shaded. The candidates of a solver start spread out and gather inside the feasible region, at the best feasible point, which is not the lowest point of the objective without constraints." />
+          <figcaption>
+            Two variables, one objective and two constraints. The minimum without constraints lies outside the feasible region, so the
+            best solution sits where the two limits meet. The candidates of Differential Evolution are mostly infeasible at the start
+            (open circles) and have moved into the feasible region a few steps later. Figure from the documentation of ypea.
+          </figcaption>
+        </figure>
+
+        <h3 id="violation">How far a candidate is from feasible</h3>
+        <p>
+          "Infeasible" alone does not help a search. A candidate that is over the limit by 1 kg is closer to a solution than one that is
+          over by 100 kg, and the solver should know. So each constraint gets a <em>violation</em> <math><mi>v</mi></math>: the amount by
+          which the candidate breaks it, in the unit of the constraint, and 0 when it holds.
+        </p>
+        <math display="block" tabindex="0"><mtable displaystyle="true" columnalign="right left" columnspacing="1em"><mtr><mtd><mrow><mi>L</mi><mo>≤</mo><mi>R</mi><mo>:</mo></mrow></mtd><mtd><mrow><mi>v</mi><mo>=</mo><mi>max</mi><mo stretchy="false">(</mo><mn>0</mn><mo>,</mo><mi>L</mi><mo>−</mo><mi>R</mi><mo stretchy="false">)</mo></mrow></mtd></mtr><mtr><mtd><mrow><mi>L</mi><mo>≥</mo><mi>R</mi><mo>:</mo></mrow></mtd><mtd><mrow><mi>v</mi><mo>=</mo><mi>max</mi><mo stretchy="false">(</mo><mn>0</mn><mo>,</mo><mi>R</mi><mo>−</mo><mi>L</mi><mo stretchy="false">)</mo></mrow></mtd></mtr><mtr><mtd><mrow><mi>L</mi><mo>=</mo><mi>R</mi><mo>:</mo></mrow></mtd><mtd><mrow><mi>v</mi><mo>=</mo><mi>max</mi><mo stretchy="false">(</mo><mn>0</mn><mo>,</mo><mo stretchy="false">|</mo><mi>L</mi><mo>−</mo><mi>R</mi><mo stretchy="false">|</mo><mo>−</mo><mi>a</mi><mo>−</mo><mi>r</mi><mo stretchy="false">|</mo><mi>R</mi><mo stretchy="false">|</mo><mo stretchy="false">)</mo></mrow></mtd></mtr></mtable></math>
+        <p>
+          Take the bag of chapter 1 and a candidate whose items weigh 72 kg together. The constraint is "total weight at most 50 kg",
+          so <math><mrow><mi>v</mi><mo>=</mo><mi>max</mi><mo stretchy="false">(</mo><mn>0</mn><mo>,</mo><mn>72</mn><mo>−</mo><mn>50</mn><mo stretchy="false">)</mo><mo>=</mo><mn>22</mn></mrow></math> kg. The app shows exactly this as the
+          breach: "Over by 22 kg (44% of the limit)", because 22 is 44% of 50.
+        </p>
+        <figure class="drawing">
+          <img src="./docs-img/candidate.png" alt="The part Test a candidate of the knapsack project. Seven positions are checked. The answer reads: objective 558 dollars, 1 of 1 constraints broken. The table of constraints shows Total weight with the value 72 kg, the limit at most 50 kg, Holds: No, broken, and Breach: Over by 22 kg (44% of the limit). A bar chart shows the chosen items." />
+          <figcaption>One candidate of the bag, tested by hand in Studio. Its value is high, but it is infeasible, and the breach says by how much.</figcaption>
+        </figure>
+
+        <h3 id="tolerance">Equalities and their tolerance</h3>
+        <p>
+          In the third line above, <math><mi>a</mi></math> and <math><mi>r</mi></math> are the two parts of a <em>tolerance</em>. Only "equal to" has
+          one, and the reason is practical. Two decimal numbers that come out of different calculations almost never agree in every
+          digit, so an exact equality between them would almost never hold. The tolerance says how close is close enough:
+        </p>
+        <math display="block" tabindex="0"><mrow><mo stretchy="false">|</mo><mi>L</mi><mo>−</mo><mi>R</mi><mo stretchy="false">|</mo><mo>≤</mo><mi>a</mi><mo>+</mo><mi>r</mi><mo stretchy="false">|</mo><mi>R</mi><mo stretchy="false">|</mo></mrow></math>
+        <p>
+          <math><mi>a</mi></math> is a fixed amount in the unit of the constraint, and <math><mi>r</mi></math> is a fraction of the size of the right
+          side. This is the rule of NumPy's <code>isclose</code>. Both are 0 unless you set them, and the equality is then exact. When the
+          right side is 0, the fraction adds nothing, so use a fixed amount there.
+        </p>
+        <p>
+          The example "Economic dispatch" has such a constraint: the power that six units generate must equal the demand of 1263 MW
+          plus the losses in the lines, within a fixed amount of 0.000101 MW.
+          <a href="./#/example/dispatch">Open this example in Studio</a>.
+        </p>
+
+        <h3 id="total">One number for all constraints</h3>
+        <p>
+          A problem can have several constraints in different units: kilograms, hours, megawatts. To compare two infeasible candidates,
+          the solver needs one number. Adding 22 kg to 0.5 hours makes no sense, and the constraint with the larger numbers would
+          drown the others. So Studio divides each violation by a <em>scale</em> <math><msub><mi>s</mi><mi>i</mi></msub></math> of its own before it
+          adds them:
+        </p>
+        <math display="block" tabindex="0"><mrow><mi>V</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo></mrow><mo>=</mo><munder><mo>∑</mo><mi>i</mi></munder><mfrac><mrow><msub><mi>v</mi><mi>i</mi></msub><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo></mrow><msub><mi>s</mi><mi>i</mi></msub></mfrac></math>
+        <p>
+          The scales are fixed once, before the run starts. Studio draws 100 random candidates, and the scale of a constraint is the
+          median of the amounts by which those candidates break it. If none of them breaks it, the scale is the typical size of its two
+          sides. These 100 candidates have their own stream of random numbers and do not count as evaluations. The scales of a run
+          are stored with its result, and the exported Python script writes them out, so the run can be repeated exactly.
+        </p>
+        <p>
+          You never see scaled numbers on the screen. Results always show both sides of every constraint in its own unit. The scales
+          only steer the search.
+        </p>
+
+        <h3 id="better">Which of two candidates is better</h3>
+        <p>
+          With <math><mrow><mi>V</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo></mrow></math> in hand, the rule is short. For a problem that is minimized, candidate
+          <math><mi>x</mi></math> is better than candidate <math><mi>y</mi></math> when
+        </p>
+        <math display="block" tabindex="0"><mrow><mi>V</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo>&lt;</mo><mi>V</mi><mo stretchy="false">(</mo><mi>y</mi><mo stretchy="false">)</mo></mrow><mspace width="1em"/><mtext>or</mtext><mspace width="1em"/><mrow><mi>V</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo>=</mo><mi>V</mi><mo stretchy="false">(</mo><mi>y</mi><mo stretchy="false">)</mo><mspace width="0.5em"/><mtext>and</mtext><mspace width="0.5em"/><mi>f</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo>&lt;</mo><mi>f</mi><mo stretchy="false">(</mo><mi>y</mi><mo stretchy="false">)</mo></mrow></math>
+        <p>In words, with <math><mrow><mi>V</mi><mo>=</mo><mn>0</mn></mrow></math> for every feasible candidate:</p>
+        <ul>
+          <li>A feasible candidate beats an infeasible one, whatever their objectives are.</li>
+          <li>Of two infeasible candidates, the one with the smaller total violation wins.</li>
+          <li>Of two feasible candidates, the one with the better objective wins.</li>
+        </ul>
+        <p>
+          This is known as Deb's rule, after Kalyanmoy Deb. It needs no penalty weight to tune, which is its strength. Every solver in
+          Studio compares candidates this way, and the <code>ypea</code> package does the same. For a problem that is maximized, the last
+          comparison is turned around.
+        </p>
+        <p>
+          The rule also explains what you see during a run on a hard problem. First the total violation falls, while the objective may
+          even get worse. Once a feasible candidate exists, the best candidate stays feasible, and from there on the objective
+          improves.
+        </p>
+
+        <h3 id="result">What a result says about constraints</h3>
+        <p>
+          A run ends with one of two statements. "Best feasible solution found" means that the best candidate keeps every constraint,
+          each in its own unit. "No feasible solution found" means that no candidate of the run did. The app then shows the candidate
+          that breaks the constraints least and marks it as not feasible.
+        </p>
+        <p>
+          A constraint can also be turned off without deleting it. It then takes no part in the search and is not checked, and every
+          result says which constraints were off.
+        </p>
+        <figure class="drawing">
+          <img src="./docs-img/result.png" alt="The result of a run of the knapsack project. Status: Best feasible solution found. Objective, maximized: 617 dollars. Evaluations: 20,000 of 20,000. The table of constraints shows Total weight, value 50 kg, limit at most 50 kg, holds: Yes, breach: None. Below are the solution as a list of zeros and ones, a bar chart of the chosen items, and a chart of the best value against the evaluations." />
+          <figcaption>A feasible result: the total weight is exactly at its limit of 50 kg, so the constraint holds and the breach is "None".</figcaption>
+        </figure>
+
+        <h3 id="learned">What you learned</h3>
+        <ul>
+          <li>The objective is one number with a direction, and one evaluation computes it for one candidate. A value that is not finite counts as the worst.</li>
+          <li>The violation of a constraint is the amount by which a candidate breaks it, and 0 when it holds.</li>
+          <li>Only "equal to" has a tolerance: a fixed amount plus a fraction of the size of the right side.</li>
+          <li>Violations are divided by scales and added into one number, and candidates are compared by feasibility first and by the objective second.</li>
+        </ul>
+        <p>Next, <a href="./docs/search/">chapter 4</a> shows how a solver uses this comparison to search.</p>
+
+          %DOCS_BOTTOM%
+  </body>
+</html>

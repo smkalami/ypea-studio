@@ -36,6 +36,11 @@ export interface Ty {
   d: number;
   /** True for a range(...) value, which Python lets you use in fewer places than a list. */
   range?: boolean;
+  /**
+   * True for a list or table that the code itself made, so that it shares no memory with a
+   * variable, with data or with an argument. Only such a value can be changed (a[i] = v).
+   */
+  own?: boolean;
 }
 
 /** A value while code is generated. A list or table may be "lazy": not computed yet, only described element by element. */
@@ -76,10 +81,14 @@ interface Context {
   ret: Ty | null;
   /** Variables an expression reads. */
   used: Set<number>;
+  /** The loop being generated: what is known at each `break` and at each `continue`. */
+  loop?: { breaks: Env[]; continues: Env[] };
 }
 
 const MAX_WORK = 200_000;
 const MAX_VARIANTS = 300;
+/** A `while` loop that makes more rounds than this stops with an error (spec/language.md, section 8). */
+const MAX_ROUNDS = 10_000_000;
 const RANKS = ["a single number", "a list", "a table", "the groups of a partition"];
 
 /** A number as JavaScript source. Only finite, non-negative numbers reach this. */
@@ -198,15 +207,20 @@ export class Generator {
   }
 
   /** A list held in a typed array. */
-  private list(js: string, d: number, range = false): Val {
+  private list(js: string, d: number, range = false, own = false): Val {
     const a = this.bind(js), n = this.copy(`${a}.length`);
-    return { r: 1, d: toNp(d), range, js: a, flat: a, n, rows: "", cols: "", at: (i) => `${a}[${i}]` };
+    return { r: 1, d: toNp(d), range, own, js: a, flat: a, n, rows: "", cols: "", at: (i) => `${a}[${i}]` };
+  }
+
+  /** A list that a runtime function has just made. */
+  private fresh(js: string, d: number): Val {
+    return this.list(js, d, false, true);
   }
 
   /** A table held in a Table object. */
-  private table(js: string, d: number): Val {
+  private table(js: string, d: number, own = false): Val {
     const a = this.bind(js), flat = this.copy(`${a}.d`), rows = this.copy(`${a}.r`), cols = this.copy(`${a}.c`);
-    return { r: 2, d: toNp(d), js: a, flat, n: this.copy(`${rows} * ${cols}`), rows, cols, at: (i) => `${flat}[${i}]` };
+    return { r: 2, d: toNp(d), own, js: a, flat, n: this.copy(`${rows} * ${cols}`), rows, cols, at: (i) => `${flat}[${i}]` };
   }
 
   private groups(js: string): Val {
@@ -214,7 +228,7 @@ export class Generator {
   }
 
   private value(js: string, ty: Ty): Val {
-    return ty.r === 0 ? this.scalar(js, ty.d) : ty.r === 1 ? this.list(js, ty.d, ty.range) : ty.r === 2 ? this.table(js, ty.d) : this.groups(js);
+    return ty.r === 0 ? this.scalar(js, ty.d) : ty.r === 1 ? this.list(js, ty.d, ty.range, ty.own) : ty.r === 2 ? this.table(js, ty.d, ty.own) : this.groups(js);
   }
 
   /** Computes the elements of a list or table into a flat array. A scratch buffer is only for a value that is used up at once. */
@@ -237,7 +251,7 @@ export class Generator {
   private solid(v: Val): Val {
     if (v.r === 0 || v.r === 3 || v.js) return v;
     const flat = this.flatten(v, false);
-    return v.r === 1 ? this.list(flat, v.d, v.range) : this.table(`r_tab(${flat}, ${v.rows}, ${v.cols})`, v.d);
+    return v.r === 1 ? this.list(flat, v.d, v.range, true) : this.table(`r_tab(${flat}, ${v.rows}, ${v.cols})`, v.d, true);
   }
 
   /** Statements that turn the position `value` into a checked position from 0 to n - 1. Returns its name. */
@@ -336,6 +350,17 @@ export class Generator {
         const b = this.single(this.ev(e.b!), e.b!, `The value after \`${e.op}\``);
         L.push(`${result} = ${b.js};`, "}");
         return this.scalar(result, a.d | b.d);
+      }
+      case "cond": {
+        // only the chosen side is computed, as in Python
+        const c = this.single(this.ev(e.xs![0]), e.xs![0], "The condition of `a if c else b`"), result = this.t(), L = this.cx.lines;
+        L.push(`let ${result};`, `if (${c.js} !== 0) {`);
+        const a = this.solid(this.ev(e.a!));
+        L.push(`${result} = ${a.js};`, "} else {");
+        const b = this.solid(this.ev(e.b!));
+        L.push(`${result} = ${b.js};`, "}");
+        if (a.r !== b.r) this.fail(`This gives ${RANKS[a.r]} when the condition holds and ${RANKS[b.r]} when it does not. Both sides must be the same kind of value.`, e);
+        return this.value(result, { r: a.r, d: a.d | b.d, range: a.range && b.range, own: a.own && b.own });
       }
       case "index":
         return this.index(e);
@@ -443,7 +468,7 @@ export class Generator {
       const s = subs[0], a = this.solid(base);
       if (s.k === "slice") {
         const end = (x: Expr | undefined, open: string) => (x ? this.single(this.whole(this.ev(x), x, "The end of a slice"), x, "The end of a slice").js : open);
-        return this.list(`r_sl(${a.js}, ${end(s.a, "0")}, ${end(s.b, "(1 / 0)")}, ${site})`, a.d);
+        return this.list(`r_sl(${a.js}, ${end(s.a, "0")}, ${end(s.b, "(1 / 0)")}, ${site})`, a.d, false, a.own);
       }
       const i = this.whole(this.noRangeOk(this.ev(s)), s);
       if (i.r === 0) return this.scalar(`${a.js}[r_ix(${i.js}, ${a.n}, ${site})]`, a.d);
@@ -457,7 +482,7 @@ export class Generator {
     if (subs.length === 1) {
       const i = this.whole(this.ev(subs[0]), subs[0]);
       if (i.r !== 0) this.fail("To pick elements of a table with lists of positions, give both rows and columns: t[rows, cols].", subs[0]);
-      return this.list(`r_row(${t.js}, ${i.js}, ${site})`, t.d);
+      return this.list(`r_row(${t.js}, ${i.js}, ${site})`, t.d, false, t.own);
     }
     const i = this.whole(this.noRangeOk(this.ev(subs[0])), subs[0]), j = this.whole(this.noRangeOk(this.ev(subs[1])), subs[1]);
     if (i.r === 0 && j.r === 0) {
@@ -489,12 +514,13 @@ export class Generator {
 
   private builtin(e: Expr): Val {
     const id = e.a!.id!, L = this.cx.lines;
+    if (e.xs![0].k === "comp") return this.reduce(id, e);
     const args = this.args(e), v = args[0];
     switch (id) {
       case "sum": {
         if (v.r === 0 || v.r === 3) this.fail(`sum needs a list or a table, but this is ${RANKS[v.r]}.`, e);
         // Python starts from the whole number 0, which is also the answer for an empty list
-        if (v.r === 2) return this.list(`r_sum0(${this.solid(v).js})`, counted(v.d));
+        if (v.r === 2) return this.fresh(`r_sum0(${this.solid(v).js})`, counted(v.d));
         const total = this.t(), i = this.t(), body: string[] = [];
         const element = v.at(i, body);
         L.push(`let ${total} = 0;`, `for (let ${i} = 0; ${i} < ${v.n}; ${i}++) {`, ...body, `${total} += ${element};`, "}");
@@ -533,40 +559,50 @@ export class Generator {
   }
 
   private ops(e: Expr): Val {
-    const id = e.a!.id!, L = this.cx.lines, site = this.site(e);
+    const id = e.a!.id!, np = e.a!.op === "np", pre = `${e.a!.op}.${id}`, L = this.cx.lines, site = this.site(e);
+    if (id === "array" && e.xs![0].k === "comp") {
+      const made = this.collect(e.xs![0]);
+      return this.fresh(`r_sub(${made.flat}, 0, ${made.n})`, NF);
+    }
     if (id === "array") {
       const items = e.xs![0].xs!.map((x) => this.single(this.ev(x), x, "An element of ops.array([...])").js);
-      return this.list(`r_arr([${items.join(", ")}])`, NF);
+      return this.fresh(`r_arr([${items.join(", ")}])`, NF);
     }
     const args = this.args(e), v = args[0];
     args.forEach((a, k) => {
-      this.noRange(a, e.xs![k], `ops.${id}`);
-      if (a.r === 3) this.fail(`ops.${id} cannot take the groups of a partition. Take one group, as in g[0], or loop over them.`, e.xs![k]);
+      this.noRange(a, e.xs![k], pre);
+      if (a.r === 3) this.fail(`${pre} cannot take the groups of a partition. Take one group, as in g[0], or loop over them.`, e.xs![k]);
     });
     const listOnly = () => {
-      if (v.r !== 1) this.fail(`ops.${id} needs a list, but this is ${RANKS[v.r]}.`, e.xs![0]);
+      if (v.r !== 1) this.fail(`${pre} needs a list, but this is ${RANKS[v.r]}.`, e.xs![0]);
+    };
+    // ops makes a whole number of a length or a shift first. NumPy refuses a decimal length and gives decimals
+    // from arange. A decimal shift is kept out too, because NumPy does not document what it does with one.
+    const whole = (k: number, what: string) => {
+      if (np && args[k].d & (FLOATS | BOOLS)) this.fail(`The ${what} in ${pre} must be a whole number. ops.${id} takes any number and drops its decimals.`, e.xs![k]);
     };
     const noTruth = (a: Val, k: number) => {
-      if (a.d & BOOLS) this.fail(`ops.${id} of truth values gives a low-precision result in NumPy. Turn them into numbers first, for example (a > 1) * 1.`, e.xs![k]);
+      if (a.d & BOOLS) this.fail(`${pre} of truth values gives a low-precision result in NumPy. Turn them into numbers first, for example (a > 1) * 1.`, e.xs![k]);
     };
     switch (id) {
       case "zeros":
       case "ones":
       case "arange":
-        return this.list(`r_${id}(${this.single(v, e.xs![0], `The length in ops.${id}`).js}, ${site})`, id === "arange" ? NI : NF);
+        whole(0, "length");
+        return this.fresh(`r_${id}(${this.single(v, e.xs![0], `The length in ${pre}`).js}, ${site})`, id === "arange" ? NI : NF);
       case "sum":
       case "mean":
       case "prod":
       case "min":
       case "max": {
-        if (v.r === 0) this.fail(`ops.${id} needs a list or a table, but this is a single number.`, e.xs![0]);
+        if (v.r === 0) this.fail(`${pre} needs a list or a table, but this is a single number.`, e.xs![0]);
         const d = id === "mean" ? NF : id === "min" || id === "max" ? v.d : counted(v.d);
         // a product of whole numbers must not end as negative zero
         const fix = (out: Val) => (id === "prod" && !(d & FLOATS) ? this.map([out], d, e, ([x]) => `(${x} + 0)`) : out);
         if (e.axis) {
           if (v.r !== 2) this.fail("axis= only works on a table.", e.axis);
           const needsSite = id === "min" || id === "max";
-          return fix(this.list(`r_${id}${num(e.axis.v!)}(${this.solid(v).js}${needsSite ? `, ${site}` : ""})`, d));
+          return fix(this.fresh(`r_${id}${num(e.axis.v!)}(${this.solid(v).js}${needsSite ? `, ${site}` : ""})`, d));
         }
         if (id === "prod") {
           const total = this.t(), i = this.t(), body: string[] = [];
@@ -588,11 +624,12 @@ export class Generator {
       case "sort":
       case "cumsum":
         listOnly();
-        return this.list(`r_${id}(${this.flatten(v, true)}, ${v.n})`, id === "argsort" ? NI : id === "sort" ? v.d : counted(v.d));
+        return this.fresh(`r_${id}(${this.flatten(v, true)}, ${v.n})`, id === "argsort" ? NI : id === "sort" ? v.d : counted(v.d));
       case "roll": {
         listOnly();
-        const shift = this.single(args[1], e.xs![1], "The shift in ops.roll").js;
-        if (!this.optimize) return this.list(`r_roll(${this.flatten(v, false)}, ${v.n}, ${shift}, ${site})`, v.d);
+        whole(1, "shift");
+        const shift = this.single(args[1], e.xs![1], `The shift in ${pre}`).js;
+        if (!this.optimize) return this.fresh(`r_roll(${this.flatten(v, false)}, ${v.n}, ${shift}, ${site})`, v.d);
         const a = this.solid(v), k = this.copy(`r_rollk(${shift}, ${a.n}, ${site})`);
         return {
           r: 1, d: a.d, js: "", flat: "", n: a.n, rows: "", cols: "",
@@ -632,10 +669,10 @@ export class Generator {
         const b = args[1];
         noTruth(v, 0);
         noTruth(b, 1);
-        if (b.r !== 1 || (v.r !== 1 && v.r !== 2)) this.fail("ops.dot needs two lists, or a table and a list.", e);
+        if (b.r !== 1 || (v.r !== 1 && v.r !== 2)) this.fail(`${pre} needs two lists, or a table and a list.`, e);
         const d = promote([v.d, b.d]);
         if (v.r === 1) return this.scalar(`r_dot(${this.flatten(v, true)}, ${this.flatten(b, true)}, ${v.n}, ${b.n}, ${site})`, d);
-        return this.list(`r_dot2(${this.solid(v).js}, ${this.flatten(b, true)}, ${b.n}, ${site})`, d);
+        return this.fresh(`r_dot2(${this.solid(v).js}, ${this.flatten(b, true)}, ${b.n}, ${site})`, d);
       }
     }
   }
@@ -675,15 +712,53 @@ export class Generator {
     return made;
   }
 
-  private assign(name: string, v: Val): void {
+  private assign(name: string, v: Val, js = v.js): void {
     const { locals, env, lines } = this.cx;
     if (!locals.has(name)) locals.set(name, locals.size);
-    const js = `l${locals.get(name)}`;
-    lines.push(`${js} = ${v.js};`);
-    env.set(name, { r: v.r, d: v.d, range: v.range, js });
+    const slot = `l${locals.get(name)}`;
+    lines.push(`${slot} = ${js};`);
+    env.set(name, { r: v.r, d: v.d, range: v.range, own: v.own, js: slot });
   }
 
-  /** Generates the statements. Returns true when every path through them returns. */
+  /**
+   * The element that `target` (a[i] or t[i, j]) names, as a place to read and to write. NumPy
+   * changes the memory itself, for every name that shares it. So only a value that the code made
+   * itself can be changed: never a variable, data or an argument, or a part of one.
+   */
+  private element(target: Expr): { place: string; d: number } {
+    const base = this.ev(target.a!), subs = target.xs!, site = this.site(target);
+    if (base.r === 0) this.fail("A single number has no elements to change.", target);
+    if (base.r === 3 || base.range) this.fail(`An element of ${base.range ? "a range" : "the groups of a partition"} cannot be changed.`, target);
+    if (!base.js || !base.own) {
+      this.fail("Only a list or table that this function made itself can be changed, for example one from ops.zeros(n) or from arithmetic. This one is, or may be, a variable, data or an argument, or a part of one, and Python would change that too. Make a copy first, for example mine = a * 1.", target);
+    }
+    const one = (x: Expr) => {
+      const i = this.whole(this.ev(x), x);
+      if (i.r !== 0) this.fail("Only one element can be changed at a time. Use a loop to change several.", x);
+      return i.js;
+    };
+    if (base.r === 1) {
+      if (subs.length !== 1) this.fail("A list has one position, as in a[i]. Two positions are for tables.", target);
+      return { place: `${base.js}[${this.copy(`r_ix(${one(subs[0])}, ${base.n}, ${site})`)}]`, d: base.d };
+    }
+    if (subs.length !== 2) this.fail("Only one element of a table can be changed at a time: t[i, j] = v. A whole row cannot be assigned.", target);
+    const row = this.copy(`r_ix(${one(subs[0])}, ${base.rows}, ${site})`), col = this.copy(`r_ix(${one(subs[1])}, ${base.cols}, ${site})`);
+    return { place: `${base.flat}[${row} * ${base.cols} + ${col}]`, d: base.d };
+  }
+
+  /** Writes a single number to an element. NumPy keeps the kind of the list, so the value must fit it. */
+  private store(place: { place: string; d: number }, v: Val, at: Expr): void {
+    this.single(v, at, "The value for an element");
+    const holds = Math.min(...BITS.filter((bit) => place.d & bit).map(level)), given = Math.max(...BITS.filter((bit) => v.d & bit).map(level));
+    if (given > holds) {
+      this.fail(holds === 1
+        ? "This list holds whole numbers, and the value is (or may be) a decimal number. NumPy would drop the decimals without saying so. Start from a list of decimal numbers, for example ops.zeros(n)."
+        : "This list holds truth values, and the value is (or may be) a number. NumPy would turn it into a truth value without saying so. Start from a list of numbers, for example ops.zeros(n).", at);
+    }
+    this.cx.lines.push(`${place.place} = ${v.js};`);
+  }
+
+  /** Generates the statements. Returns true when the line after them is never reached. */
   private block(body: Stmt[]): boolean {
     for (const s of body) if (this.statement(s)) return true; // what follows can never run
     return false;
@@ -694,19 +769,42 @@ export class Generator {
     if (s.k === "return") {
       const v = this.solid(this.ev(s.e!)), ret = this.cx.ret;
       if (ret && ret.r !== v.r) this.fail(`This function returns ${RANKS[ret.r]} in one place and ${RANKS[v.r]} here. It must always return the same kind of value.`, at);
-      this.cx.ret = { r: v.r, d: v.d | (ret?.d ?? 0), range: v.range && (ret?.range ?? true) };
+      this.cx.ret = { r: v.r, d: v.d | (ret?.d ?? 0), range: v.range && (ret?.range ?? true), own: v.own && (ret?.own ?? true) };
       L.push(`return ${v.js};`);
       return true;
     }
+    if (s.k === "pass") return false;
+    if (s.k === "break" || s.k === "continue") {
+      this.cx.loop![s.k === "break" ? "breaks" : "continues"].push(this.cx.env);
+      L.push(`${s.k};`);
+      return true;
+    }
     if (s.k === "assign") {
-      let v = this.ev(s.e!);
+      const targets = s.targets!, values = s.values!;
       if (s.op !== "=") {
-        const current = this.name({ ...s.e!, k: "name", id: s.name, line: s.line, col: s.col });
         // in Python, += on a list or table changes it in place, for every name that holds it
-        if (current.r !== 0) this.fail(`${s.op} on a list or table is not supported, because in Python it would also change the original. Write ${s.name} = ${s.name} ${s.op![0]} ... instead.`, at);
-        v = this.binary(s.op![0], current, v, at, -1);
+        const target = targets[0], op = s.op![0];
+        const whole = (current: Val) => {
+          if (current.r !== 0) this.fail(`${s.op} on a list or table is not supported, because in Python it would also change the original. Write a = a ${op} ... instead.`, at);
+        };
+        if (target.k === "name") {
+          const v = this.ev(values[0]), current = this.name(target);
+          whole(current);
+          this.assign(target.id!, this.solid(this.binary(op, current, v, at, -1)));
+        } else {
+          const place = this.element(target), v = this.ev(values[0]);
+          whole(v);
+          this.store(place, this.binary(op, this.scalar(place.place, place.d), v, at, -1), at);
+        }
+        return false;
       }
-      this.assign(s.name!, this.solid(v));
+      // every value is computed before anything is assigned, as in Python: a, b = b, a
+      const made = values.map((x) => this.solid(this.ev(x)));
+      const held = targets.length === 1 ? made.map((v) => v.js) : made.map((v) => this.copy(v.js));
+      targets.forEach((target, k) => {
+        if (target.k === "name") this.assign(target.id!, made[k], held[k]);
+        else this.store(this.element(target), { ...made[k], js: held[k] }, values[k]);
+      });
       return false;
     }
     if (s.k === "if") {
@@ -729,56 +827,154 @@ export class Generator {
     return this.loop(s);
   }
 
-  private loop(s: Stmt): boolean {
-    const L = this.cx.lines, it = s.e!, k = this.t(), at = s as unknown as Expr;
-    let head: string, element: string, ty: Ty;
-    if (it.k === "call" && it.a!.k === "name" && it.a!.id === "range") {
+  /**
+   * How to go through the values of a `for`: the line that opens the loop, the expression for the
+   * value of a round, what kind it is, and the most rounds there can be (a name, or "" for a
+   * counting loop). With `counted`, range(...) becomes a list, so that the number is known.
+   */
+  private iterate(it: Expr, counted: boolean): { head: string; element: string; ty: Ty; n: string } {
+    const k = this.t();
+    if (!counted && it.k === "call" && it.a!.k === "name" && it.a!.id === "range") {
       // a counting loop: no list is made
       const site = this.site(it);
       const xs = it.xs!.map((x) => this.single(this.whole(this.ev(x), x, "An argument of range"), x, "An argument of range").js);
       const [a, b, c] = xs.length === 1 ? ["0", xs[0], "1"] : [xs[0], xs[1], xs[2] ?? "1"];
       const from = this.copy(`r_rng(${a}, ${site})`), to = this.copy(`r_rng(${b}, ${site})`), step = this.copy(`r_step(${c}, ${site})`);
-      head = `for (let ${k} = ${from}; ${step} > 0 ? ${k} < ${to} : ${k} > ${to}; ${k} += ${step}) {`;
-      element = k;
-      ty = { r: 0, d: PI };
-    } else if (it.k === "list") {
+      return { head: `for (let ${k} = ${from}; ${step} > 0 ? ${k} < ${to} : ${k} > ${to}; ${k} += ${step}) {`, element: k, ty: { r: 0, d: PI }, n: "" };
+    }
+    if (it.k === "comp") {
+      // the values keep the kinds they have in Python's list
+      const made = this.collect(it);
+      return { head: `for (let ${k} = 0; ${k} < ${made.n}; ${k}++) {`, element: `${made.flat}[${k}]`, ty: { r: 0, d: made.d }, n: made.n };
+    }
+    if (it.k === "list") {
       const items = it.xs!.map((x) => this.solid(this.ev(x)));
       if (items.length === 0) this.fail("A loop over an empty list does nothing.", it);
       if (items.some((v) => v.r !== items[0].r)) this.fail("The elements of this list must all be single numbers, or all lists, or all tables.", it);
-      const all = this.copy(`[${items.map((v) => v.js).join(", ")}]`);
-      head = `for (let ${k} = 0; ${k} < ${num(items.length)}; ${k}++) {`;
-      element = `${all}[${k}]`;
-      ty = { r: items[0].r, d: items.reduce((d, v) => d | v.d, 0), range: items.every((v) => v.range) };
-    } else {
-      const v = this.solid(this.ev(it));
-      if (v.r === 0) this.fail("A `for` loop needs a list, a table, groups or a range to go through, but this is a single number.", it);
-      const n = v.r === 1 ? v.n : v.r === 2 ? v.rows : this.copy(`${v.js}.length`);
-      head = `for (let ${k} = 0; ${k} < ${n}; ${k}++) {`;
-      // a constant, because the body may give the name of the list a new value, and Python goes on with the old list
-      const source = v.r === 2 ? v.flat : this.copy(v.js);
-      element = v.r === 2 ? `r_sub(${source}, ${k} * ${v.cols}, ${k} * ${v.cols} + ${v.cols})` : `${source}[${k}]`;
-      ty = v.r === 1 ? { r: 0, d: v.range ? PI : v.d } : { r: 1, d: v.d };
+      const all = this.copy(`[${items.map((v) => v.js).join(", ")}]`), n = num(items.length);
+      const ty = { r: items[0].r, d: items.reduce((d, v) => d | v.d, 0), range: items.every((v) => v.range), own: items.every((v) => v.own) };
+      return { head: `for (let ${k} = 0; ${k} < ${n}; ${k}++) {`, element: `${all}[${k}]`, ty, n };
     }
-    if (!this.cx.locals.has(s.name!)) this.cx.locals.set(s.name!, this.cx.locals.size);
-    const slot = `l${this.cx.locals.get(s.name!)}`;
+    const v = this.solid(this.ev(it));
+    if (v.r === 0) this.fail("A `for` needs a list, a table, groups or a range to go through, but this is a single number.", it);
+    const n = v.r === 1 ? v.n : v.r === 2 ? v.rows : this.copy(`${v.js}.length`);
+    // a constant, because the body may give the name of the list a new value, and Python goes on with the old list
+    const source = v.r === 2 ? v.flat : this.copy(v.js);
+    return {
+      head: `for (let ${k} = 0; ${k} < ${n}; ${k}++) {`,
+      // a row of a table shares the table's memory, in NumPy too
+      element: v.r === 2 ? `r_sub(${source}, ${k} * ${v.cols}, ${k} * ${v.cols} + ${v.cols})` : `${source}[${k}]`,
+      ty: v.r === 1 ? { r: 0, d: v.range ? PI : v.d } : v.r === 2 ? { r: 1, d: v.d, own: v.own } : { r: 1, d: v.d },
+      n,
+    };
+  }
+
+  /**
+   * Runs a comprehension: `each` gets every element that passes the conditions, as a single
+   * number. The loop variable lives only inside it, as in Python, and hides nothing afterwards.
+   */
+  private comprehend(e: Expr, counted: boolean, each: (v: Val) => void): void {
+    const L = this.cx.lines, it = this.iterate(e.b!, counted), outer = this.cx.env, slot = this.t();
+    this.cx.env = new Map(outer).set(e.id!, { ...it.ty, js: slot });
+    L.push(it.head, `const ${slot} = ${it.element};`);
+    for (const cond of e.xs!) L.push(`if (${this.single(this.ev(cond), cond, "The condition of a comprehension").js} !== 0) {`);
+    each(this.single(this.ev(e.a!), e.a!, "The element of a comprehension"));
+    L.push("}".repeat(e.xs!.length + 1));
+    this.cx.env = outer;
+  }
+
+  /** The values of a comprehension in a new array: its name, how many there are, and their kinds. */
+  private collect(e: Expr): { flat: string; n: string; d: number } {
+    const L = this.cx.lines, it = this.iterate(e.b!, true), outer = this.cx.env, slot = this.t(), out = this.t(), n = this.t();
+    let d = 0;
+    // no more values than rounds, so the array is made at that length and cut afterwards
+    L.push(`const ${out} = r_f64(${it.n});`, `let ${n} = 0;`, it.head, `const ${slot} = ${it.element};`);
+    this.cx.env = new Map(outer).set(e.id!, { ...it.ty, js: slot });
+    for (const cond of e.xs!) L.push(`if (${this.single(this.ev(cond), cond, "The condition of a comprehension").js} !== 0) {`);
+    const v = this.single(this.ev(e.a!), e.a!, "The element of a comprehension");
+    d = v.d;
+    L.push(`${out}[${n}] = ${v.js};`, `${n} += 1;`, "}".repeat(e.xs!.length + 1));
+    this.cx.env = outer;
+    return { flat: out, n, d };
+  }
+
+  /** sum, min or max of a comprehension, without making a list of it. */
+  private reduce(id: string, e: Expr): Val {
+    const L = this.cx.lines, comp = e.xs![0], result = this.t();
+    if (id === "sum") {
+      let kinds = 0;
+      L.push(`let ${result} = 0;`);
+      this.comprehend(comp, false, (v) => {
+        kinds = v.d;
+        L.push(`${result} += ${v.js};`);
+      });
+      // Since Python 3.12, sum adds plain decimal numbers with a correction for lost digits, and
+      // drops it when a NumPy value comes. So the answer depends on the version of Python.
+      if (kinds & PF) {
+        this.fail("Python's sum adds decimal numbers that are written out, such as 0.1, in a way of its own, and the result depends on the version of Python. Use ops.sum(ops.array([...])) here, or add them in a loop with total += ...", e);
+      }
+      // Python starts from the whole number 0 and adds one element after another
+      let d = PI;
+      for (;;) {
+        const next = arith("+", d, kinds);
+        if (typeof next === "string") return this.fail(next, e);
+        if ((d | next.d) === d) return this.scalar(result, d);
+        d |= next.d;
+      }
+    }
+    const any = this.t(), site = this.site(e);
+    let kinds = 0;
+    L.push(`let ${result} = 0, ${any} = 0;`);
+    this.comprehend(comp, false, (v) => {
+      const x = this.bind(v.js);
+      kinds = v.d;
+      // Python keeps the first of equal values, and a NaN only when it comes first
+      L.push(`if (${any} === 0) {`, `${result} = ${x};`, `${any} = 1;`, `} else if (${x} ${id === "min" ? "<" : ">"} ${result}) {`, `${result} = ${x};`, "}");
+    });
+    L.push(`if (${any} === 0) r_fail(4, ${site});`);
+    return this.scalar(result, kinds);
+  }
+
+  private loop(s: Stmt): boolean {
+    const L = this.cx.lines, at = s as unknown as Expr, outer = this.cx.loop;
+    const it = s.k === "for" ? this.iterate(s.e!, false) : null;
+    let slot = "", rounds = "", site = "";
+    if (it) {
+      if (!this.cx.locals.has(s.name!)) this.cx.locals.set(s.name!, this.cx.locals.size);
+      slot = `l${this.cx.locals.get(s.name!)}`;
+    } else {
+      rounds = this.t();
+      site = this.site(at);
+      L.push(`let ${rounds} = 0;`);
+    }
     // The kinds of the names at the top of the body depend on the body itself (total = 0, then
     // total += v). So the body is generated again until they stop changing. They can only grow.
     let entry = this.cx.env;
     for (;;) {
       if (++this.work > MAX_WORK) this.fail("The functions and expressions are too complex to translate. Please simplify them.", at);
-      const mark = L.length;
-      this.cx.env = new Map(entry).set(s.name!, { ...ty, js: slot });
-      L.push(head, `${slot} = ${element};`);
-      const returned = this.block(s.body!);
+      const mark = L.length, loop = { breaks: [] as Env[], continues: [] as Env[] };
+      this.cx.loop = loop;
+      if (it) {
+        this.cx.env = new Map(entry).set(s.name!, { ...it.ty, js: slot });
+        L.push(it.head, `${slot} = ${it.element};`);
+      } else {
+        // the condition is computed again before every round, so its lines are inside the loop
+        this.cx.env = new Map(entry);
+        L.push("for (;;) {", `if (++${rounds} > ${num(MAX_ROUNDS)}) r_fail(10, ${site});`);
+        L.push(`if (${this.single(this.ev(s.e!), s.e!, "The condition of a `while`").js} === 0) break;`);
+      }
+      const left = this.block(s.body!);
       L.push("}");
-      // the loop may run zero times, so afterwards only the names from before it are sure
-      const next = returned ? entry : this.join(entry, this.cx.env);
+      this.cx.loop = outer;
+      // what holds at the top of a round: what held before the loop, and at every way back to the top
+      const next = [...(left ? [] : [this.cx.env]), ...loop.continues].reduce((a, b) => this.join(a, b), entry);
       const same = [...next].every(([name, a]) => {
         const b = entry.get(name)!;
-        return "conflict" in a ? "conflict" in b : !("conflict" in b) && a.r === b.r && a.d === b.d && !a.range === !b.range;
+        return "conflict" in a ? "conflict" in b : !("conflict" in b) && a.r === b.r && a.d === b.d && !a.range === !b.range && !a.own === !b.own;
       });
-      this.cx.env = next;
-      if (same) return false;
+      // the loop may run zero times, so afterwards only the names from before it are sure
+      this.cx.env = loop.breaks.reduce((a, b) => this.join(a, b), next);
+      if (same && next.size === entry.size) return false;
       entry = next;
       L.length = mark;
     }
@@ -791,7 +987,7 @@ export class Generator {
       const y = b.get(name);
       if (!y) continue;
       if ("conflict" in x || "conflict" in y || x.r !== y.r) out.set(name, { conflict: true });
-      else out.set(name, { r: x.r, d: x.d | y.d, range: x.range && y.range, js: x.js });
+      else out.set(name, { r: x.r, d: x.d | y.d, range: x.range && y.range, own: x.own && y.own, js: x.js });
     }
     return out;
   }

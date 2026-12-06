@@ -1,7 +1,7 @@
 // Simulated Annealing, from ypea/algorithms/sa.py.
 
 import { NativeOperators } from "../operators.ts";
-import { argsort, copyRow, type Method, plannedIterations, popSize, randomPopulation, ranks, take } from "./common.ts";
+import { argsort, copyRow, type Method, plannedIterations, popSize, initialPopulation, ranks, take } from "./common.ts";
 
 export const sa: Method = {
   id: "sa",
@@ -28,7 +28,8 @@ export const sa: Method = {
     const s = ctx.settings as Record<string, number>;
     const n = s.pop_size, m = s.move_count, sign = ev.problem.sign;
     const pool = ctx.settings.selection === "pool";
-    let pop = randomPopulation(ctx, n);
+    let pop = initialPopulation(ctx, n);
+    ctx.population = () => pop;
     let temp = s.initial_temp, sigma = s.mutation_step_size;
     // The temperature reaches final_temp when the budget ends. A power with a fraction as
     // exponent is not guaranteed to match Python's in the last digit.

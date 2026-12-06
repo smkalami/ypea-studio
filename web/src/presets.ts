@@ -190,3 +190,108 @@ export function optionsFor(project: Project, from: Need["from"]): string[] {
     case "number": case "text": return [];
   }
 }
+
+/** A named set of settings of one solver, with where its values come from. Settings it leaves out keep their defaults. */
+export interface SolverPreset {
+  label: string;
+  source: string;
+  settings: Record<string, number | string | boolean | null>;
+}
+
+/**
+ * Presets of solver settings, only where ypea's documentation or the solver's paper gives well
+ * known values. Solvers whose defaults already are the values of their paper have none (DEFAULTS_SOURCE).
+ */
+export const SOLVER_PRESETS: Record<string, SolverPreset[]> = {
+  pso: [
+    {
+      label: "Constriction coefficients",
+      source: "Clerc and Kennedy (2002), with phi = 4.1: w = 0.7298 and c1 = c2 = 1.4962, a constant w and no velocity limit. The values of ypea's use_constriction_coeffs().",
+      settings: { w: 0.7298437881283576, w_damp: 1, c1: 1.496179765663133, c2: 1.496179765663133, w_final: null, max_velocity: null },
+    },
+    {
+      label: "Orderings and yes or no values",
+      source: "ypea's documentation of PSO, for problems of orderings or yes or no values in their codes (random keys): w = 1 damped by 0.99, no velocity limit.",
+      settings: { w: 1, w_damp: 0.99, w_final: null, max_velocity: null },
+    },
+  ],
+  de: [
+    {
+      label: "Separable problems",
+      source: "Price, Storn and Lampinen (2005, p. 166), cited in ypea's documentation of DE: a crossover rate of 0.2 when the variables do not depend on each other.",
+      settings: { crossover_prob: 0.2 },
+    },
+    {
+      label: "Long runs",
+      source: "Price, Storn and Lampinen (2005), cited in ypea's documentation of DE: F = 0.8 with a crossover rate of 0.9. It converges slowly, so it suits large budgets.",
+      settings: { beta_min: 0.8, beta_max: 0.8, crossover_prob: 0.9 },
+    },
+  ],
+  jade: [
+    {
+      label: "Without archive",
+      source: "Zhang and Sanderson (2009), who study JADE with and without the archive of replaced parents.",
+      settings: { archive: false },
+    },
+  ],
+  sa: [
+    {
+      label: "Classic",
+      source: "Kirkpatrick, Gelatt and Vecchi (1983): one solution and one move at a time. ypea's documentation of SA names these values.",
+      settings: { pop_size: 1, move_count: 1 },
+    },
+    {
+      label: "Independent chains",
+      source: "ypea's documentation of SA: each solution keeps the best of its own moves, which can do better on orderings such as tours and on hard rotated functions.",
+      settings: { selection: "chain" },
+    },
+  ],
+  hill_climbing: [
+    {
+      label: "Best improvement",
+      source: "Hansen and Mladenović (2003), section 2, cited in ypea's documentation: every neighbor is tried and the best is taken.",
+      settings: { improvement: "best" },
+    },
+  ],
+  vns: [
+    {
+      label: "General VNS",
+      source: "Hansen and Mladenović (2001, 2003): the local search is variable neighborhood descent, one kind of move after another.",
+      settings: { variant: "general" },
+    },
+    {
+      label: "Reduced VNS",
+      source: "Hansen and Mladenović (2001, 2003): shaking only, without a local search.",
+      settings: { variant: "reduced" },
+    },
+  ],
+  ils: [
+    {
+      label: "Double bridge for tours",
+      source: "Lourenço, Martin and Stützle (2003): the double bridge kick, the classic perturbation of a tour. It needs an ordering of at least 4 items.",
+      settings: { perturbation: "double_bridge" },
+    },
+  ],
+};
+
+/** Where the defaults of a solver come from, when they are the values of its paper. */
+export const DEFAULTS_SOURCE: Record<string, string> = {
+  jade: "The defaults are the values of Zhang and Sanderson (2009).",
+  shade: "The defaults follow Tanabe and Fukunaga (2013).",
+  lshade: "The defaults are the values of Tanabe and Fukunaga (2014).",
+  ica: "The defaults are the values of Atashpaz-Gargari and Lucas (2007).",
+  cmaes: "The defaults follow Table 1 of Hansen's tutorial (2016).",
+  nelder_mead: "The defaults are the coefficients of Lagarias, Reeds, Wright and Wright (1998).",
+  de: "The defaults are the fixed F = 0.5 of Storn and Price (1997) with a crossover rate of 0.9.",
+  pso: "The defaults, w from 0.9 to 0.4 (Shi and Eberhart), were chosen on benchmark tests by ypea.",
+};
+
+/** What "Insert an example" writes into empty Functions: a small helper that works as it is, with a loop and a branch. */
+export const EXAMPLE_FUNCTION = `def excess(values, limit):
+    # Adds up how far each value of a list is above the limit.
+    total = 0
+    for v in values:
+        if v > limit:
+            total += v - limit
+    return total
+`;

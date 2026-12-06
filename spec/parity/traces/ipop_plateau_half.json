@@ -1,0 +1,48 @@
+{
+ "ypea": "1.0.0",
+ "project": {
+  "format": "ypea-studio-project",
+  "version": 1,
+  "name": "IPOPCMAES parity",
+  "variables": [
+   {
+    "name": "x",
+    "type": "real",
+    "shape": [
+     3
+    ],
+    "lb": -1,
+    "ub": 1
+   }
+  ],
+  "objective": {
+   "sense": "min",
+   "source": "sum(x) * 0"
+  },
+  "run": {
+   "method": "ipop_cmaes",
+   "settings": {
+    "pop_size_factor": 1.5,
+    "max_restarts": 3
+   },
+   "budget": 3011,
+   "seed": 193
+  }
+ },
+ "scales": [],
+ "nfe": 925,
+ "traceNfe": [
+  1
+ ],
+ "traceF": [
+  -0.0
+ ],
+ "traceV": [
+  0.0
+ ],
+ "bestCodes": [
+  0.3814679513568141,
+  0.004650646254409696,
+  0.6914858585810318
+ ]
+}

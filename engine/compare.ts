@@ -1,20 +1,21 @@
 // The descriptive summary of several experiments, each run several times with the same budget.
-// It describes and never judges: there is no winner, no order of merit and no statistical test
-// here, because a test against a best solver picked from the same runs overstates the evidence.
-// The experiments stay in the order they were given.
+// It describes and never judges: there is no winner and no order of merit here, and the
+// experiments stay in the order they were given. The optional statistical tests of owner decision
+// 53 are in export/stats.ts, which says how their best solver is picked from these same runs.
 //
 // Quartiles. Linear interpolation between the sorted values (NumPy's default, type 7 of Hyndman
 // and Fan): the quantile p of n sorted values is at position (n - 1) * p, counted from 0, and a
 // position between two values is the weighted mean of the two. A script that calls
 // numpy.percentile gets the same numbers. With one value, all three quartiles are that value.
 //
-// The rule for numbers. Only the runs that are feasible at the end are summarized, and the
-// count of those runs out of all runs belongs next to every number. An experiment with no
-// feasible run gets no numbers at all.
+// The rule for numbers. Only the runs that are feasible at the end with a finite objective value
+// are summarized (`counted`), and the count of those runs out of all runs belongs next to every
+// number. A feasible run whose objective is NaN or infinite found no result (owner decision 6), so
+// it is counted apart (`notFinite`) and left out. An experiment with no counted run gets no numbers.
 //
 // The same rule for the curve. The best value in the history of a run may belong to a candidate
 // that breaks a constraint, early in the run. Such a value is not a result. So:
-//   1. Only the runs that are feasible at the end take part, the same runs as in the table.
+//   1. Only the counted runs take part, the same runs as in the table.
 //   2. A run takes part with its best value from the first evaluation at which its best candidate
 //      is feasible. This is read from the trace of improvements: the first entry with a violation
 //      of zero. Feasible beats infeasible, so from there on the best candidate stays feasible.
@@ -40,7 +41,12 @@ export interface ComparableRun {
   seed: { base: number; runIndex: number; run: number };
   method: string;
   settings: Record<string, unknown>;
+  /** The objective value of the project's reference solution, as the run computed it, when the project has one. Kept since 2026-12-06. */
+  reference?: { objective: number | null };
 }
+
+/** A run that the numbers count: feasible at the end, with a finite objective value. A stored run may hold null. */
+export const counted = (run: Pick<ComparableRun, "best">): boolean => run.best.feasible && Number.isFinite(run.best.objective);
 
 /** One experiment: the definition it ran (with the experiment as its `run`) and the results of its runs. */
 export interface ExperimentRuns {
@@ -55,9 +61,13 @@ export interface ExperimentSummary {
   method: string;
   runs: number;
   feasibleRuns: number;
+  /** The feasible runs whose objective value is not a finite number. They are not counted in the numbers or the curve. */
+  notFinite: number;
+  /** The final values of the counted runs, in ascending order. */
+  values: number[];
   /** The budget of every run, and the fewest and the most evaluations a run used. */
   evaluations: { budget: number; usedMin: number; usedMax: number };
-  /** Over the feasible runs only. Absent when no run is feasible. */
+  /** Over the counted runs only. Absent when no run is counted. */
   objective?: { median: number; q1: number; q3: number; best: number };
   /**
    * For the chart, at each checkpoint: how many runs have a feasible best candidate by then, and
@@ -174,7 +184,7 @@ export function summarize(experiments: ExperimentRuns[]): Comparison {
     unit: objective.unit,
     budget: run.budget,
     experiments: experiments.map((e) => {
-      const feasible = e.results.filter((r) => r.best.feasible);
+      const feasible = e.results.filter(counted);
       const used = e.results.map((r) => r.evaluations.used);
       const nfe = [...e.results[0].history.nfe];
       const starts = feasible.map(feasibleFrom);
@@ -187,7 +197,9 @@ export function summarize(experiments: ExperimentRuns[]): Comparison {
         name: e.name,
         method: e.project.run.method,
         runs: e.results.length,
-        feasibleRuns: feasible.length,
+        feasibleRuns: e.results.filter((r) => r.best.feasible).length,
+        notFinite: e.results.filter((r) => r.best.feasible && !counted(r)).length,
+        values: finals,
         evaluations: { budget: run.budget, usedMin: Math.min(...used), usedMax: Math.max(...used) },
         ...(finals.length > 0 && {
           objective: { median: quantile(finals, 0.5), q1: quantile(finals, 0.25), q3: quantile(finals, 0.75), best: sign > 0 ? finals[0] : finals.at(-1)! },

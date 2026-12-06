@@ -63,6 +63,18 @@ mkdirSync(here("data/"), { recursive: true });
   const rng = new Rng(22), n = 20;
   const weight = range(n).map(() => rng.integers(2, 16));
   const value = range(n).map(() => rng.integers(10, 101));
+  const capacity = 50;
+  // the best value by dynamic programming over the capacity, with the items it takes, as the reference solution
+  const best = Array.from({ length: n + 1 }, () => new Array<number>(capacity + 1).fill(0));
+  for (let i = 1; i <= n; i++) {
+    for (let c = 0; c <= capacity; c++) best[i][c] = Math.max(best[i - 1][c], weight[i - 1] <= c ? best[i - 1][c - weight[i - 1]] + value[i - 1] : -1);
+  }
+  const optimal = new Array<number>(n).fill(0);
+  for (let i = n, c = capacity; i > 0; i--) if (best[i][c] !== best[i - 1][c]) (optimal[i - 1] = 1, c -= weight[i - 1]);
+  // the greedy rule by value per kg, as the baseline: each item in that order, taken while it still fits
+  const greedy = new Array<number>(n).fill(0);
+  let load = 0;
+  for (const i of range(n).sort((a, b) => value[b] / weight[b] - value[a] / weight[a] || a - b)) if (load + weight[i] <= capacity) (greedy[i] = 1, load += weight[i]);
   save("knapsack", {
     ...header,
     name: "0/1 knapsack",
@@ -73,7 +85,9 @@ mkdirSync(here("data/"), { recursive: true });
     }],
     variables: [{ name: "take", type: "binary", shape: [n] }],
     objective: { sense: "max", unit: "$", source: "sum(value * take)" },
-    constraints: [{ name: "Total weight", left: "sum(weight * take)", op: "<=", right: "50", unit: "kg" }],
+    constraints: [{ name: "Total weight", left: "sum(weight * take)", op: "<=", right: String(capacity), unit: "kg" }],
+    baseline: { label: "Greedy by value per kg", solution: { take: greedy } },
+    reference: { label: "Dynamic programming", solution: { take: optimal } },
     view: { kind: "selection", variable: "take", size: "weight" },
     // crossover_inflation 0.1 is the value this setup was chosen with. The default is now 0.5,
     // which gives 587 $ in this run and the same spread over 20 runs.
@@ -200,7 +214,7 @@ mkdirSync(here("data/"), { recursive: true });
     objective: { sense: "min", unit: "km", source: "total_length(routes)" },
     constraints: [{ name: "Heaviest load", left: "heaviest_load(routes)", op: "<=", right: String(capacity), unit: "kg" }],
     baseline: { label: "Nearest customer that still fits, one vehicle after another", solution: { routes } },
-    view: { kind: "routes", variable: "routes", x: "x", y: "y", depot: 0, distance: "distance" },
+    view: { kind: "routes", variable: "routes", x: "x", y: "y", depot: 0, distance: "distance", demand: "demand" },
     run: { name: "Quick run", method: "sa", settings: { space: "native", initial_temp: 10, final_temp: 0.01, mutation_step_size: 0.3, mutation_step_size_damp: 1 }, budget: 50000, seed: 1 },
   };
   // the plan in use today must keep the limit, or the comparison with it means nothing

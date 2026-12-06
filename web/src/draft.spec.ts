@@ -11,7 +11,7 @@ import { runProject } from "../../engine/run.ts";
 import { checkProject } from "./protocol.ts";
 import {
   blankProject, checksOf, DEFAULT_SETUP, definitionOf, experimentsOf, FIRST, KIND_OF, newExperimentId, percentChange, plainlyZero, projectFor,
-  tidy, toleranceChoice, unsuited, withExperiment, withoutExperiment,
+  groupOf, partOf, renameDefaults, setupName, tidy, toleranceChoice, unsuited, withExperiment, withoutExperiment,
 } from "./draft.ts";
 
 test("the tolerance list reads the two numbers of the project file", () => {
@@ -42,16 +42,28 @@ test("a blank project asks for a variable, and runs once it has one and an objec
   const blank = blankProject();
   // its experiment starts as the solver suggested for decimal numbers (suggest.spec.ts)
   assert.deepEqual(blank.run, { method: "cmaes", settings: {}, budget: 20000, seed: 1 });
-  assert.deepEqual(checkProject(blank), [{ where: "variables", message: "Add at least one variable." }]);
+  assert.deepEqual(checkProject(blank), [{ where: "variables", message: "Add at least one variable.", step: "Add a variable" }]);
   blank.variables.push({ name: "x", type: "real", shape: [], lb: 0, ub: 1 });
-  assert.deepEqual(checkProject(blank), [{ where: "objective", message: "Write what to minimize or maximize, or use a preset." }]);
+  assert.deepEqual(checkProject(blank), [{ where: "objective", message: "Write what to minimize or maximize, or use a preset.", step: "Write the objective" }]);
   blank.objective.source = "x";
   assert.deepEqual(checkProject(blank), []);
+  // limits the wrong way round are said with the names of the fields, at the field of the lowest value
+  blank.variables[0] = { name: "x", type: "real", shape: [], lb: 11, ub: 10 };
+  assert.deepEqual(checkProject(blank), [{ where: "variable.0.lb", message: "Lowest value must be 10 or less." }]);
 });
 
 test("the run is the first experiment, and the others follow", () => {
   let project = parseProject(structuredClone(benchmark));
-  assert.deepEqual(experimentsOf(project), [{ id: FIRST, name: "Quick run", method: "pso", settings: { w: 1, w_final: null, max_velocity: null }, budget: 20000, seed: 1 }]);
+  // the old name "Quick run" of the examples shows as a name after the solver (owner decision 44)
+  assert.deepEqual(experimentsOf(project), [{ id: FIRST, name: "PSO 1", method: "pso", settings: { w: 1, w_final: null, max_velocity: null }, budget: 20000, seed: 1 }]);
+  assert.equal(setupName("pso", ["PSO 1", "GA 1"]), "PSO 2");
+  // a default name follows a change of solver, and a name of the user's own stays
+  const changed = withExperiment(project, { ...experimentsOf(project)[0], method: "ga" });
+  assert.equal(experimentsOf(renameDefaults(project, changed))[0].name, "GA 1");
+  const own = withExperiment(project, { ...experimentsOf(project)[0], name: "Mine" });
+  assert.equal(experimentsOf(renameDefaults(own, withExperiment(own, { ...experimentsOf(own)[0], method: "ga" })))[0].name, "Mine");
+  // a problem belongs to the page of its item, and the item to its group
+  assert.deepEqual([partOf("variable.2.lb"), partOf("constraint.0"), partOf("data.1.column.0"), partOf("variables"), groupOf("variable.2"), groupOf("experiment.e2/run/1")], ["variable.2", "constraint.0", "data.1", "variables", "variables", "solvers"]);
   // a rename of the first experiment is stored in the run
   project = withExperiment(project, { ...experimentsOf(project)[0], name: "PSO quick run" });
   assert.equal(project.run.name, "PSO quick run");
@@ -122,7 +134,12 @@ test("every type of variable has a kind, and a solver warns about the kinds it d
   assert.deepEqual(unsuited(parseProject(structuredClone(tsp)), "de"), ["ordering"]);
   assert.deepEqual(unsuited(parseProject(structuredClone(benchmark)), "pso"), []);
   assert.deepEqual(unsuited(parseProject(structuredClone(benchmark)), "magic"), []);
-  for (const method of Object.values(METHODS)) assert.ok(method.suits.includes("real"), method.id);
+  // every solver runs on decimal numbers, except one that builds discrete solutions and says so before a run
+  for (const method of Object.values(METHODS)) assert.ok(method.suits.includes("real") || method.discrete, method.id);
+  // GRASP refuses decimal numbers, and the check says so before a run
+  const real = { ...structuredClone(benchmark), run: { ...benchmark.run, method: "grasp", settings: {} } };
+  assert.match(checkProject(real).map((issue) => issue.message).join(" "), /builds discrete solutions and does not support the decimal numbers/);
+  assert.deepEqual(checkProject({ ...structuredClone(knapsack), run: { ...knapsack.run, method: "grasp", settings: {} } }), []);
 });
 
 test("a percent change is given only when it means something", () => {
@@ -149,4 +166,44 @@ test("a stored project comes back unchanged when it is sound, and repaired when 
     // the check then says what is wrong, and does not throw
     assert.ok(checkProject(repaired).length > 0);
   }
+});
+
+test("a reference of one repeated value is resized to the new size of its variable, and keeps its stated objective only when the value agrees", async () => {
+  const { resizedReference } = await import("./draft.ts");
+  const base = { format: "ypea-studio-project", version: 1, name: "s", variables: [{ name: "x", type: "real", shape: [4], lb: -5, ub: 5 }], objective: { sense: "min", source: "sum(x * x)" }, constraints: [], data: [], run: { method: "pso", settings: {}, budget: 100, seed: 1 } };
+  const kept = resizedReference({ ...base, reference: { objective: 0, solution: { x: [0, 0] } } } as never)!;
+  assert.deepEqual([kept.reference.solution, kept.reference.objective, kept.sizes, kept.objectiveKept], [{ x: [0, 0, 0, 0] }, 0, [4], true]);
+  const changed = resizedReference({ ...base, reference: { objective: 2, solution: { x: [1, 1] } } } as never)!;
+  assert.deepEqual([changed.reference.solution, changed.reference.objective, changed.objectiveKept], [{ x: [1, 1, 1, 1] }, undefined, false]);
+  // values that differ are not repeated
+  assert.equal(resizedReference({ ...base, reference: { solution: { x: [0, 1] } } } as never), undefined);
+});
+
+test("a vector and a number are kept as they are, and are not repaired into columns", async () => {
+  const { tidy } = await import("./draft.ts");
+  const data = [{ name: "w", kind: "vector", values: [1, 2] }, { name: "r", kind: "number", value: 0.5 }];
+  assert.deepEqual(tidy({ name: "p", variables: [], data, objective: {}, run: {} }).data, data);
+});
+
+test("a solver that starts from the baseline needs one, and says so on its own page", () => {
+  const withStart = { ...structuredClone(knapsack), run: { ...knapsack.run, settings: { x0: "baseline" } } } as Record<string, unknown>;
+  assert.ok(withStart.baseline, "the example has a baseline");
+  assert.deepEqual(checkProject(withStart), []);
+  delete withStart.baseline;
+  assert.deepEqual(checkProject(withStart).map((i) => i.where), ["experiment."]);
+  assert.match(checkProject(withStart)[0].message, /"x0"/);
+  // a baseline that no longer fits has its own problem and fix, and the start adds nothing to it
+  const stale = { ...structuredClone(knapsack), run: { ...knapsack.run, settings: { x0: "baseline" } }, baseline: { label: "Old", solution: { nothing: 1 } } };
+  assert.deepEqual(checkProject(stale).map((i) => i.where), ["baseline"]);
+});
+
+test("the start from the baseline is kept through the project file, the list of solvers and a run's project", () => {
+  const project = parseProject(structuredClone(knapsack));
+  const [first] = experimentsOf(project);
+  const second = { ...first, id: newExperimentId(project), name: "GA 2", settings: { ...first.settings, x0: "baseline" } };
+  const saved = tidy(JSON.parse(JSON.stringify(withExperiment(project, second))));
+  const back = experimentsOf(parseProject(saved)).find((e) => e.id === second.id)!;
+  assert.equal(back.settings.x0, "baseline");
+  assert.equal(projectFor(saved, back).run.settings.x0, "baseline");
+  assert.equal(runProject(projectFor(saved, back)).settings.x0, "baseline");
 });

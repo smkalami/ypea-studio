@@ -14,9 +14,12 @@
 //   table, column, variable or function of a project can be named after. Its own names move
 //   out of the way of the project's names (`free` below).
 
-import { METHODS, resolveSettings, type SettingValue } from "../engine/methods/index.ts";
+import { type ConstructionOptions, heuristicData, resolveHeuristic } from "../engine/construction.ts";
+import { METHODS, oldSettings, renameSettings, resolveSettings, type SettingValue } from "../engine/methods/index.ts";
 import { buildProblem, parseProject, type Project } from "../engine/project.ts";
-import type { RunResult } from "../engine/run.ts";
+import { deriveSeed } from "../engine/rng.ts";
+import { type RunResult, sampleScales } from "../engine/run.ts";
+import { SPREAD_NOISE } from "./data.ts";
 import { OPS_PY } from "./ops_py.ts";
 
 /** What the exporter reads from a result of `runProject`. A stored result has all of it. */
@@ -172,6 +175,71 @@ function expression(source: string, where: string, indent: string, before: strin
 }
 
 /**
+ * The solver of a run or of an experiment: its ypea class, and the lines of its settings (checked like a run).
+ * A solver that starts from the baseline gets x0, the script's name of the baseline, given to `lines`.
+ * For a ypea release before 1.0.0 (`ypeaVersion`), the settings that 1.0.0 renamed keep their old names.
+ */
+function solverOf(project: Project, methodId: string, given: Record<string, unknown>, ypeaVersion?: unknown) {
+  const method = Object.hasOwn(METHODS, methodId) ? METHODS[methodId] : fail("the result names an unknown solver");
+  // Checked like a run, then only the settings the result holds are written. A result stored by
+  // an earlier version lacks the settings that were added since, and the ypea release it names
+  // does not know them.
+  const resolved = resolveSettings(method, given as Parameters<typeof resolveSettings>[1]);
+  // Two settings that ypea takes as one pair are written as that pair, when the result holds either.
+  const pairs = Object.entries(method.pairs ?? {}), paired = pairs.flatMap(([, keys]) => keys);
+  // `given` may still have old names, which resolveSettings reads as the new ones
+  const named = renameSettings(methodId, given as Parameters<typeof resolveSettings>[1]);
+  let settings = Object.fromEntries(Object.entries(resolved).filter(([key]) => Object.hasOwn(named, key) && !paired.includes(key) && key !== "x0"));
+  if (typeof ypeaVersion === "string" && Number(ypeaVersion.split(".")[0]) < 1) settings = oldSettings(methodId, settings);
+  const x0 = resolved.x0 === "baseline";
+  const lines = (indent: string, baseline: string, inverse: string) => [
+    ...Object.entries(settings).map(([key, value]) => (key === "heuristic" && value !== null ? heuristicLine(project, resolved, indent, inverse) : `${indent}${ident(key)}=${pythonLiteral(value)},`)),
+    ...(x0 ? [`${indent}x0=${baseline},  # starts from the baseline, which ypea encodes into codes as the app does`] : []),
+    ...pairs.filter(([, keys]) => keys.some((key) => Object.hasOwn(given, key)))
+      .map(([argument, keys]) => `${indent}${ident(argument)}=(${keys.map((key) => pythonLiteral(resolved[key])).join(", ")}),`),
+  ];
+  return { method, lines, x0, inverse: typeof resolved.heuristic === "string" && resolved.heuristic.startsWith("1 /") };
+}
+
+/**
+ * The setting "heuristic" as ypea takes it: a dict of the variable it goes to and the data, as
+ * it is or as 1 / it. The text was checked by resolveSettings, so its name is a data name.
+ */
+function heuristicLine(project: Project, settings: Record<string, unknown>, indent: string, inverse: string): string {
+  const { variables } = buildProblem(project);
+  const { variable, source } = resolveHeuristic(settings.heuristic, project.data, variables, settings as unknown as ConstructionOptions)!;
+  const name = ident(variables[variable].spec.name);
+  const data = heuristicData(source)!;
+  return `${indent}heuristic={"${name}": ${data === source ? data : `${inverse}(${data})`}},`;
+}
+
+/** A value of a solution as a Python literal: a number, or a list of them, nested as the value is. */
+function pythonValue(value: unknown): string {
+  return Array.isArray(value) ? `[${value.map(pythonValue).join(", ")}]` : num(value);
+}
+
+/** One entry of a dict or a list, `head` then the value, on one line when it fits the width and wrapped otherwise. */
+function valueLines(head: string, value: unknown, indent: string): string[] {
+  const one = `${indent}${head}${pythonValue(value)},`;
+  if (!Array.isArray(value) || one.length <= WIDTH) return [one];
+  const inner = indent + "    ";
+  const body = value.some(Array.isArray) ? value.flatMap((v) => valueLines("", v, inner)) : wrap(value.map(num), inner);
+  return [`${indent}${head}[`, ...body, `${indent}],`];
+}
+
+/** The checks of a version text, the ypea release it names, and whether that release scales constraints itself. */
+function versionsOf(versions: { app?: unknown; ypeaTested?: unknown } | undefined) {
+  const version = (v: unknown) => (typeof v === "string" && /^[0-9A-Za-z][0-9A-Za-z.+-]{0,40}$/.test(v) ? v : fail("the result has no valid version"));
+  const appVersion = version(versions?.app), ypeaVersion = version(versions?.ypeaTested);
+  // ypea scales the constraints itself from 0.7.0 on. The app has scaled them already, so the
+  // script turns that off. An earlier release does not know the argument.
+  const [major, minor] = ypeaVersion.split(".").map(Number);
+  return { appVersion, ypeaVersion, ypeaScales: major > 0 || minor >= 7 };
+}
+
+const whole = (x: unknown, high: number) => Number.isInteger(x) && (x as number) >= 0 && (x as number) <= high;
+
+/**
  * The text of one self-contained Python script that repeats the run `result` of `project`
  * with ypea. `project` is the definition the result was produced from (its snapshot). The
  * solver, its settings, the budget, the seed and the constraint scales come from the result,
@@ -180,39 +248,78 @@ function expression(source: string, where: string, indent: string, before: strin
  * Throws when the project or the result is not valid, with a message for the user.
  */
 export function exportPython(project: Project, result: ExportedRun): string {
+  return writeScript(project, { result });
+}
+
+/** What the script of an experiment repeats: every solver as it ran, the runs of each, and one budget. */
+export interface ExperimentSpec {
+  /** Each solver: its name, algorithm, the settings it ran with, and its base seed. */
+  solvers: { name: string; method: string; settings: Record<string, unknown>; seed: number }[];
+  runs: number;
+  budget: number;
+  versions: { app: string; ypeaTested: string };
+  /** The number of the experiment in its project, for the names of the saved charts. */
+  number?: number;
+}
+
+/**
+ * The text of one Python script that repeats an experiment with ypea: every solver, each run
+ * `runs` times with the seed of run k derived from its base seed and k, as the app runs them.
+ * It prints the final value of every run and the statistics of the app's table, and, when
+ * matplotlib is installed, saves the four charts of the experiment as PNG files. `project` is
+ * the definition every run used. The scales of the constraints are those the app takes for each
+ * run from its seeds, computed here again.
+ */
+export function exportExperimentPython(project: Project, experiment: ExperimentSpec): string {
+  return writeScript(project, { experiment });
+}
+
+function writeScript(project: Project, mode: { result: ExportedRun; experiment?: undefined } | { result?: undefined; experiment: ExperimentSpec }): string {
   // the checks that make the names safe to write as identifiers and the code fields safe to write as code
   parseProject(project);
-  buildProblem(project);
+  const problem = buildProblem(project);
+  const { result, experiment } = mode;
 
-  const method = Object.hasOwn(METHODS, result.method) ? METHODS[result.method] : fail("the result names an unknown solver");
-  // Checked like a run, then only the settings the result holds are written. A result stored by
-  // an earlier version lacks the settings that were added since, and the ypea release it names
-  // does not know them.
-  const resolved = resolveSettings(method, result.settings);
-  // Two settings that ypea takes as one pair are written as that pair, when the result holds either.
-  const pairs = Object.entries(method.pairs ?? {}), paired = pairs.flatMap(([, keys]) => keys);
-  const settings = Object.fromEntries(Object.entries(resolved).filter(([key]) => Object.hasOwn(result.settings, key) && !paired.includes(key)));
-  const pairLines = pairs.filter(([, keys]) => keys.some((key) => Object.hasOwn(result.settings, key)))
-    .map(([argument, keys]) => `        ${ident(argument)}=(${keys.map((key) => pythonLiteral(resolved[key])).join(", ")}),`);
   const all = project.constraints ?? [];
-  const scales = result.scales;
-  // a constraint that was off has null in the place of its scale
-  if (!Array.isArray(scales) || scales.length !== all.length || !all.every((c, i) => (c.enabled === false ? scales[i] === null : isNumber(scales[i]) && scales[i]! > 0))) {
-    fail("the result must hold one positive scale for every constraint that was on, and none for a constraint that was off");
-  }
-  // what ypea evaluates: the constraints that were on, each with its scale
-  const constraints = all.flatMap((c, i) => (c.enabled === false ? [] : [{ ...c, scale: scales[i] }]));
   const off = all.filter((c) => c.enabled === false);
-  const whole = (x: unknown, high: number) => Number.isInteger(x) && (x as number) >= 0 && (x as number) <= high;
-  const budget = result.evaluations?.budget;
+  const onScales = (scales: (number | null)[]) => scales.filter((_, i) => all[i].enabled !== false);
+  let constraints: (Project["constraints"] & {})[number] extends infer C ? (C & { scale: number })[] : never;
+  let budget: number, versions: { app?: unknown; ypeaTested?: unknown } | undefined;
+  let method = METHODS.random, settingLines: (indent: string, baseline: string, inverse: string) => string[] = () => [];
+  // whether a solver's heuristic is 1 / a data item, which the script computes with a function of its own
+  let inverse = false;
+  // whether a solver starts from the baseline, which the script then writes out as ypea's x0
+  let startsFromBaseline = false;
+  if (result) {
+    let x0: boolean;
+    ({ method, lines: settingLines, x0, inverse } = solverOf(project, result.method, result.settings, result.versions?.ypeaTested));
+    startsFromBaseline = x0;
+    const scales = result.scales;
+    // a constraint that was off has null in the place of its scale
+    if (!Array.isArray(scales) || scales.length !== all.length || !all.every((c, i) => (c.enabled === false ? scales[i] === null : isNumber(scales[i]) && scales[i]! > 0))) {
+      fail("the result must hold one positive scale for every constraint that was on, and none for a constraint that was off");
+    }
+    // what ypea evaluates: the constraints that were on, each with its scale
+    constraints = all.flatMap((c, i) => (c.enabled === false ? [] : [{ ...c, scale: scales[i]! }]));
+    budget = result.evaluations?.budget;
+    if (!whole(result.seed?.base, 0xffffffff) || !whole(result.seed?.runIndex, 0xffffffff)) fail("the result has no valid seed");
+    versions = result.versions;
+  } else {
+    // each run has scales of its own, so they are listed by base seed and run below
+    constraints = all.flatMap((c) => (c.enabled === false ? [] : [{ ...c, scale: 1 }]));
+    budget = experiment.budget;
+    versions = experiment.versions;
+    if (!whole(experiment.runs, 1000) || experiment.runs < 1) fail("the experiment has no valid number of runs");
+    if (!Array.isArray(experiment.solvers) || experiment.solvers.length === 0) fail("the experiment has no solver");
+    for (const s of experiment.solvers) {
+      const solver = solverOf(project, s.method, s.settings);
+      startsFromBaseline = solver.x0 || startsFromBaseline;
+      inverse = solver.inverse || inverse;
+      if (!whole(s.seed, 0xffffffff)) fail("the experiment has no valid seed");
+    }
+  }
   if (!whole(budget, Number.MAX_SAFE_INTEGER) || budget < 1) fail("the result has no valid budget");
-  if (!whole(result.seed?.base, 0xffffffff) || !whole(result.seed?.runIndex, 0xffffffff)) fail("the result has no valid seed");
-  const version = (v: unknown) => (typeof v === "string" && /^[0-9A-Za-z][0-9A-Za-z.+-]{0,40}$/.test(v) ? v : fail("the result has no valid version"));
-  const appVersion = version(result.versions?.app), ypeaVersion = version(result.versions?.ypeaTested);
-  // ypea scales the constraints itself from 0.7.0 on. The app has scaled them already, so the
-  // script turns that off. An earlier release does not know the argument.
-  const [major, minor] = ypeaVersion.split(".").map(Number);
-  const ypeaScales = major > 0 || minor >= 7;
+  const { appVersion, ypeaVersion, ypeaScales } = versionsOf(versions);
 
   const tables = project.data ?? [];
   const functions = code(project.functions ?? "", "the functions").replace(/^\n+/, "").trimEnd();
@@ -231,6 +338,9 @@ export function exportPython(project: Project, result: ExportedRun): string {
   const N = {
     json: free("json"), os: free("os"), sys: free("sys"), makeOps: free("make_ops"), objective: free("objective"),
     sides: free("constraint_sides"), gap: free("gap"), breach: free("breach"), evaluate: free("evaluate"), constraints: free("CONSTRAINTS"), main: free("main"),
+    math: free("math"), evaluateWith: free("evaluate_with"), scales: free("SCALES"), solvers: free("SOLVERS"), runs: free("RUNS"), quantile: free("quantile"),
+    feasible: free("is_feasible"), describe: free("describe"), charts: free("save_charts"), baseline: free("BASELINE"),
+    inverse: free("inverse"),
   };
   const importLine = (module: string, name: string) => (name === module ? `import ${module}` : `import ${module} as ${name}`);
 
@@ -250,11 +360,34 @@ export function exportPython(project: Project, result: ExportedRun): string {
   if (comment(project.name)) add(...commentLines(project.name));
   if (project.description !== undefined && comment(project.description)) add(...commentLines(project.description));
   if (out.length > before) add("#");
-  add(
+  if (experiment) {
+    add(
+      "# Running this file repeats an experiment of the app: every solver below, each run the same number",
+      "# of times with the same budget, run k of a solver with the seed derived from its base seed and k.",
+      "# It prints the final value of every run and the statistics that the app shows. When matplotlib is",
+      "# installed (pip install matplotlib), it also saves the charts of the experiment as PNG files next to",
+      "# this file. Without matplotlib it only prints.",
+      "# How closely the Python runs follow the app:",
+      "# - With CMA-ES (ypea.CMAES) the runs agree within a small tolerance, which grows with the",
+      "#   length of a run: about 1e-11 of the best value after 1000 evaluations.",
+      "# - With IPOP-CMA-ES (ypea.IPOPCMAES) the same holds, since each of its runs is CMA-ES. Its",
+      "#   restarts came at the same evaluations as in the app in all 40 measured runs.",
+      "# - With FA (ypea.FA) the runs agree to the last digits, not exactly: about 3e-14 of the best",
+      "#   value after 3000 evaluations, because its attraction uses exp.",
+      "# - With every other solver the runs are the same, number for number.",
+      "# - Functions such as exp, log, sin, cos and tan, a power other than 2, and the square of a single",
+      "#   number can differ in the last digit between the two languages. A run that uses them can",
+      "#   then take a slightly different path. Write x * x for a square that must be exact.",
+    );
+  } else add(
     "# Running this file repeats the run of the app with the same solver, settings, budget and seed.",
     "# How closely the Python run follows the app:",
     "# - With CMA-ES (ypea.CMAES) the two runs agree within a small tolerance, which grows with the",
     "#   length of the run: about 1e-11 of the best value after 1000 evaluations.",
+    "# - With IPOP-CMA-ES (ypea.IPOPCMAES) the same holds, since each of its runs is CMA-ES. Its",
+    "#   restarts came at the same evaluations as in the app in all 40 measured runs.",
+    "# - With FA (ypea.FA) the two runs agree to the last digits, not exactly: about 3e-14 of the",
+    "#   best value after 3000 evaluations, because its attraction uses exp.",
     "# - With every other solver the two runs are the same, number for number.",
     "# - Functions such as exp, log, sin, cos and tan, a power other than 2, and the square of a single",
     "#   number can differ in the last digit between the two languages. A run that uses them can",
@@ -262,36 +395,56 @@ export function exportPython(project: Project, result: ExportedRun): string {
     "#",
     `# The solver of this run is ypea.${ident(method.ypea)}.`,
   );
-  if (isNumber(result.best?.objective) && whole(result.evaluations.used, Number.MAX_SAFE_INTEGER)) {
+  if (result && isNumber(result.best?.objective) && whole(result.evaluations.used, Number.MAX_SAFE_INTEGER)) {
     add(`# In the app it gave the objective value ${num(result.best.objective)} after ${num(result.evaluations.used)} evaluations.`);
   }
-  add("", importLine("json", N.json), importLine("os", N.os), importLine("sys", N.sys), "", "import numpy as np", "import ypea");
+  if (experiment) add("", importLine("json", N.json), importLine("math", N.math), importLine("os", N.os), importLine("sys", N.sys), "", "import numpy as np", "import ypea");
+  else add("", importLine("json", N.json), importLine("os", N.os), importLine("sys", N.sys), "", "import numpy as np", "import ypea");
 
-  // ops
-  add(
+  // ops, at the end of the file before the guard of main (S6.3): the problem is what a reader looks for first. The functions of the
+  // project only call ops when they run, so ops is made at the top level, also when the file is imported.
+  const ops = [
     "", "",
     "# The ops functions of the app. Each one is the NumPy function of the same name. They are made",
     "# inside a function and live only in ops, so that sum, min, max, abs, len and range keep their",
     "# Python meaning in the rest of this file.",
     `def ${N.makeOps}():`,
-    // the module's text, indented, with one empty line where a module has two
-    ...OPS_PY.trimEnd().replace(/\n{3,}/g, "\n\n").split("\n").map((line) => (line ? `    ${line}` : "")),
+    // the module's text, indented, with one empty line where a module has two. The script does not name the files of Studio's repository.
+    ...OPS_PY.replace(" (spec/language.md)", "").trimEnd().replace(/\n{3,}/g, "\n\n").split("\n").map((line) => (line ? `    ${line}` : "")),
     "",
+    // made after the data, whose names may hide a built-in such as locals: the built-in is taken from builtins
+    "    import builtins",
     "    import types",
     "",
-    "    return types.SimpleNamespace(**locals())",
+    "    return types.SimpleNamespace(**builtins.locals())",
     "", "",
     `ops = ${N.makeOps}()`,
-  );
+  ];
 
   if (tables.length) {
     section("The data");
     tables.forEach((t, i) => {
       if (i) add("");
-      add(`# Table ${comment(t.name)}`);
-      if (t.kind === "matrix") add(...dataLines(t.name, t.values, t.unit));
-      else for (const c of t.columns) add(...dataLines(c.name, c.values, c.unit));
+      if (t.kind === "number") {
+        // a NumPy number, as data is in the app: division by zero gives infinity, not an error
+        add(`# Number ${comment(t.name)}`, `${ident(t.name)} = np.float64(${num(t.value)})${note(t.unit)}`);
+        return;
+      }
+      add(`# ${t.kind === "vector" ? "Vector" : "Table"} ${comment(t.name)}`);
+      if (t.kind === "columns") for (const c of t.columns) add(...dataLines(c.name, c.values, c.unit));
+      else add(...dataLines(t.name, t.values, t.unit));
     });
+  }
+
+  if (inverse) {
+    add(
+      "",
+      "",
+      `def ${N.inverse}(values):`,
+      `    """1 / values for the heuristic of the solver, where 1 / 0 is infinity, as in the app."""`,
+      `    with np.errstate(divide="ignore"):`,
+      `        return 1 / values`,
+    );
   }
 
   if (functions) {
@@ -310,14 +463,25 @@ export function exportPython(project: Project, result: ExportedRun): string {
   );
 
   if (constraints.length) {
-    add(
+    const opOf = (c: { op: string }) => str(["<=", ">=", "=="].find((op) => op === c.op) ?? fail("unknown operator"));
+    if (experiment) add(
+      "", "",
+      "# Every constraint: its name, its unit, its operator, and the tolerance and the relative tolerance",
+      "# of an == constraint. Each run has its own scales, listed in SCALES under the main function.",
+      `${N.constraints} = [`,
+      ...constraints.map((c) => `    (${str(c.name)}, ${str(c.unit ?? "")}, ${opOf(c)}, ${num(c.tolerance ?? 0)}, ${num(c.relative_tolerance ?? 0)}),`),
+      "]",
+    );
+    else add(
       "", "",
       "# Every constraint: its name, its unit, its operator, the tolerance and the relative tolerance of",
       "# an == constraint, and its scale. The app fixed the scales for this run. They only weigh the",
       "# constraints against each other while the solver compares candidates that break them.",
       `${N.constraints} = [`,
-      ...constraints.map((c) => `    (${str(c.name)}, ${str(c.unit ?? "")}, ${str(["<=", ">=", "=="].find((op) => op === c.op) ?? fail("unknown operator"))}, ${num(c.tolerance ?? 0)}, ${num(c.relative_tolerance ?? 0)}, ${num(c.scale)}),`),
+      ...constraints.map((c) => `    (${str(c.name)}, ${str(c.unit ?? "")}, ${opOf(c)}, ${num(c.tolerance ?? 0)}, ${num(c.relative_tolerance ?? 0)}, ${num(c.scale)}),`),
       "]",
+    );
+    add(
       "", "",
       `def ${N.sides}(sol):`,
       "    # The left side and the right side of every constraint, in the constraint's own unit.",
@@ -359,6 +523,33 @@ export function exportPython(project: Project, result: ExportedRun): string {
       `    if percent < float("inf"):`,
       `        text = text + f" ({percent:.3g}% of the limit)"`,
       "    return text",
+    );
+    if (experiment) add(
+      "", "",
+      `def ${N.feasible}(sol):`,
+      "    # True when every constraint holds for a solution, in its own unit, as the app judges it.",
+      `    sides = ${N.sides}(sol)`,
+      `    for i in range(len(${N.constraints})):`,
+      `        name, unit, op, tolerance, relative_tolerance = ${N.constraints}[i]`,
+      `        if not ${N.gap}(op, float(sides[i][0]), float(sides[i][1]), tolerance, relative_tolerance) <= 0:`,
+      "            return False",
+      "    return True",
+      "", "",
+      `def ${N.evaluateWith}(scales):`,
+      "    # What ypea calls for every candidate of one run, with the scales of that run. It returns the",
+      "    # objective value and one number g for every constraint: the gap divided by the scale.",
+      `    def ${N.evaluate}(sol):`,
+      `        sides = ${N.sides}(sol)`,
+      "        g = []",
+      `        for i in range(len(${N.constraints})):`,
+      `            name, unit, op, tolerance, relative_tolerance = ${N.constraints}[i]`,
+      "            left, right = float(sides[i][0]), float(sides[i][1])",
+      `            g.append(${N.gap}(op, left, right, tolerance, relative_tolerance) / scales[i])`,
+      `        return ${N.objective}(sol), g`,
+      "",
+      `    return ${N.evaluate}`,
+    );
+    else add(
       "", "",
       `def ${N.evaluate}(sol):`,
       "    # What ypea calls for every candidate. It returns the objective value and one number g for",
@@ -380,8 +571,297 @@ export function exportPython(project: Project, result: ExportedRun): string {
     }
   }
 
+  if (startsFromBaseline) {
+    const baseline = project.baseline ?? fail("a solver starts from the baseline, and the project has none");
+    section("The starting solution");
+    add(
+      ...commentLines(`The baseline of the project${comment(baseline.label) ? `, ${baseline.label}` : ""}, as decoded values. The solver starts from it (ypea's x0): ypea encodes it into codes in [0, 1], as the app does, and makes it the first member of the first population.`),
+      `${N.baseline} = {`,
+      ...project.variables.flatMap((v) => valueLines(`${str(ident(v.name))}: `, baseline.solution[v.name], "    ")),
+      "}",
+    );
+  }
+
   section("The run");
   const objectiveUnit = comment(project.objective.unit ?? "") ? `, ${str(project.objective.unit)}` : "";
+  if (experiment) {
+    const { solvers, runs } = experiment;
+    const sense0 = project.objective.sense === "max" ? "max" : "min";
+    const unitText = comment(project.objective.unit ?? "") ? str(project.objective.unit) : `""`;
+    // the scales of every run, from the same sample of random candidates as in the app
+    const keys = [...new Set(solvers.map((s) => s.seed))].flatMap((seed) => Array.from({ length: runs }, (_, k) => [seed, k]));
+    const scaleLines = constraints.length
+      ? [
+        "",
+        "# The scales of the constraints in each run, by base seed and run, as the app took them from a sample of random",
+        "# candidates drawn from the seeds. They only weigh the constraints against each other during a search.",
+        `${N.scales} = {`,
+        ...keys.map(([seed, k]) => `    (${num(seed)}, ${num(k)}): [${onScales(sampleScales(problem, seed, k)).map(num).join(", ")}],`),
+        "}",
+      ]
+      : [];
+    add(
+      `${N.runs} = ${num(runs)}  # runs of each solver`,
+      "",
+      "# Every solver: its name in the app, its base seed, and how to make it with its settings and the budget.",
+      "# A new solver is made for each run.",
+      `${N.solvers} = [`,
+      ...solvers.flatMap((s) => {
+        const { method: m, lines } = solverOf(project, s.method, s.settings, ypeaVersion);
+        return [`    (${str(s.name)}, ${num(s.seed)}, lambda: ypea.${ident(m.ypea)}(`, ...lines("        ", N.baseline, N.inverse), `        max_nfe=${num(budget)},  # the budget, in evaluations`, "    )),"];
+      }),
+      "]",
+      ...scaleLines,
+      "", "",
+      `def ${N.quantile}(values, p):`,
+      "    # The quantile p of values sorted in ascending order, by linear interpolation (as numpy.percentile).",
+      "    h = (len(values) - 1) * p",
+      "    low = int(h)",
+      "    part = h - low",
+      "    if part == 0:",
+      "        return values[low]",
+      "    return values[low] + (values[low + 1] - values[low]) * part",
+      "", "",
+      `def ${N.describe}(finals, sense):`,
+      "    # The numbers of the app's table, from the final values of the counted runs in the order of the runs.",
+      "    values = finals[:]",
+      "    values.sort()",
+      "    n = len(values)",
+      "    same = True",
+      "    total = 0.0",
+      "    for v in finals:",
+      "        same = same and v == finals[0]",
+      "        total = total + v",
+      "    mean = finals[0] if same else total / n",
+      "    sd = None",
+      "    if n > 1:",
+      "        squares = 0.0",
+      "        for v in finals:",
+      "            squares = squares + (v - mean) * (v - mean)",
+      `        sd = ${N.math}.sqrt(squares / (n - 1))`,
+      `        # a spread below ${num(SPREAD_NOISE)} of the size of the mean is rounding, and shown as 0`,
+      `        if same or sd <= ${num(SPREAD_NOISE)} * abs(mean):`,
+      "            sd = 0.0",
+      "    return {",
+      `        "best": values[0] if sense == "min" else values[n - 1],`,
+      `        "median": ${N.quantile}(values, 0.5),`,
+      `        "mean": mean,`,
+      `        "standard_deviation": sd,`,
+      `        "worst": values[n - 1] if sense == "min" else values[0],`,
+      `        "first_quartile": ${N.quantile}(values, 0.25),`,
+      `        "third_quartile": ${N.quantile}(values, 0.75),`,
+      "    }",
+      "", "",
+      `def ${N.main}():`,
+      "    # a name or a unit that the console cannot show must not stop the script",
+      "    try:",
+      `        ${N.sys}.stdout.reconfigure(errors="replace")`,
+      "    except AttributeError:  # an output without this setting, as in a notebook",
+      "        pass",
+      `    if ypea.__version__ != ${str(ypeaVersion)}:`,
+      `        print("Note: this script was tested with ypea ${ypeaVersion}, and ypea " + ypea.__version__,`,
+      `              "is installed. The numbers can differ.", file=${N.sys}.stderr)`,
+      `    sense = ${str(sense0)}`,
+      `    unit = ${unitText}`,
+      `    print("Experiment:", len(${N.solvers}), "solvers, each run", ${N.runs}, "times with", ${num(budget)}, "evaluations per run")`,
+      "    summary = []",
+      `    for name, base_seed, make_solver in ${N.solvers}:`,
+      "        print()",
+      `        print(name + ":")`,
+      "        runs = []",
+      "        finals = []",
+      `        for run_index in range(${N.runs}):`,
+      "            problem = ypea.Problem(",
+      "                [",
+      ...project.variables.map((v) => `                    ${variableCall(v)},${note("unit" in v ? v.unit : undefined)}`),
+      "                ],",
+      `                ${constraints.length ? `${N.evaluateWith}(${N.scales}[(base_seed, run_index)])` : N.objective},`,
+      "                sense=sense,",
+      ...(constraints.length && ypeaScales ? ["                constraint_scaling=False,  # the scales are the app's, so ypea must not scale again"] : []),
+      "            )",
+      "            seed = ypea.derive_seed(base_seed, run_index)",
+      "            # as in the app, a candidate that divides by zero counts as the worst, without a warning",
+      `            with np.errstate(all="ignore"):`,
+      "                result = make_solver().solve(problem, seed=ypea.StudioRng(seed))",
+      "            f = float(result.best.obj_value)",
+      `            feasible = ${constraints.length ? `${N.feasible}(result.best.solution)` : "True"}`,
+      "            # the numbers count a run that ends feasible with a finite value",
+      `            counted = feasible and abs(f) < float("inf")`,
+      "            if counted:",
+      "                finals.append(f)",
+      "            h = result.history",
+      "            runs.append({",
+      `                "run_index": run_index, "seed": seed, "objective": f if abs(f) < float("inf") else None,`,
+      `                "feasible": feasible, "counted": counted, "evaluations": result.nfe,`,
+      `                "trace": (h.trace_nfe, h.trace_obj_value, h.trace_violation),`,
+      "            })",
+      `            state = "feasible" if counted else "feasible, with no finite value, not counted" if feasible else "not feasible"`,
+      `            print("  run", run_index, "seed", seed, ":", f, unit, state, result.nfe, "evaluations")`,
+      `        print("  Feasible runs:", len([r for r in runs if r["feasible"]]), "of", ${N.runs})`,
+      "        numbers = None",
+      "        if finals:",
+      `            numbers = ${N.describe}(finals, sense)`,
+      "            for key in numbers:",
+      `                print("  " + key.replace("_", " ").capitalize() + ":", "one run" if numbers[key] is None else numbers[key])`,
+      `        summary.append({"name": name, "runs": runs, "finals": finals, "numbers": numbers})`,
+      "",
+      "    # for programs that read the result: set the environment variable YPEA_STUDIO_JSON to get",
+      "    # one more line, every run and the numbers as JSON with every digit",
+      `    if ${N.os}.environ.get("YPEA_STUDIO_JSON"):`,
+      `        print(${N.json}.dumps([{"name": s["name"], "numbers": s["numbers"], "runs": [{k: r[k] for k in r if k != "trace"} for r in s["runs"]]} for s in summary]))`,
+      `    ${N.charts}(summary, sense, unit)`,
+      "", "",
+      `def ${N.charts}(summary, sense, unit):`,
+      "    # The charts of the app, drawn with matplotlib when it is installed: the median of the best value",
+      "    # so far, the box plot of the final values with the mean, the mean with one standard deviation, and",
+      "    # the empirical cumulative distribution. Each is saved as a PNG file next to this script.",
+      "    try:",
+      `        import matplotlib`,
+      `        matplotlib.use("Agg")  # files only, also without a screen`,
+      "        import matplotlib.pyplot as plt",
+      "        from matplotlib.lines import Line2D",
+      "    except ImportError:",
+      `        print("matplotlib is not installed, so no chart was saved. Install it with: pip install matplotlib")`,
+      "        return",
+      "    # one color, mark and line for each solver: the colors of Okabe and Ito, as in the app",
+      `    colors = ["#003f66", "#996800", "#2f6788", "#8d3c00", "#008f68", "#cc79a7", "#000000"]`,
+      `    marks = ["o", "s", "^", "D", "v", "h", "*"]`,
+      `    lines = ["-", "--", ":", "-."]`,
+      `    budget = ${num(budget)}`,
+      `    folder = ${N.os}.path.dirname(${N.os}.path.abspath(${N.sys}.argv[0])) if ${N.sys}.argv[0] not in ("", "-", "-c") else ${N.os}.getcwd()`,
+      `    stem = ${str(`${(project.name || "experiment").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "experiment"}-experiment${experiment.number ? `-${experiment.number}` : ""}`)}`,
+      "    shown = [s for s in summary if s[\"finals\"]]",
+      "    if not shown:",
+      `        print("No solver has a counted run, so there is no chart.")`,
+      "        return",
+      "    every = []",
+      "    for s in shown:",
+      "        every = every + s[\"finals\"]",
+      "    low, high = every[0], every[0]",
+      "    for v in every:",
+      "        low = v if v < low else low",
+      "        high = v if v > high else high",
+      "    # a logarithmic value axis when every value is positive and they span more than three powers of ten",
+      "    log = low > 0 and high / low > 1000",
+      `    scale = ", log scale" if log else ""`,
+      `    label = "Final value" + (" (" + unit + ")" if unit else "") + scale`,
+      "",
+      "    def style(i):",
+      `        return {"color": colors[i % 7], "marker": marks[i % 7], "linestyle": lines[(i // 7) % 4]}`,
+      "",
+      "    def name(s):",
+      "        # the counted runs are named only when some runs were not counted",
+      "        counted = len(s[\"finals\"])",
+      `        return s["name"] if counted == len(s["runs"]) else s["name"] + " (%d of %d runs counted)" % (counted, len(s["runs"]))`,
+      "",
+      "    def save(fig, name):",
+      `        path = ${N.os}.path.join(folder, stem + "-" + name + ".png")`,
+      "        fig.tight_layout()",
+      "        fig.savefig(path, dpi=300)",
+      "        plt.close(fig)",
+      `        print("Saved", path)`,
+      "",
+      "    # 1. The median of the best value so far, over the counted runs, at 100 checkpoints",
+      "    count = budget if budget < 100 else 100",
+      "    checkpoints = [-(-(k + 1) * budget // count) for k in range(count)]",
+      `    worst = float("inf") if sense == "min" else -float("inf")`,
+      "    # the size of the app's charts: 440 by 294 of its units, at 1.2 units a point",
+      "    fig, ax = plt.subplots(figsize=(5.1, 3.4))",
+      "    for i in range(len(shown)):",
+      "        s = shown[i]",
+      "        medians = []",
+      "        for at in checkpoints:",
+      "            values = []",
+      "            for r in s[\"runs\"]:",
+      "                if not r[\"counted\"]:",
+      "                    continue",
+      "                nfe, f, violation = r[\"trace\"]",
+      "                value = worst",
+      "                for k in range(len(nfe)):",
+      "                    # a run counts from its first feasible candidate, as in the app",
+      "                    if nfe[k] <= at and violation[k] == 0:",
+      "                        value = f[k]",
+      "                values.append(value)",
+      "            values.sort()",
+      `            m = ${N.quantile}(values, 0.5)`,
+      "            medians.append(m if abs(m) < float(\"inf\") else None)",
+      "        xs = [checkpoints[k] for k in range(count) if medians[k] is not None]",
+      "        ys = [m for m in medians if m is not None]",
+      "        # a mark at every fifth of the points, a little later for each solver, so that marks do not meet",
+      "        step = len(xs) // 5 or 1",
+      `        ax.plot(xs, ys, markevery=((i + 1) * step // (len(shown) + 1), step), label=name(s), **style(summary.index(s)))`,
+      `    ax.set_xlabel("Evaluations")`,
+      `    ax.set_ylabel("Median best value" + (" (" + unit + ")" if unit else "") + scale)`,
+      "    if log:",
+      `        ax.set_yscale("log")`,
+      "    ax.legend()",
+      `    ax.grid(True, alpha=0.3)`,
+      `    save(fig, "convergence")`,
+      "",
+      "    # 2. The box plot of the final values, with the mean as a diamond and every run as a dot",
+      "    fig, ax = plt.subplots(figsize=(5.1, 1.2 + 0.6 * len(shown)))",
+      "    rows = [len(shown) - i for i in range(len(shown))]  # the first solver at the top",
+      "    # the whiskers reach the lowest and the highest value, as in the app",
+      `    box = {"positions": rows, "widths": 0.5, "whis": (0, 100), "showmeans": True, "medianprops": {"linewidth": 2.5},`,
+      `           "meanprops": {"marker": "D", "markerfacecolor": "white", "markeredgecolor": "black"}}`,
+      "    try:",
+      `        parts = ax.boxplot([s["finals"] for s in shown], orientation="horizontal", **box)`,
+      "    except TypeError:  # matplotlib before 3.10",
+      `        parts = ax.boxplot([s["finals"] for s in shown], vert=False, **box)`,
+      "    for i in range(len(shown)):",
+      `        k = summary.index(shown[i])`,
+      `        for line in [parts["boxes"][i], parts["medians"][i]] + parts["whiskers"][2 * i:2 * i + 2] + parts["caps"][2 * i:2 * i + 2]:`,
+      `            line.set_color(colors[k % 7])`,
+      `        ax.plot(shown[i]["finals"], [rows[i] - 0.35] * len(shown[i]["finals"]), "o", markersize=2.5, color=colors[k % 7])`,
+      `    ax.set_yticks(rows, [s["name"] for s in shown])`,
+      "    ax.set_xlabel(label)",
+      "    if log:",
+      `        ax.set_xscale("log")`,
+      `    ax.grid(True, axis="x", alpha=0.3)`,
+      "    # the key of the marks, as in the app",
+      `    ax.legend(handles=[Line2D([], [], color="black", linewidth=2.5, label="Median"),`,
+      `                       Line2D([], [], marker="D", markerfacecolor="white", markeredgecolor="black", linestyle="none", label="Mean"),`,
+      `                       Line2D([], [], marker="o", markersize=2.5, color="black", linestyle="none", label="One run")])`,
+      `    save(fig, "box-plot")`,
+      "",
+      "    # 3. The mean with one sample standard deviation on each side",
+      "    fig, ax = plt.subplots(figsize=(5.1, 1.2 + 0.6 * len(shown)))",
+      "    for i in range(len(shown)):",
+      "        k = summary.index(shown[i])",
+      "        n = shown[i][\"numbers\"]",
+      `        sd = n["standard_deviation"] or 0.0`,
+      `        ax.errorbar([n["mean"]], [rows[i]], xerr=[sd], capsize=5, markersize=7, color=colors[k % 7], marker=marks[k % 7], linestyle="none")`,
+      `    ax.set_yticks(rows, [s["name"] for s in shown])`,
+      `    ax.set_xlabel("Mean ± one standard deviation" + (" (" + unit + ")" if unit else "") + scale)`,
+      "    if log:",
+      `        ax.set_xscale("log")`,
+      `    ax.grid(True, axis="x", alpha=0.3)`,
+      `    save(fig, "mean-and-deviation")`,
+      "",
+      "    # 4. The empirical cumulative distribution: the share of all runs of a solver that ended at or below a value",
+      "    fig, ax = plt.subplots(figsize=(5.1, 3.4))",
+      "    for s in shown:",
+      "        values = s[\"finals\"][:]",
+      "        values.sort()",
+      "        shares = [(j + 1) / len(s[\"runs\"]) for j in range(len(values))]",
+      "        # a mark at every run, and none at the start of the line",
+      `        ax.step([values[0]] + values, [0.0] + shares, where="post", markevery=list(range(1, len(values) + 1)), label=name(s), **style(summary.index(s)))`,
+      "    ax.set_xlabel(label)",
+      `    ax.set_ylabel("Share of runs at or below")`,
+      "    ax.set_ylim(0, 1.02)",
+      "    if log:",
+      `        ax.set_xscale("log")`,
+      "    ax.legend()",
+      `    ax.grid(True, alpha=0.3)`,
+      `    save(fig, "ecdf")`,
+      ...ops,
+      "", "",
+      `if __name__ == "__main__":`,
+      `    ${N.main}()`,
+      "",
+    );
+    return out.join("\n");
+  }
   add(
     `def ${N.main}():`,
     "    # a name or a unit that the console cannot show must not stop the script",
@@ -402,8 +882,7 @@ export function exportPython(project: Project, result: ExportedRun): string {
     ...(constraints.length && ypeaScales ? ["        constraint_scaling=False,  # the scales above are the app's, so ypea must not scale again"] : []),
     "    )",
     `    solver = ypea.${ident(method.ypea)}(`,
-    ...Object.entries(settings).map(([key, value]) => `        ${ident(key)}=${pythonLiteral(value)},`),
-    ...pairLines,
+    ...settingLines("        ", N.baseline, N.inverse),
     `        max_nfe=${num(budget)},  # the budget, in evaluations`,
     "    )",
     `    base_seed = ${num(result.seed.base)}  # the seed of the experiment in the app`,
@@ -457,6 +936,7 @@ export function exportPython(project: Project, result: ExportedRun): string {
     "    # one more line, the whole result as JSON with every digit",
     `    if ${N.os}.environ.get("YPEA_STUDIO_JSON"):`,
     `        print(${N.json}.dumps(result.to_dict()))`,
+    ...ops,
     "", "",
     `if __name__ == "__main__":`,
     `    ${N.main}()`,

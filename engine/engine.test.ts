@@ -79,7 +79,10 @@ test("the first five worked examples run and report in the user's terms", () => 
   assert.ok(knapsack.best.feasible && weight.satisfied && weight.left <= 50 && weight.left > 30);
   assert.equal(knapsack.scales.length, 1);
   assert.ok(knapsack.scales[0] > 1);
-  assert.equal(knapsack.baseline, undefined);
+  // the greedy rule by value per kg is the baseline, and the optimum by dynamic programming the reference (S1.2)
+  assert.deepEqual([knapsack.baseline!.label, knapsack.baseline!.objective, knapsack.baseline!.feasible], ["Greedy by value per kg", 605, true]);
+  assert.deepEqual([knapsack.reference!.label, knapsack.reference!.objective, knapsack.reference!.feasible], ["Dynamic programming", 617, true]);
+  assert.ok(knapsack.best.objective <= knapsack.reference!.objective);
 
   // the route and the assignment are compared with their baselines, in objective units
   const tsp = run("tsp"), assignment = run("assignment");
@@ -360,14 +363,25 @@ test("a view names real columns and variables, and a fitted line gives its curve
     p.baseline.solution.route.push(30);
   }, /a row for every position of "route"/);
   bad("knapsack", (p) => (p.view.variable = "weight"), /"view.variable" must be the name of a list of 0 or 1 values/);
-  bad("knapsack", (p) => (p.variables[0].shape = [19]), /"view.size" must have one value for every item of "take"/);
+  // without the stored solutions, which a shape of 19 no longer fits either
+  bad("knapsack", (p) => ((p.variables[0].shape = [19]), delete p.baseline, delete p.reference), /"view.size" must have one value for every item of "take"/);
   // the size column is optional
   const knapsack = read("../examples/knapsack.json");
   delete knapsack.view.size;
   assert.equal(parseProject(knapsack).view!.kind, "selection");
 
   // several routes from one depot: a partition variable, coordinates for the depot and every item, and the row of the depot
-  assert.deepEqual(parseProject(read("../examples/vrp.json")).view, { kind: "routes", variable: "routes", x: "x", y: "y", depot: 0, distance: "distance" });
+  assert.deepEqual(parseProject(read("../examples/vrp.json")).view, { kind: "routes", variable: "routes", x: "x", y: "y", depot: 0, distance: "distance", demand: "demand" });
+  // the demand is optional: a column with a value for every item (15) or for every row (16), and nothing else
+  const demandColumn = /"view.demand" must have one value for every item of "routes", or one for every row of "x"/;
+  const perRow = read("../examples/vrp.json");
+  perRow.view.demand = "x";
+  assert.equal((parseProject(perRow).view as { demand?: string }).demand, "x");
+  bad("vrp", (p) => p.data[1].columns[0].values.pop(), demandColumn);
+  bad("vrp", (p) => (p.view.demand = "nothing"), /"view.demand" must be the name of a data column/);
+  const noDemand = read("../examples/vrp.json");
+  delete noDemand.view.demand;
+  assert.equal("demand" in parseProject(noDemand).view!, false);
   // the table of distances is optional, for one route and for several: a square table with a row for every row of the coordinates
   const distanceTable = /"view.distance" must be the name of a square data table with a row and a column for every row of "x"/;
   bad("vrp", (p) => (p.view.distance = "demand"), distanceTable);
@@ -425,4 +439,68 @@ test("a project carries more experiments, each checked as the run is", () => {
   bad((p) => (p.experiments[0].settings = { w: [1] }), /experiment "de-20k": "settings" must hold/);
   bad((p) => (p.experiments[0].budget = 0), /experiment "de-20k": "budget" must be a positive whole number/);
   bad((p) => (p.experiments[0].seed = 2 ** 32), /experiment "de-20k": "seed" must be a whole number/);
+});
+
+test("a file saved before ypea 1.0.0 opens with the settings' new names, and a new file is left as it is", () => {
+  const json = read("../examples/benchmark.json");
+  json.run = { ...json.run, method: "pso", settings: { wdamp: 0.9, c1: 1.5 } };
+  json.experiments = [
+    { id: "ga", name: "GA", method: "ga", settings: { selection: "roulettewheel" }, budget: 100, seed: 1 },
+    { id: "ca", name: "CA", method: "ca", settings: { selection: true }, budget: 100, seed: 1 },
+    { id: "hc", name: "HC", method: "hill_climbing", settings: { strategy: "best" }, budget: 100, seed: 1 },
+    { id: "sa", name: "SA", method: "sa", settings: { selection: "chain" }, budget: 100, seed: 1 },
+  ];
+  const project = parseProject(json);
+  assert.deepEqual(project.run.settings, { w_damp: 0.9, c1: 1.5 });
+  assert.deepEqual(project.experiments!.map((e) => e.settings), [{ selection: "roulette" }, { survival: "best" }, { improvement: "best" }, { selection: "chain" }]);
+  assert.deepEqual(parseProject(structuredClone(project)), project);
+});
+
+test("a vector and a number are data: used by name in code, and checked in the file", () => {
+  const project = (data: unknown[], source = "sum(w * x) + len(w) * rate + w[0]") => parseProject({
+    format: "ypea-studio-project", version: 1, name: "Vector and number",
+    data,
+    variables: [{ name: "x", type: "real", shape: [3], lb: 0, ub: 1 }],
+    objective: { sense: "min", source },
+    run: { method: "random", settings: {}, budget: 50, seed: 1 },
+  });
+  const p = project([
+    { name: "w", kind: "vector", unit: "kg", values: [2, 3, 4] },
+    { name: "rate", kind: "number", unit: "1/year", value: 0.5 },
+  ]);
+  assert.deepEqual(p.data![1], { name: "rate", kind: "number", unit: "1/year", value: 0.5 });
+  // 2 + 3 * 0.5 + 2 at x = 0, and 2 * 1 + 3 * 0 + 4 * 0 more at x = [1, 0, 0]
+  assert.equal(testCandidate(p, { x: [0, 0, 0] }).objective, 3.5);
+  assert.equal(testCandidate(p, { x: [1, 0, 0] }).objective, 5.5);
+  assert.ok(Number.isFinite(runProject(p).best.objective));
+  // a number is one value: it cannot be indexed, and a vector has one position
+  assert.throws(() => buildProblem(project([{ name: "rate", kind: "number", value: 1 }], "rate[0] + sum(x)")), /has no elements/);
+  assert.throws(() => buildProblem(project([{ name: "w", kind: "vector", values: [1] }], "w[0, 0] + sum(x)")), /one position/);
+
+  const bad = (data: unknown[], message: RegExp) => assert.throws(() => project(data, "sum(x)"), message);
+  bad([{ name: "w", kind: "vector", values: [] }], /vector "w": "values" must be a non-empty list of numbers/);
+  bad([{ name: "w", kind: "vector", values: [1, "2"] }], /vector "w": "values"/);
+  bad([{ name: "w", kind: "vector", values: [1, NaN] }], /vector "w": "values"/);
+  bad([{ name: "w", kind: "vector" }], /vector "w": "values"/);
+  bad([{ name: "r", kind: "number", value: Infinity }], /number "r": "value" must be a number/);
+  bad([{ name: "r", kind: "number", value: "1" }], /number "r": "value"/);
+  bad([{ name: "r", kind: "number", value: 1, unit: 5 }], /number "r":/);
+  bad([{ name: "r", kind: "number", value: 1 }, { name: "r", kind: "vector", values: [1] }], /"r" is used twice/);
+  bad([{ name: "t", kind: "columns", columns: [{ name: "r", values: [1] }] }, { name: "r", kind: "number", value: 1 }], /"r" is used twice/);
+  bad([{ name: "x", kind: "vector", values: [1] }], /"x" is used twice/);
+  bad([{ name: "sum", kind: "number", value: 1 }], /is reserved/);
+  bad([{ name: "t", kind: "tensor", values: [1] }], /"kind" must be "columns", "matrix", "vector" or "number"/);
+});
+
+test("the population keeps both sides of every constraint, so the app can say each breach in its unit", () => {
+  const project = parseProject(JSON.parse(readFileSync(new URL("../examples/knapsack.json", import.meta.url), "utf8")));
+  const quick = { ...project, run: { ...project.run, budget: 600 } };
+  const result = runProject(quick, { population: true });
+  const weight = project.data![0].kind === "columns" ? project.data![0].columns[0].values : [];
+  for (const m of result.population!) {
+    const take = m.solution.take as number[];
+    assert.deepEqual(m.sides, [take.reduce((s, t, i) => s + t * weight[i], 0), 50]);
+  }
+  // the run itself is not changed by reading the sides
+  assert.equal(result.best.objective, runProject(quick).best.objective);
 });

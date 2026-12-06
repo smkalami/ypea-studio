@@ -93,6 +93,19 @@ test("an experiment with no feasible run gets no numbers", () => {
   assert.deepEqual(e.curve.feasibleRuns, [0, 0, 0, 0]);
 });
 
+test("a feasible run with no finite objective value is not counted, and the summary says how many there were", () => {
+  const runs = fourRuns();
+  for (const bad of [Infinity, NaN, null]) {
+    const results = [...runs, { ...made(9, [1], [0], [3, 3, 3, 3]), best: { objective: bad, feasible: true } }];
+    const [e] = summarize([{ name: "A", project: small(), results }]).experiments;
+    assert.deepEqual([e.runs, e.feasibleRuns, e.notFinite], [5, 4, 1], String(bad));
+    // the numbers and the curve are those of the three runs with a finite value
+    assert.deepEqual(e.objective, { median: 6, q1: 5, q3: 7, best: 4 });
+    assert.deepEqual(e.values, [4, 6, 8]);
+    assert.equal(e.curve.feasibleRuns.at(-1), 3);
+  }
+});
+
 test("a result that was stored as JSON gives the same summary", () => {
   const live = [{ name: "A", project: small(), results: fourRuns() }];
   assert.deepEqual(summarize(JSON.parse(JSON.stringify(live))), summarize(live));
@@ -115,7 +128,7 @@ test("no winner, no order of merit and no test result", () => {
     }
   };
   walk(summary);
-  assert.deepEqual([...keys].sort(), ["best", "budget", "curve", "evaluations", "experiments", "feasibleRuns", "median", "method", "name", "nfe", "objective", "q1", "q3", "runs", "sense", "unit", "usedMax", "usedMin"].sort());
+  assert.deepEqual([...keys].sort(), ["best", "budget", "curve", "evaluations", "experiments", "feasibleRuns", "median", "method", "name", "nfe", "notFinite", "objective", "q1", "q3", "runs", "sense", "unit", "usedMax", "usedMin", "values"].sort());
   for (const key of keys) assert.doesNotMatch(key, /winner|rank|order|score|signif|pvalue|p_value|test|bestSolver|bestMethod|bestExperiment/i);
 });
 

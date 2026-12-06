@@ -8,13 +8,13 @@ import { figureCss, PAINTS } from "../../export/figures/figure.ts";
 
 const here = new URL("./", import.meta.url);
 const read = (name: string) => readFileSync(new URL(name, here), "utf8");
-const SHEETS = ["styles/base.css", "styles/components.css", "styles/app.css", "styles/figures.css"];
+const SHEETS = ["styles/base.css", "styles/components.css", "styles/app.css", "styles/figures.css", "styles/editor.css", "styles/tree.css", "styles/gallery.css"];
 const sources = (readdirSync(here, { recursive: true }) as string[])
   .map((name) => name.replaceAll("\\", "/"))
   .filter((name) => /\.tsx?$/.test(name) && !name.endsWith(".spec.ts"));
 const scripts = sources.map(read).join("\n");
 // the page itself holds the static header, and the guide is a page of static text
-const code = scripts + readFileSync(new URL("../index.html", here), "utf8") + readFileSync(new URL("../guide.html", here), "utf8");
+const code = scripts + readFileSync(new URL("../index.html", here), "utf8") + readFileSync(new URL("../docs/index.html", here), "utf8") + readFileSync(new URL("../docs-frame.ts", here), "utf8");
 const withoutComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 
 test("styles read tokens: no raw color, size, radius, duration or layer outside the token file", () => {
@@ -44,8 +44,10 @@ test("no forbidden pattern: capitals by style, one-sided thick edges, removed ou
   assert.doesNotMatch(css, /text-transform:\s*uppercase/);
   assert.doesNotMatch(css, /border-(left|right|top|bottom|inline-start|inline-end|block-start|block-end):\s*([2-9]|\d\d)px/);
   assert.doesNotMatch(css, /content:\s*["'][^"']*[←-⇿■-◿✓✗]/);
-  // the only place an outline is removed is the shared focus rule, which puts the halo in its place
-  assert.equal((css.match(/outline:\s*(none|0)\b/g) ?? []).length, 1);
+  // An outline is removed in two places: the shared focus rule, which puts the halo in its place, and the
+  // dotted ring that the code editor draws around itself, where the halo is on the frame of the editor.
+  assert.equal((css.match(/outline:\s*(none|0)\b/g) ?? []).length, 2);
+  assert.match(css, /\.code-editor:has\(\.cm-focused\) \{ border-color: var\(--focus-edge\); box-shadow: var\(--focus-halo\); \}/);
   assert.match(css, /:focus-visible\s*\{\s*outline: none;\s*border-color: var\(--focus-edge\);\s*box-shadow: var\(--focus-halo\);/);
   assert.match(css, /@media \(forced-colors: active\)\s*\{\s*:focus-visible\s*\{\s*outline:/);
   assert.doesNotMatch(code, /\b(window\.)?(alert|confirm|prompt)\(/);
@@ -55,7 +57,8 @@ test("no forbidden pattern: capitals by style, one-sided thick edges, removed ou
 });
 
 test("every class that the component styles name is used in the app", () => {
-  const css = withoutComments(read("styles/components.css") + read("styles/app.css") + read("styles/base.css"));
+  // the address of a file, such as the font, names no class
+  const css = withoutComments(read("styles/components.css") + read("styles/app.css") + read("styles/base.css") + read("styles/tree.css") + read("styles/gallery.css")).replace(/url\([^)]*\)/g, "");
   const named = new Set([...css.matchAll(/\.([a-z][a-z0-9-]*)/g)].map((match) => match[1]));
   // `alert-…` and `btn-…` names are put together in code, and `in-project` is set on the body
   const unused = [...named].filter((name) => !new RegExp(`\\b${name}\\b`).test(code) && !/^alert-/.test(name));

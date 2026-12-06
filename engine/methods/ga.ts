@@ -2,12 +2,13 @@
 
 import type { Population } from "../evaluator.ts";
 import { NativeOperators } from "../operators.ts";
-import { argsort, concat, type Method, popSize, randomPopulation, selectionProbs, take } from "./common.ts";
+import { argsort, concat, type Method, popSize, initialPopulation, selectionProbs, take } from "./common.ts";
 
 export const ga: Method = {
   id: "ga",
   name: "Genetic Algorithm",
   ypea: "GA",
+  renamed: { selection: ["selection", { roulettewheel: "roulette" }] },
   suits: ["real", "integer", "binary", "ordering"],
   params: {
     pop_size: popSize,
@@ -17,7 +18,7 @@ export const ga: Method = {
     mutation_rate: { kind: "number", default: 0.1, min: 0, max: 1, help: "Fraction of components changed in a mutant. 0 turns mutation off." },
     mutation_step_size: { kind: "number", default: 0.1, min: 0, max: 10, help: "Standard deviation of the Gaussian mutation, in code units." },
     mutation_step_size_damp: { kind: "number", default: 0.99, min: 1e-9, max: 10, help: "The step size is multiplied by this after every iteration." },
-    selection: { kind: "choice", default: "roulettewheel", options: ["roulettewheel", "tournament", "random"], help: "How parents are chosen for crossover." },
+    selection: { kind: "choice", default: "roulette", options: ["roulette", "tournament", "random"], help: "How parents are chosen for crossover." },
     selection_pressure: { kind: "number", default: 5, min: 0, max: 100, help: "Pressure of roulette wheel selection." },
     tournament_size: { kind: "number", default: 3, min: 1, max: 1e6, integer: true, help: "Number of competitors in tournament selection." },
     space: { kind: "choice", default: "encoded", options: ["encoded", "native"], help: "What crossover and mutation work on: the codes in [0, 1], or the values themselves (an ordering stays an ordering). Types without operators of their own keep the code operators." },
@@ -30,7 +31,8 @@ export const ga: Method = {
     // halves round up
     const nc = 2 * Math.floor((s.crossover_prob * n) / 2 + 0.5), nm = Math.floor(s.mutation_prob * n + 0.5);
     const sorted = (p: Population, keep = p.n) => take(p, argsort(ev, p).subarray(0, keep), dim);
-    let pop = sorted(randomPopulation(ctx, n));
+    let pop = sorted(initialPopulation(ctx, n));
+    ctx.population = () => pop;
     let sigma = s.mutation_step_size;
     const native = ctx.settings.space === "native"
       ? new NativeOperators(ev.problem.variables, { alpha: g, rate: s.mutation_rate, sigma }) : null;
@@ -39,7 +41,7 @@ export const ga: Method = {
       const out = new Int32Array(count);
       if (selection === "random") {
         for (let i = 0; i < count; i++) out[i] = rng.integers(0, pop.n);
-      } else if (selection === "roulettewheel") {
+      } else if (selection === "roulette") {
         const p = selectionProbs(ev, pop, s.selection_pressure);
         for (let i = 0; i < count; i++) out[i] = rng.choice(p);
       } else {

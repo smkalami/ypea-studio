@@ -24,12 +24,12 @@ const browser = await launch();
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await page.goto(address, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: "Vehicle routing" }).click();
+  await page.getByRole("button", { name: "Vehicle routing", exact: true }).click();
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await page.locator(".result").waitFor();
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${folder}/window-result.png` });
-  for (const part of ["Compare experiments", "Share"]) {
+  for (const part of ["Compare over many runs", "Export and share"]) {
     await page.getByRole("button", { name: part, exact: true }).or(page.getByRole("link", { name: part, exact: true })).first().click();
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${folder}/window-${part.split(" ")[0].toLowerCase()}.png` });

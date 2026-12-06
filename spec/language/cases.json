@@ -270,6 +270,14 @@
      2.75,
      9.5
     ]
+   },
+   "rate": {
+    "kind": "float",
+    "value": 0.1
+   },
+   "nil": {
+    "kind": "float",
+    "value": 0.0
    }
   }
  },
@@ -1412,6 +1420,37 @@
    "env": "long",
    "expression": "sum(distance[range(5), route])",
    "value": 25.900000000000002
+  },
+  {
+   "name": "a data number times a data list",
+   "env": "long",
+   "expression": "sum(rate * weight)",
+   "value": 2.7
+  },
+  {
+   "name": "division by a data number that is zero",
+   "env": "long",
+   "expression": "rate / nil",
+   "value": "inf"
+  },
+  {
+   "name": "zero data number over itself",
+   "env": "long",
+   "expression": "nil / nil",
+   "value": "nan"
+  },
+  {
+   "name": "sum of a comprehension of a data number",
+   "env": "long",
+   "expression": "sum(rate * i for i in range(10))",
+   "value": 4.500000000000001
+  },
+  {
+   "name": "a data number in a function",
+   "env": "long",
+   "expression": "f(weight)",
+   "functions": "def f(a):\n    return sum(a) * rate - nil\n",
+   "value": 2.7
   },
   {
    "name": "function call",
@@ -2708,6 +2747,744 @@
    "expression": "f(s) + f(z)",
    "functions": "def f(c):\n    if c > 0:\n        v = 5\n    else:\n        v = c\n    return (v > 1) * (v > 2) + (v >= 0) * 3\n",
    "value": 7.0
+  },
+  {
+   "name": "while",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    i = 0\n    total = 0.0\n    while i < len(a):\n        total += a[i]\n        i += 1\n    return total\n",
+   "value": 3.25
+  },
+  {
+   "name": "while that never runs",
+   "env": "basic",
+   "expression": "f(k)",
+   "functions": "def f(c):\n    while c > 5:\n        c -= 1\n    return c\n",
+   "value": 3.0
+  },
+  {
+   "name": "while with break and continue",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    i = -1\n    total = 0\n    while True:\n        i += 1\n        if i >= len(a):\n            break\n        if a[i] < 0:\n            continue\n        total += a[i]\n    return total\n",
+   "value": 5.25
+  },
+  {
+   "name": "endless while that returns",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    i = 0\n    while True:\n        if a[i] > 3:\n            return i\n        i += 1\n",
+   "value": 2.0
+  },
+  {
+   "name": "break leaves only the inner loop",
+   "env": "basic",
+   "expression": "f(x, y)",
+   "functions": "def f(a, c):\n    count = 0\n    for v in a:\n        for u in c:\n            if u > v:\n                break\n            count += 1\n    return count\n",
+   "value": 1.0
+  },
+  {
+   "name": "pass",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    for v in a:\n        pass\n    if a[0] > 0:\n        pass\n    else:\n        return 0\n    return 1\n",
+   "value": 1.0
+  },
+  {
+   "name": "a name keeps the kind it had at a continue",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    v = 1\n    for q in a:\n        if q > 3:\n            v = 0.5\n            continue\n        v = v * 2\n    return -1 * v * 0\n",
+   "value": -0.0
+  },
+  {
+   "name": "a name keeps the kind it had at a break",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    v = 1\n    for q in a:\n        if q > 3:\n            v = 0.5\n            break\n    return -1 * v * 0\n",
+   "value": -0.0
+  },
+  {
+   "name": "a name set before a continue is known after the if",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    total = 0\n    for q in a:\n        if q < 0:\n            continue\n        else:\n            w = q * 2\n        total += w\n    return total\n",
+   "value": 10.5
+  },
+  {
+   "name": "the kind of a name in a while condition",
+   "env": "basic",
+   "expression": "f(s)",
+   "functions": "def f(c):\n    v = 8\n    while v > c:\n        v = v / 2\n    return -1 * v * 0\n",
+   "value": -0.0
+  },
+  {
+   "name": "conditional expression",
+   "env": "basic",
+   "expression": "1 if s > 2 else 0",
+   "value": 1.0
+  },
+  {
+   "name": "conditional expression computes only one side",
+   "env": "basic",
+   "expression": "x[10] if k > 5 else x[0]",
+   "value": 1.5
+  },
+  {
+   "name": "conditional expression of two kinds of numbers",
+   "env": "basic",
+   "expression": "-1 * (1 if s > 9 else 0.5) * 0",
+   "value": -0.0
+  },
+  {
+   "name": "conditional expression of lists",
+   "env": "basic",
+   "expression": "(x if k > 2 else y) + 1",
+   "value": [
+    2.5,
+    -1.0,
+    4.25,
+    1.5
+   ]
+  },
+  {
+   "name": "conditional expressions in a chain",
+   "env": "basic",
+   "expression": "1 if z else 2 if k > 5 else 3",
+   "value": 3.0
+  },
+  {
+   "name": "conditional expression with and",
+   "env": "basic",
+   "expression": "(s if s > 1 and k > 1 else 0) + (not z if k else 5)",
+   "value": 3.5
+  },
+  {
+   "name": "swap two names",
+   "env": "basic",
+   "expression": "f(s, k)",
+   "functions": "def f(a, c):\n    a, c = c, a\n    return a * 10 + c\n",
+   "value": 32.5
+  },
+  {
+   "name": "the right side is computed first",
+   "env": "basic",
+   "expression": "f(k)",
+   "functions": "def f(c):\n    a = 0\n    d = 1\n    for i in range(c * 3):\n        a, d = d, a + d\n    return a\n",
+   "value": 34.0
+  },
+  {
+   "name": "swap two lists",
+   "env": "basic",
+   "expression": "f(x, y)",
+   "functions": "def f(a, c):\n    a, c = c, a * 2\n    return a - c\n",
+   "value": [
+    -1.0,
+    8.0,
+    -7.5,
+    7.0
+   ]
+  },
+  {
+   "name": "three names at once",
+   "env": "basic",
+   "expression": "f(s)",
+   "functions": "def f(a):\n    u, v, w2 = a, a * 2, a > 1\n    return u + v + w2\n",
+   "value": 8.5
+  },
+  {
+   "name": "comprehension in sum",
+   "env": "basic",
+   "expression": "sum([v * 2 for v in x])",
+   "value": 6.5
+  },
+  {
+   "name": "comprehension without brackets",
+   "env": "basic",
+   "expression": "sum(v * v for v in x if v > 0)",
+   "value": 13.0625
+  },
+  {
+   "name": "sum of plain whole numbers stays a plain whole number",
+   "env": "basic",
+   "expression": "sum([1 for v in x]) ** -1",
+   "value": 0.25
+  },
+  {
+   "name": "plain decimal numbers added by ops.sum",
+   "env": "basic",
+   "expression": "ops.sum(ops.array([0.1 for i in range(10)])) + ops.sum(ops.array([1 / (i + 1) for i in range(20)]))",
+   "value": 4.597739657143682
+  },
+  {
+   "name": "plain decimal numbers added in a loop",
+   "env": "basic",
+   "expression": "f(k)",
+   "functions": "def f(c):\n    total = 0\n    for v in [0.1 for i in range(c + 7)]:\n        total += v\n    return total\n",
+   "value": 0.9999999999999999
+  },
+  {
+   "name": "sum of whole numbers and values from a list",
+   "env": "basic",
+   "expression": "sum(v if v > 0 else 0 for v in x)",
+   "value": 5.25
+  },
+  {
+   "name": "sum of comparisons counts them",
+   "env": "basic",
+   "expression": "sum(v > 1 for v in x)",
+   "value": 2.0
+  },
+  {
+   "name": "sum of plain truth values",
+   "env": "basic",
+   "expression": "sum(True for v in x) + sum(v > 1 for v in x)",
+   "value": 6.0
+  },
+  {
+   "name": "sum of nothing",
+   "env": "basic",
+   "expression": "sum(v for v in x if v > 100)",
+   "value": 0.0
+  },
+  {
+   "name": "sum of whole numbers from a list",
+   "env": "basic",
+   "expression": "sum(v * 2 for v in n) // 5",
+   "value": 2.0
+  },
+  {
+   "name": "comprehension with two conditions",
+   "env": "basic",
+   "expression": "sum(v for v in x if v > 0 if v < 3)",
+   "value": 2.0
+  },
+  {
+   "name": "comprehension over a range",
+   "env": "basic",
+   "expression": "sum(i * x[i] for i in range(len(x)))",
+   "value": 6.0
+  },
+  {
+   "name": "comprehension over a range with a step",
+   "env": "basic",
+   "expression": "sum(i for i in range(10, 0, -3))",
+   "value": 22.0
+  },
+  {
+   "name": "comprehension over a written list",
+   "env": "basic",
+   "expression": "sum(v * s for v in [1, 2, k])",
+   "value": 15.0
+  },
+  {
+   "name": "comprehension over the rows of a table",
+   "env": "basic",
+   "expression": "max(sum(row) for row in t)",
+   "value": 26.5
+  },
+  {
+   "name": "comprehension over groups",
+   "env": "basic",
+   "expression": "sum(len(q) * 10 + sum(q) for q in g)",
+   "value": 46.0
+  },
+  {
+   "name": "comprehension with positions from a list",
+   "env": "basic",
+   "expression": "sum(x[i] for i in n if b[i])",
+   "value": 5.25
+  },
+  {
+   "name": "comprehension inside a comprehension",
+   "env": "basic",
+   "expression": "sum(sum(u * v for u in y) for v in x)",
+   "value": 42.25
+  },
+  {
+   "name": "conditional expression in a comprehension",
+   "env": "basic",
+   "expression": "sum(v if v > 0 else -v for v in x)",
+   "value": 7.25
+  },
+  {
+   "name": "the loop name of a comprehension hides a variable",
+   "env": "basic",
+   "expression": "sum(x * 2 for x in x) + x[0]",
+   "value": 8.0
+  },
+  {
+   "name": "max of a comprehension",
+   "env": "basic",
+   "expression": "max(abs(v) for v in x)",
+   "value": 3.25
+  },
+  {
+   "name": "min of a comprehension keeps the first of equal values",
+   "env": "basic",
+   "expression": "min([v * 0 for v in x])",
+   "value": 0.0
+  },
+  {
+   "name": "min of an empty comprehension",
+   "env": "basic",
+   "expression": "min([v for v in x if v > 100])",
+   "error": "value"
+  },
+  {
+   "name": "max keeps a NaN that comes first",
+   "env": "basic",
+   "expression": "max((v - 1.5) / (v - 1.5) for v in x)",
+   "value": "nan"
+  },
+  {
+   "name": "max skips a NaN that comes later",
+   "env": "basic",
+   "expression": "max((v + 2) / (v + 2) for v in x)",
+   "value": 1.0
+  },
+  {
+   "name": "min of plain whole numbers",
+   "env": "basic",
+   "expression": "min(i * i - 4 * i for i in range(k + 3)) ** -1",
+   "value": -0.25
+  },
+  {
+   "name": "comprehension as a list",
+   "env": "basic",
+   "expression": "ops.array([v * 2 for v in x if v > 0])",
+   "value": [
+    3.0,
+    6.5,
+    1.0
+   ]
+  },
+  {
+   "name": "comprehension as a list over a range",
+   "env": "basic",
+   "expression": "ops.array([i * i for i in range(k)]) / 2",
+   "value": [
+    0.0,
+    0.5,
+    2.0
+   ]
+  },
+  {
+   "name": "comprehension as a list of row sums",
+   "env": "basic",
+   "expression": "ops.array([sum(row) for row in t])",
+   "value": [
+    10.0,
+    26.5,
+    10.5
+   ]
+  },
+  {
+   "name": "comprehension as an empty list",
+   "env": "basic",
+   "expression": "ops.array([v for v in x if v > 100])",
+   "value": []
+  },
+  {
+   "name": "comprehension of truth values as a list",
+   "env": "basic",
+   "expression": "ops.array([v > 1 for v in x]) + 1",
+   "value": [
+    2.0,
+    1.0,
+    2.0,
+    1.0
+   ]
+  },
+  {
+   "name": "index error inside a comprehension",
+   "env": "basic",
+   "expression": "sum(x[i + 1] for i in range(len(x)))",
+   "error": "index"
+  },
+  {
+   "name": "the loop name of a comprehension stays inside it",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    v = 10\n    total = sum(v for v in a)\n    return v + total\n",
+   "value": 13.25
+  },
+  {
+   "name": "for over a comprehension",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    total = 0\n    for v in [q * 2 for q in a if q > 0]:\n        total += v\n    return total\n",
+   "value": 10.5
+  },
+  {
+   "name": "for over a comprehension of plain whole numbers",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    total = 0\n    for v in [2 for q in a]:\n        total = total + v\n    return total ** -1\n",
+   "value": 0.125
+  },
+  {
+   "name": "fill a new list",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    out = ops.zeros(len(a))\n    for i in range(len(a)):\n        out[i] = a[i] * 2\n    out[-1] = 3\n    return out\n",
+   "value": [
+    3.0,
+    -4.0,
+    6.5,
+    3.0
+   ]
+  },
+  {
+   "name": "count with += on an element",
+   "env": "basic",
+   "expression": "f(n)",
+   "functions": "def f(a):\n    c = ops.zeros(4)\n    for v in a:\n        c[v] += 1\n        c[0] *= 2\n        c[3] -= 0.5\n        c[1] /= 4\n    return c\n",
+   "value": [
+    8.0,
+    0.25,
+    1.0,
+    -1.0
+   ]
+  },
+  {
+   "name": "a list of whole numbers stays one",
+   "env": "basic",
+   "expression": "f(x, k)",
+   "functions": "def f(a, c):\n    p = ops.arange(c)\n    p[0] = 2\n    p[1] += 2\n    p[2] = True\n    return a[p] * (7 // p[0])\n",
+   "value": [
+    9.75,
+    1.5,
+    -6.0
+   ]
+  },
+  {
+   "name": "truth values and whole numbers into a list of decimal numbers",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    c = a * 1\n    c[0] = a[1] > a[2]\n    c[1] = True\n    c[2] = 7\n    return c\n",
+   "value": [
+    0.0,
+    1.0,
+    7.0,
+    0.5
+   ]
+  },
+  {
+   "name": "a truth value into a list of truth values",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    c = a > 0\n    c[0] = False\n    c[1] = a[0] > 0\n    return c + c\n",
+   "value": [
+    0.0,
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "name": "two names for one list",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    c = a * 1\n    d = c\n    d[0] = 7\n    return c\n",
+   "value": [
+    7.0,
+    -2.0,
+    3.25,
+    0.5
+   ]
+  },
+  {
+   "name": "a slice sees a later change",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    c = a * 1\n    v = c[1:3]\n    c[1] = 9\n    return v\n",
+   "value": [
+    9.0,
+    3.25
+   ]
+  },
+  {
+   "name": "a change through a slice",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    c = a * 1\n    v = c[1:3]\n    v[0] = 5\n    return c\n",
+   "value": [
+    1.5,
+    5.0,
+    3.25,
+    0.5
+   ]
+  },
+  {
+   "name": "the copy changes and the argument does not",
+   "env": "basic",
+   "expression": "f(x)[0] + x[0]",
+   "functions": "def f(a):\n    c = a * 1\n    c[0] = 100\n    return c\n",
+   "value": 101.5
+  },
+  {
+   "name": "an element of a table",
+   "env": "basic",
+   "expression": "f(t)",
+   "functions": "def f(a):\n    u = a * 1\n    u[0, 1] = 100\n    r = u[0]\n    u[0, 2] = -1\n    u[-1, -1] += 1\n    return r + u[2]\n",
+   "value": [
+    0.0,
+    100.5,
+    1.0,
+    14.0
+   ]
+  },
+  {
+   "name": "a change through a row of a table",
+   "env": "basic",
+   "expression": "f(t)",
+   "functions": "def f(a):\n    u = a * 1\n    for row in u:\n        row[0] = 0\n    u[1][2] = 5\n    return u\n",
+   "value": [
+    [
+     0.0,
+     2.0,
+     3.0,
+     4.0
+    ],
+    [
+     0.0,
+     6.0,
+     5.0,
+     8.5
+    ],
+    [
+     0.0,
+     0.5,
+     2.0,
+     9.0
+    ]
+   ]
+  },
+  {
+   "name": "store past the end",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    out = ops.zeros(len(a))\n    out[len(a)] = 1\n    return out\n",
+   "error": "index"
+  },
+  {
+   "name": "a list made by another function",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def make(c):\n    out = ops.zeros(c)\n    out[0] = 1\n    return out\n\ndef f(a):\n    c = make(len(a))\n    c[1] = 2\n    return c + a\n",
+   "value": [
+    2.5,
+    0.0,
+    3.25,
+    0.5
+   ]
+  },
+  {
+   "name": "swap two elements",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    p = ops.argsort(a)\n    p[0], p[-1] = p[-1], p[0]\n    return p\n",
+   "value": [
+    2.0,
+    3.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "elements and names at once",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    c = a * 1\n    i = 0\n    c[i], i, c[i + 1] = c[i + 1], 2, c[i]\n    return c * 10 + i\n",
+   "value": [
+    -18.0,
+    -18.0,
+    34.5,
+    17.0
+   ]
+  },
+  {
+   "name": "a list changed while it is gone through",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    c = a * 1\n    total = 0\n    for v in c:\n        c[3] = 100\n        total += v\n    return total\n",
+   "value": 102.75
+  },
+  {
+   "name": "reverse a route with while",
+   "env": "long",
+   "expression": "f(route)",
+   "functions": "def f(r):\n    p = r * 1\n    i = 1\n    j = len(p) - 2\n    while i < j:\n        p[i], p[j] = p[j], p[i]\n        i += 1\n        j -= 1\n    return sum(distance[p[q], p[q + 1]] for q in range(len(p) - 1))\n",
+   "value": 27.5
+  },
+  {
+   "name": "np constants",
+   "env": "basic",
+   "expression": "ops.array([np.pi, np.e, -np.inf, np.pi - ops.pi])",
+   "value": [
+    3.141592653589793,
+    2.718281828459045,
+    "-inf",
+    0.0
+   ]
+  },
+  {
+   "name": "np zeros ones arange",
+   "env": "basic",
+   "expression": "np.zeros(3) + np.ones(k) * 2 + np.arange(len(x) - 1)",
+   "value": [
+    2.0,
+    3.0,
+    4.0
+   ]
+  },
+  {
+   "name": "np arange of a whole number from a list",
+   "env": "basic",
+   "expression": "np.arange(n[0]) // 2",
+   "value": [
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "np reductions",
+   "env": "basic",
+   "expression": "np.sum(x) + np.mean(y) * 2 + np.prod(x) - np.min(x) + np.max(y)",
+   "value": 14.875
+  },
+  {
+   "name": "np reductions along an axis",
+   "env": "basic",
+   "expression": "np.sum(t, axis=1) - np.prod(t, axis=1) + np.min(t, axis=1) * np.max(t, axis=1) + np.mean(t, axis=1)",
+   "value": [
+    -7.5,
+    -1709.375,
+    13.125
+   ]
+  },
+  {
+   "name": "np sum adds in pairs like ops sum",
+   "env": "long",
+   "expression": "ops.array([np.sum(w) - ops.sum(w), np.mean(w) - ops.mean(w)])",
+   "value": [
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "ops argmin is a python whole number",
+   "env": "basic",
+   "expression": "(ops.argmin(x) + 1) ** -1",
+   "value": 0.5
+  },
+  {
+   "name": "np cumsum",
+   "env": "basic",
+   "expression": "np.cumsum(x) + np.cumsum(n)",
+   "value": [
+    4.5,
+    2.5,
+    7.75,
+    9.25
+   ]
+  },
+  {
+   "name": "np roll",
+   "env": "long",
+   "expression": "sum(distance[route, np.roll(route, -1)]) + np.roll(route, 7)[0]",
+   "value": 24.5
+  },
+  {
+   "name": "np element by element",
+   "env": "basic",
+   "expression": "np.sqrt(y[1]) + np.abs(x) + np.floor(x) + np.ceil(x) + np.round(x) + np.sign(x)",
+   "value": [
+    9.5,
+    -3.0,
+    16.25,
+    4.5
+   ]
+  },
+  {
+   "name": "np round half even",
+   "env": "basic",
+   "expression": "np.round(ops.array([0.5, 1.5, 2.5, -0.5, -1.5]))",
+   "value": [
+    0.0,
+    2.0,
+    2.0,
+    -0.0,
+    -2.0
+   ]
+  },
+  {
+   "name": "np of whole numbers",
+   "env": "basic",
+   "expression": "np.abs(n - 2) * 2 + np.sign(n - 1) + np.floor(n) // 2",
+   "value": [
+    4.0,
+    3.0,
+    2.0,
+    2.0
+   ]
+  },
+  {
+   "name": "np minimum maximum clip where",
+   "env": "basic",
+   "expression": "np.minimum(x, y) + np.maximum(x, 1) + np.clip(x, -1, 2) + np.where(x > 1, x, y)",
+   "value": [
+    6.0,
+    2.0,
+    7.5,
+    10.0
+   ]
+  },
+  {
+   "name": "np exp log sin cos tan",
+   "env": "basic",
+   "expression": "np.exp(x) + np.log(y[0]) + np.sin(x) + np.cos(x) + np.tan(x)",
+   "approx": true,
+   "value": [
+    20.344488386341485,
+    1.6880780636852528,
+    25.489996312655677,
+    4.24517904159844
+   ]
+  },
+  {
+   "name": "np dot",
+   "env": "basic",
+   "expression": "np.dot(x, y) + np.dot(t, x)[1]",
+   "approx": true,
+   "value": 18.25
+  },
+  {
+   "name": "np zeros with a negative length",
+   "env": "basic",
+   "expression": "np.zeros(k - 4)",
+   "error": "value"
+  },
+  {
+   "name": "np zeros of a decimal number",
+   "env": "basic",
+   "expression": "np.zeros(s)",
+   "error": "type"
+  },
+  {
+   "name": "np ones of a truth value",
+   "env": "basic",
+   "expression": "np.ones(s > 1)",
+   "error": "type"
+  },
+  {
+   "name": "np and ops in one function",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    c = np.zeros(len(a))\n    for i in range(len(a)):\n        c[i] = np.abs(a[i]) + ops.sqrt(4)\n    return np.sum(c) + ops.sum(a) + np.max(np.cumsum(a)) + a[ops.argmin(a)]\n",
+   "value": 19.75
   }
  ],
  "rejects": [
@@ -2724,12 +3501,6 @@
    "line": 1
   },
   {
-   "name": "while",
-   "where": "functions",
-   "source": "def f(a):\n    while a > 0:\n        a -= 1\n    return a\n",
-   "line": 2
-  },
-  {
    "name": "class",
    "where": "functions",
    "source": "class A:\n    x = 1\n",
@@ -2739,18 +3510,6 @@
    "name": "lambda",
    "where": "expression",
    "source": "(lambda v: v)(1)",
-   "line": 1
-  },
-  {
-   "name": "comprehension",
-   "where": "expression",
-   "source": "sum([v * 2 for v in x])",
-   "line": 1
-  },
-  {
-   "name": "conditional expression",
-   "where": "expression",
-   "source": "1 if s > 2 else 0",
    "line": 1
   },
   {
@@ -2856,12 +3615,6 @@
    "line": 2
   },
   {
-   "name": "tuple assignment",
-   "where": "functions",
-   "source": "def f(a):\n    b, c = a, a\n    return b\n",
-   "line": 2
-  },
-  {
    "name": "default parameter",
    "where": "functions",
    "source": "def f(a, b=1):\n    return a + b\n",
@@ -2872,12 +3625,6 @@
    "where": "expression",
    "source": "min(s, key=k)",
    "line": 1
-  },
-  {
-   "name": "break",
-   "where": "functions",
-   "source": "def f(a):\n    for v in a:\n        break\n    return 0\n",
-   "line": 3
   },
   {
    "name": "tab indentation",
@@ -3507,6 +4254,432 @@
    "name": "not of a list",
    "where": "expression",
    "source": "not x[0:1]",
+   "line": 1
+  },
+  {
+   "name": "comprehension as a value",
+   "where": "expression",
+   "source": "[v * 2 for v in x] * 2",
+   "line": 1
+  },
+  {
+   "name": "sum of plain decimal numbers",
+   "where": "expression",
+   "source": "sum(0.1 for i in range(10))",
+   "line": 1
+  },
+  {
+   "name": "sum of plain decimal numbers from a division",
+   "where": "expression",
+   "source": "sum(1 / (i + 1) for i in range(20))",
+   "line": 1
+  },
+  {
+   "name": "sum of plain decimal numbers among values from a list",
+   "where": "expression",
+   "source": "sum(v if v > 0 else 0.5 for v in x)",
+   "line": 1
+  },
+  {
+   "name": "comprehension kept under a name",
+   "where": "functions",
+   "source": "def f(a):\n    c = [v for v in a]\n    return a\n",
+   "line": 2
+  },
+  {
+   "name": "comprehension without brackets in ops.array",
+   "where": "expression",
+   "source": "ops.array(v for v in x)",
+   "line": 1
+  },
+  {
+   "name": "comprehension in an ops function",
+   "where": "expression",
+   "source": "ops.sum([v for v in x])",
+   "line": 1
+  },
+  {
+   "name": "comprehension in len",
+   "where": "expression",
+   "source": "len([v for v in x])",
+   "line": 1
+  },
+  {
+   "name": "comprehension in parentheses",
+   "where": "expression",
+   "source": "sum((v for v in x))",
+   "line": 1
+  },
+  {
+   "name": "comprehension with two for parts",
+   "where": "expression",
+   "source": "sum(v * u for v in x for u in y)",
+   "line": 1
+  },
+  {
+   "name": "comprehension with two loop names",
+   "where": "expression",
+   "source": "sum(v for v, u in x)",
+   "line": 1
+  },
+  {
+   "name": "comprehension of lists",
+   "where": "expression",
+   "source": "sum([x for v in y])",
+   "line": 1
+  },
+  {
+   "name": "comprehension beside another argument",
+   "where": "expression",
+   "source": "max(v for v in x, 2)",
+   "line": 1
+  },
+  {
+   "name": "comprehension name like a builtin",
+   "where": "expression",
+   "source": "sum(len for len in x)",
+   "line": 1
+  },
+  {
+   "name": "comprehension name used outside it",
+   "where": "expression",
+   "source": "sum(v for v in x) + v",
+   "line": 1
+  },
+  {
+   "name": "conditional expression without else",
+   "where": "expression",
+   "source": "1 if s > 2",
+   "line": 1
+  },
+  {
+   "name": "conditional expression of a number and a list",
+   "where": "expression",
+   "source": "x if s > 2 else s",
+   "line": 1
+  },
+  {
+   "name": "break outside a loop",
+   "where": "functions",
+   "source": "def f(a):\n    if a > 0:\n        break\n    return a\n",
+   "line": 3
+  },
+  {
+   "name": "continue outside a loop",
+   "where": "functions",
+   "source": "def f(a):\n    continue\n    return a\n",
+   "line": 2
+  },
+  {
+   "name": "break in an expression",
+   "where": "expression",
+   "source": "break",
+   "line": 1
+  },
+  {
+   "name": "while else",
+   "where": "functions",
+   "source": "def f(a):\n    while a > 0:\n        a -= 1\n    else:\n        a = 1\n    return a\n",
+   "line": 4
+  },
+  {
+   "name": "while at top level",
+   "where": "functions",
+   "source": "while True:\n    pass\n",
+   "line": 1
+  },
+  {
+   "name": "missing return after a while with a break",
+   "where": "functions",
+   "source": "def f(a):\n    while True:\n        if a > 0:\n            break\n        return 1\n",
+   "line": 1
+  },
+  {
+   "name": "name set only inside a while",
+   "where": "functions",
+   "source": "def f(a):\n    while a > 0:\n        last = a\n        a -= 1\n    return last\n",
+   "line": 5
+  },
+  {
+   "name": "fewer values than names",
+   "where": "functions",
+   "source": "def f(a):\n    b, c = a\n    return b\n",
+   "line": 2
+  },
+  {
+   "name": "more values than names",
+   "where": "functions",
+   "source": "def f(a):\n    b, c = a, a, a\n    return b\n",
+   "line": 2
+  },
+  {
+   "name": "several names with +=",
+   "where": "functions",
+   "source": "def f(a):\n    b = 1\n    c = 2\n    b, c += 1, 2\n    return b\n",
+   "line": 4
+  },
+  {
+   "name": "name used on the right before it is set",
+   "where": "functions",
+   "source": "def f(a):\n    b, c = a, b\n    return c\n",
+   "line": 2
+  },
+  {
+   "name": "element of data assigned",
+   "where": "functions",
+   "source": "def f(a):\n    x[0] = 1\n    return a\n",
+   "line": 2
+  },
+  {
+   "name": "slice assigned",
+   "where": "functions",
+   "source": "def f(a):\n    c = a * 1\n    c[0:2] = 1\n    return c\n",
+   "line": 3
+  },
+  {
+   "name": "element of an unknown name assigned",
+   "where": "functions",
+   "source": "def f(a):\n    c[0] = 1\n    return a\n",
+   "line": 2
+  },
+  {
+   "name": "element of a parameter changed with +=",
+   "where": "functions",
+   "source": "def f(a):\n    a[0] += 1\n    return a\n",
+   "line": 2
+  },
+  {
+   "name": "call result assigned",
+   "where": "functions",
+   "source": "def f(a):\n    len(a) = 1\n    return a\n",
+   "line": 2
+  },
+  {
+   "name": "np array keeps whole numbers",
+   "where": "expression",
+   "source": "np.array([1, 2])",
+   "line": 1
+  },
+  {
+   "name": "np sort is not stable",
+   "where": "expression",
+   "source": "np.sort(x)",
+   "line": 1
+  },
+  {
+   "name": "np argsort is not stable",
+   "where": "expression",
+   "source": "np.argsort(x)",
+   "line": 1
+  },
+  {
+   "name": "np argmin gives a numpy whole number",
+   "where": "expression",
+   "source": "np.argmin(x)",
+   "line": 1
+  },
+  {
+   "name": "np argmax gives a numpy whole number",
+   "where": "expression",
+   "source": "np.argmax(x)",
+   "line": 1
+  },
+  {
+   "name": "np arange of a decimal number",
+   "where": "expression",
+   "source": "np.arange(s)",
+   "line": 1
+  },
+  {
+   "name": "np roll by a decimal number",
+   "where": "expression",
+   "source": "np.roll(x, 1.5)",
+   "line": 1
+  },
+  {
+   "name": "np roll by a truth value",
+   "where": "expression",
+   "source": "np.roll(x, s > 1)",
+   "line": 1
+  },
+  {
+   "name": "np zeros of a list",
+   "where": "expression",
+   "source": "np.zeros(n)",
+   "line": 1
+  },
+  {
+   "name": "np cumsum of a table",
+   "where": "expression",
+   "source": "np.cumsum(t)",
+   "line": 1
+  },
+  {
+   "name": "np roll of a table",
+   "where": "expression",
+   "source": "np.roll(t, 1)",
+   "line": 1
+  },
+  {
+   "name": "np dot of a number and a list",
+   "where": "expression",
+   "source": "np.dot(s, x)",
+   "line": 1
+  },
+  {
+   "name": "np where with one argument",
+   "where": "expression",
+   "source": "np.where(x > 1)",
+   "line": 1
+  },
+  {
+   "name": "np round to decimals",
+   "where": "expression",
+   "source": "np.round(x, 1)",
+   "line": 1
+  },
+  {
+   "name": "np sum with a positional axis",
+   "where": "expression",
+   "source": "np.sum(t, 0)",
+   "line": 1
+  },
+  {
+   "name": "np linspace",
+   "where": "expression",
+   "source": "np.linspace(0, 1, 5)",
+   "line": 1
+  },
+  {
+   "name": "np nan",
+   "where": "expression",
+   "source": "np.nan",
+   "line": 1
+  },
+  {
+   "name": "np float64",
+   "where": "expression",
+   "source": "np.float64(1)",
+   "line": 1
+  },
+  {
+   "name": "np random",
+   "where": "expression",
+   "source": "np.random",
+   "line": 1
+  },
+  {
+   "name": "np lib",
+   "where": "expression",
+   "source": "np.lib",
+   "line": 1
+  },
+  {
+   "name": "np dict",
+   "where": "expression",
+   "source": "np.__dict__",
+   "line": 1
+  },
+  {
+   "name": "np constructor",
+   "where": "expression",
+   "source": "np.constructor",
+   "line": 1
+  },
+  {
+   "name": "np proto",
+   "where": "expression",
+   "source": "np.__proto__",
+   "line": 1
+  },
+  {
+   "name": "np attribute chain",
+   "where": "expression",
+   "source": "np.linalg.norm(x)",
+   "line": 1
+  },
+  {
+   "name": "np function attribute",
+   "where": "expression",
+   "source": "np.sum.__globals__",
+   "line": 1
+  },
+  {
+   "name": "np inside ops",
+   "where": "expression",
+   "source": "ops.np.sum(x)",
+   "line": 1
+  },
+  {
+   "name": "numpy by its full name",
+   "where": "expression",
+   "source": "numpy.sum(x)",
+   "line": 1
+  },
+  {
+   "name": "np used as a value",
+   "where": "expression",
+   "source": "np",
+   "line": 1
+  },
+  {
+   "name": "np called",
+   "where": "expression",
+   "source": "np(x)",
+   "line": 1
+  },
+  {
+   "name": "np indexed",
+   "where": "expression",
+   "source": "np[0]",
+   "line": 1
+  },
+  {
+   "name": "np function without a call",
+   "where": "expression",
+   "source": "np.sum",
+   "line": 1
+  },
+  {
+   "name": "np constant called",
+   "where": "expression",
+   "source": "np.pi()",
+   "line": 1
+  },
+  {
+   "name": "import numpy as np",
+   "where": "functions",
+   "source": "import numpy as np\n",
+   "line": 1
+  },
+  {
+   "name": "np constant assigned",
+   "where": "functions",
+   "source": "def f(a):\n    np.pi = 3\n    return a\n",
+   "line": 2
+  },
+  {
+   "name": "np assigned",
+   "where": "functions",
+   "source": "def f(a):\n    np = a\n    return a\n",
+   "line": 2
+  },
+  {
+   "name": "np as a parameter",
+   "where": "functions",
+   "source": "def f(np):\n    return np\n",
+   "line": 1
+  },
+  {
+   "name": "np as a loop name",
+   "where": "functions",
+   "source": "def f(a):\n    for np in a:\n        pass\n    return a\n",
+   "line": 2
+  },
+  {
+   "name": "np as a comprehension name",
+   "where": "expression",
+   "source": "sum(np for np in x)",
    "line": 1
   }
  ]

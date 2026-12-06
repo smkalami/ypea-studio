@@ -4,75 +4,236 @@
 */
 
 /* ---------------------------------------------------------------- header
-   One header for every screen. Its first part is static HTML. An open project adds its bar. */
-header.site { border-block-end: 1px solid var(--line); }
-.site-bar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-md);
-  max-inline-size: var(--page-wide); margin-inline: auto; padding: var(--space-xs) var(--gutter);
-  min-block-size: calc(var(--control-h) + 2 * var(--space-xs));
+   One header for every screen, as wide as the window. Its first part is static HTML. An open project adds its bar.
+   It stays in view, one row of one height (--header-h), on the surface of the page above the sidebar.
+   The bar from its start to its end: the mark and the name, the menu bar, the bar of an open project (its name and whether
+   it is saved are what the eye finds first), GitHub, the theme, and the place of the account menu. */
+header.site { position: sticky; inset-block-start: 0; z-index: var(--z-header); background: var(--surface); border-block-end: 1px solid var(--line); }
+.site-bar { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-sm); padding-inline: var(--gutter); }
+/* each part is a row of the header's height, so that a second row (the bar of a project in a narrow window) is as tall as the first */
+.site-bar > * { display: flex; align-items: center; min-block-size: calc(var(--header-h) - 1px); }
+/* the mark and the name lead to the start page */
+.site-bar > h1, .site-bar > h1 > a { gap: var(--space-xs); white-space: nowrap; }
+.site-bar > h1 > a { display: flex; align-items: center; color: inherit; text-decoration: none; border-radius: var(--radius-sm); }
+/* the YPEA mark, never recolored, also in the dark theme */
+.site-bar .mark { inline-size: var(--mark-size); block-size: var(--mark-size); }
+/* the fixed tools stand at the end of the header on every page, with or without a project (owner feedback F1, F2) */
+.site-nav { gap: var(--space-2xs); margin-inline-start: auto; }
+.site-nav .btn { text-decoration: none; white-space: nowrap; }
+/* GitHub as documentation sites show it (owner feedback F48, F74): the mark large in a small dark circle, in both themes,
+   then the repository and the version on two short lines. The words step back below 1180px, as the name of the app does. */
+.site-nav .github { gap: var(--space-xs); padding-inline: var(--space-2xs) var(--space-xs); }
+.github-mark {
+  display: grid; place-items: center; flex: none; inline-size: var(--mark-size); block-size: var(--mark-size);
+  border: 1px solid var(--github-edge); border-radius: var(--radius-pill); background: var(--github-bg); color: var(--on-github);
 }
-.site-bar > h1 { white-space: nowrap; }
-.site-bar > a { display: inline-flex; align-items: center; min-block-size: var(--control-h-compact); white-space: nowrap; }
+.github:hover .github-mark { background: var(--github-bg-hover); }
+.github-mark .icon { inline-size: calc(var(--mark-size) - var(--space-xs)); block-size: calc(var(--mark-size) - var(--space-xs)); }
+.github-text { display: grid; font-size: var(--text-sm); line-height: var(--line-xs); text-align: start; }
+.github-version { color: var(--ink-3); font-size: var(--text-xs); }
 #bar-project { flex: 1 1 0; min-inline-size: 0; }
-#bar-tools { display: flex; }
-.intro { max-inline-size: var(--page-wide); margin-inline: auto; padding: var(--space-md) var(--gutter) var(--space-lg); color: var(--ink); font-size: var(--text-lg); line-height: var(--line-lg); }
-.intro span { display: block; max-inline-size: var(--measure); }
-/* inside a project the description steps back and the bar uses the whole width */
-body.in-project .intro { display: none; }
-body.in-project .site-bar { max-inline-size: none; }
+#bar-project:empty, #bar-account:empty { display: none; }
 
-.project-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
-.project-bar h2 { flex: 1 1 var(--field-narrow); min-inline-size: var(--field-narrow); font-size: var(--text-lg); line-height: var(--line-lg); }
-.saving { display: inline-flex; align-items: center; gap: var(--space-2xs); color: var(--ink-3); font-size: var(--text-sm); line-height: var(--line-sm); }
-.saving .icon { inline-size: var(--icon-sm); block-size: var(--icon-sm); }
+.project-bar { display: flex; align-items: center; gap: var(--space-xs); min-inline-size: 0; }
+/* only the name gives way to a long name, never a button */
+.project-bar > .btn { flex: none; }
+/* the name is cut with an ellipsis before the bar would wrap */
+.project-bar h2 { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-lg); line-height: var(--line-lg); }
+.saving { display: inline-flex; align-items: center; gap: var(--space-2xs); min-inline-size: 0; color: var(--ink-3); font-size: var(--text-sm); line-height: var(--line-sm); }
+.saving .icon { flex: none; inline-size: var(--icon-sm); block-size: var(--icon-sm); }
 .saving[data-state="failed"] { color: var(--danger-ink); }
 
-/* A narrow window: the bar of the project takes a row of its own, and the name of the project a row inside it. */
+/* The menu bar (owner decision 49), calm and dense as in desktop software: words without a frame, a wash under the open one.
+   A menu is a list of rows: an icon, the name, the shortcut, and a check mark for the chosen one of a group. */
+.menubar { display: flex; align-items: center; }
+.menu { position: relative; }
+.menubar-item {
+  min-block-size: var(--control-h-compact); padding-inline: var(--space-xs);
+  border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--ink-2); font: inherit; font-size: var(--text-sm); cursor: pointer;
+}
+.menubar-item:hover, .menubar-item[aria-expanded="true"] { background: var(--surface-3); color: var(--ink); }
+.menu-list {
+  position: absolute; inset-block-start: calc(100% + var(--space-2xs)); inset-inline-start: 0; z-index: var(--z-menu);
+  /* a menu opens at its full height, never with a scroll bar (owner feedback F67) */
+  inline-size: max-content; padding: var(--space-2xs);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.menu-item {
+  display: flex; align-items: center; gap: var(--space-xs); inline-size: 100%; min-block-size: var(--control-h-compact); padding: 0 var(--space-xs);
+  border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--ink); font: inherit; font-size: var(--text-sm); text-align: start; text-decoration: none; cursor: pointer;
+}
+.menu-item:hover, .menu-item:focus { background: var(--surface-3); }
+.menu-item[aria-disabled="true"] { color: var(--ink-3); cursor: default; }
+.menu-item .icon { flex: none; inline-size: var(--icon-sm); block-size: var(--icon-sm); color: var(--ink-3); }
+.menu-label { flex: 1; }
+.menu-label code { font-size: inherit; }
+.menu-keys { margin-inline-start: var(--space-md); color: var(--ink-3); font: inherit; }
+.menu-item .menu-check { color: var(--accent-ink); }
+.menu-group { padding: var(--space-2xs) var(--space-xs) 0; color: var(--ink-3); font-size: var(--text-xs); line-height: var(--line-xs); }
+.menu-separator { margin-block: var(--space-2xs); border-block-start: 1px solid var(--line); }
+
+/* In a project the name of the app steps back behind its mark below 1180px. The words are hidden as .visually-hidden hides them. */
+@media (max-width: 1179px) {
+  :root:has(.project-bar) .site-bar > h1 .bar-label, .github-text {
+    position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
+/* Below 901px the bar of a project takes the second row of the header. */
 @media (max-width: 900px) {
-  .site-bar { column-gap: var(--space-xs); }
-  .site-bar > h1 { flex: 1; }
   #bar-project { order: 1; flex-basis: 100%; }
-  .project-bar h2 { order: 1; flex-basis: 100%; }
-  .project-bar .saving { flex: 1; }
+}
+/* A short window has a compact frame (owner decision 53): below 800px of height the bar of a project stays in the one row of the
+   header, and the run bar scrolls with the page (below). Where the row is narrow, "Saved in this browser" steps back behind its
+   icon, as the name of the app already does. A save that failed keeps its words. Phones keep their own layout. */
+@media (max-height: 799px) and (min-width: 651px) and (max-width: 900px) {
+  :root:has(.project-bar) .site-bar { flex-wrap: nowrap; }
+  #bar-project { order: 0; flex-basis: 0; }
+  .saving:not([data-state="failed"]) > span {
+    position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
+/* On a phone and in a very short window the header scrolls away with the page (tokens.css), and the name of a project has a row of its own. */
+@media (max-width: 650px), (max-height: 599px) {
+  header.site { position: static; }
+}
+/* The bar of a project, beside the name of the app on one row, is set apart from it by a hairline. */
+@media (min-width: 901px) {
+  .project-bar { padding-inline-start: var(--space-sm); border-inline-start: 1px solid var(--line); }
+}
+@media (max-width: 650px) {
+  /* a phone shows the mark without the name of the app, so that the links and the theme fit on one row */
+  .site-bar { column-gap: var(--space-2xs); }
+  .site-bar > h1 .bar-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .project-bar { flex-wrap: wrap; padding-block-end: var(--space-xs); }
+  .project-bar h2 { order: 1; flex-basis: 100%; white-space: normal; }
 }
 
-/* ---------------------------------------------------------------- start page */
-.page { display: grid; gap: var(--space-lg); max-inline-size: var(--page-wide); margin-inline: auto; padding: var(--space-lg) var(--gutter) var(--space-2xl); }
+/* ---------------------------------------------------------------- start page and documentation
+   Both stand in the main area of the frame that a project has. The start page uses the width that is there.
+   A page of the documentation is a column of text in the middle between the two sidebars. */
+.page { display: grid; gap: var(--space-lg); padding: var(--space-md) var(--gutter) var(--space-2xl); }
+.page.guide { max-inline-size: var(--page-wide); margin-inline: auto; }
 .page section { display: grid; gap: var(--space-sm); }
 .page .alert { max-inline-size: none; }
 .page aside .alert > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-xs) var(--space-md); }
 .page aside p { flex: 1 1 var(--field); max-inline-size: var(--measure); }
 #root:focus-visible { box-shadow: none; }
+/* The projects keep a width that the eye can follow from a name to its date (owner feedback F11): the section with its
+   heading, its switch and its button, and the list under them. The examples below use the whole width. */
+.your-projects { max-inline-size: var(--list-wide); }
+/* The projects, as a list (the default) or as cards. Each is a card whose link is stretched over it, so the whole row opens
+   the project. Its actions lie above the link and show while the pointer or the focus is on it, and always on a touch screen. */
+.projects.is-list { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: var(--space-lg); }
+/* the heads of the columns, in the line of the names, with the gap of a row (a card), so that each head stands over its column */
+.projects-head { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: var(--space-lg); padding: 0 var(--space-sm) var(--space-xs); border-block-end: 1px solid var(--line); color: var(--ink-3); font-size: var(--text-sm); line-height: var(--line-sm); font-weight: var(--weight-medium); }
+/* the rows share the columns of the list, so that the counts and the dates stand under each other */
+.is-list > .project { grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: var(--space-lg); align-items: center; padding: var(--space-xs) var(--space-sm); border-color: transparent; border-radius: var(--radius-sm); }
+/* a row is set apart by a wash under the pointer, not by a frame */
+.is-list > .project:hover { border-color: transparent; }
+/* a count stands at the end of its column, under its head */
+.is-list .solvers-col { justify-self: end; }
+.project .card-link { text-decoration: none; }
+.project .card-text { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.project-actions { position: relative; display: flex; gap: var(--space-2xs); opacity: 0; transition: opacity var(--duration-fast) var(--ease); }
+.project:hover .project-actions, .project:focus-within .project-actions { opacity: 1; }
+.cards > .project .project-actions { justify-self: end; }
+@media (hover: none) {
+  .project-actions { opacity: 1; }
+}
+@media (max-width: 650px) {
+  .projects.is-list { grid-template-columns: minmax(0, 1fr) auto; }
+  .is-list .project-actions { grid-column: 2; grid-row: 1 / span 3; }
+}
+/* The note on where the projects are kept takes its own line under the heading and the buttons. */
+.section-note { flex-basis: 100%; }
+/* The example grids have a fixed number of columns on a wide screen, so that a short last row can be mended: when one card
+   would stand alone, the card that starts the row above takes two columns, and the last row holds two cards (actions K.4). */
+@media (min-width: 1180px) {
+  .cards.examples { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .examples > li:nth-last-child(4):nth-child(3n + 1) { grid-column: span 2; }
+}
+@media (min-width: 1760px) {
+  .cards.examples { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .examples > li:nth-last-child(4):nth-child(3n + 1) { grid-column: auto; }
+  .examples > li:nth-last-child(5):nth-child(4n + 1) { grid-column: span 2; }
+}
+/* back to the top of a long page: round, in the lower corner, above the page and under any dialog, its arrow in the middle */
+.to-top { position: fixed; inset-block-end: var(--space-md); inset-inline-end: var(--space-md); z-index: var(--z-sticky); border-radius: var(--radius-pill); box-shadow: var(--shadow); }
+.to-top[hidden] { display: none; }
 
 /* ---------------------------------------------------------------- guide
    A page of running text on the header and the styles of the app. Text keeps to the reading width. */
-.guide nav { display: grid; gap: var(--space-sm); }
-.guide section > * { max-inline-size: var(--measure); }
-.guide h3 { margin-block-start: var(--space-sm); }
-.guide section ul { display: grid; gap: var(--space-2xs); padding-inline-start: var(--space-md); list-style: disc; }
+/* the text of a page of the documentation: paragraphs close to each other, more room above a heading, and lines of the reading width */
+.page.guide { gap: var(--space-sm); }
+.guide h3 { margin-block-start: var(--space-md); scroll-margin-block-start: var(--scroll-offset); }
+/* a figure made for print keeps its white ground in the dark theme too, inside a hairline */
+.guide .drawing img { display: block; inline-size: 100%; block-size: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+/* a picture of the app keeps its own size, so that its text is not blown up, and shrinks with the column */
+.guide .drawing img[src*="docs-img/"] { inline-size: auto; max-inline-size: 100%; }
+.guide .drawing:has(img[src*="docs-img/"]) { max-inline-size: none; }
+.page.guide > ul { display: grid; gap: var(--space-xs); padding-inline-start: var(--space-md); list-style: disc; }
 /* a link in a sentence is a target as tall as a small control, without moving the lines */
-.guide a { padding-block: var(--space-2xs); overflow-wrap: anywhere; }
+.guide a, .lead a { padding-block: var(--space-2xs); overflow-wrap: anywhere; }
 .guide code { overflow-wrap: anywhere; }
 
 /* ---------------------------------------------------------------- workspace
-   A sidebar that stays in view and the main area. Below 1180px the sidebar is a drawer. */
+   The frame of every page: a sidebar that stays in view, on its own color, and the main area.
+   Below 1180px the sidebar of a project is a drawer, that of the start page steps back, and that of the guide stands above the text. */
 .workspace { display: grid; grid-template-columns: var(--rail-width) minmax(0, 1fr); align-items: start; }
-.sidebar { position: sticky; inset-block-start: 0; max-block-size: 100dvh; overflow-y: auto; padding: var(--space-sm) var(--space-xs); }
-.main { min-block-size: 100dvh; border-inline-start: 1px solid var(--line); }
+.sidebar { position: sticky; inset-block-start: var(--header-top); block-size: calc(100dvh - var(--header-top)); overflow-y: auto; padding: var(--space-sm) var(--space-xs); background: var(--rail-bg); }
+/* the start page keeps About in the empty lower part of its sidebar (owner feedback F4) */
+.start > .sidebar { display: flex; flex-direction: column; }
+.sidebar > .sidebar-foot { margin-block-start: auto; padding-block-start: var(--space-sm); border-block-start: 1px solid var(--line); }
+.main { min-block-size: calc(100dvh - var(--header-top)); border-inline-start: 1px solid var(--line); }
+/* The documentation has a third column: the sections of the page, marked as the page scrolls. */
+.workspace.docs { grid-template-columns: var(--rail-width) minmax(0, 1fr) var(--rail-width); }
+.onpage { position: sticky; inset-block-start: var(--header-top); max-block-size: calc(100dvh - var(--header-top)); overflow-y: auto; padding: var(--space-md) var(--space-xs); font-size: var(--text-sm); line-height: var(--line-sm); }
+/* Previous and Next are buttons with a chevron that points the way (owner feedback F50): the word, then the chapter. */
+.pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-sm); margin-block-start: var(--space-lg); }
+.pager .btn { flex: 0 1 auto; padding-block: var(--space-row); text-decoration: none; }
+.pager [rel="next"] { margin-inline-start: auto; text-align: end; }
+.pager-text { display: grid; }
+.pager-way { color: var(--ink-3); font-size: var(--text-sm); line-height: var(--line-sm); font-weight: var(--weight-normal); }
+.pager-title { color: var(--accent-ink); }
+.guide .cards .card-link { text-decoration: none; }
+/* the name of a chapter is read whole */
+.guide .cards .card-title { white-space: normal; }
+.related { padding-block-start: var(--space-md); border-block-start: 1px solid var(--line); }
+/* A formula is larger than the text around it, and a wide one scrolls sideways only, never up and down (owner feedback F37). */
+.guide math[display="block"] { margin-block: var(--space-xs); padding-block: var(--space-xs); font-size: var(--text-xl); overflow-x: auto; overflow-y: hidden; max-inline-size: 100%; }
+.guide math { font-size: var(--text-base); }
+/* The ecosystem page: the YPEA banner, then one card for each product, side by side. */
+.eco-banner { display: block; inline-size: 100%; block-size: auto; border-radius: var(--radius-md); }
+.products { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--card-min)), 1fr)); gap: var(--space-md); margin-block: var(--space-sm); }
+/* each product is the house card, laid out so that the buttons of a row line up */
+.products > .card { grid-template-rows: auto auto 1fr auto; gap: var(--space-sm); }
+.products h3 { display: flex; align-items: center; gap: var(--space-xs); margin-block-start: 0; }
+.products h3 .icon { inline-size: var(--icon-lg); block-size: var(--icon-lg); color: var(--accent-ink); }
+.page.guide > .products { padding-inline-start: 0; list-style: none; }
+/* the rows of a product: each name above its text, so that a narrow card does not squeeze two columns */
+.products .facts { grid-template-columns: minmax(0, 1fr); align-content: start; }
+.products .facts dt { font-size: var(--text-sm); line-height: var(--line-sm); }
+.products .facts dd { margin-block-end: var(--space-xs); }
+.products .btn { justify-self: start; text-decoration: none; }
 @media (max-width: 1179px) {
-  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .workspace, .workspace.docs { grid-template-columns: minmax(0, 1fr); }
+  .onpage { display: none; }
   .main { border-inline-start: 0; }
-  .drawer .sidebar { position: static; max-block-size: none; padding: var(--space-xs); }
+  .drawer .sidebar, .docs > .sidebar { position: static; block-size: auto; }
+  .drawer .sidebar { padding: var(--space-xs); background: none; }
+  /* the contents of the book stand above the text, in a box that scrolls, so that the chapter starts on the first screen */
+  .docs > .sidebar { max-block-size: 30dvh; border-block-end: 1px solid var(--line); }
+  .start > .sidebar { display: none; }
 }
 
-/* The run bar stays in view, so Run is always one click away. In a very short window it would cover too much, so there it scrolls with the page. */
+/* The run bar stays in view under the header, so Run is always one click away. In a window under 800px high it would cover too much, so there it scrolls with the page (owner decision 53). */
 .runbar {
-  position: sticky; inset-block-start: 0; z-index: var(--z-sticky);
+  position: sticky; inset-block-start: var(--header-top); z-index: var(--z-sticky);
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-md);
   padding: var(--space-sm) var(--gutter); background: var(--surface); border-block-end: 1px solid var(--line);
 }
 .runbar .run { min-inline-size: var(--run-width); }
-@media (max-height: 599px) {
+@media (max-height: 799px) {
   .runbar { position: static; }
 }
 .run-info { flex: 1 1 var(--field); min-inline-size: 0; }
@@ -80,6 +241,9 @@ body.in-project .site-bar { max-inline-size: none; }
 /* The line of the status stays when it is empty, so that a message does not move the page. */
 .run-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs) var(--space-sm); min-block-size: var(--line-base); color: var(--ink); }
 .run-status[data-state="error"] { color: var(--danger-ink); font-weight: var(--weight-medium); }
+/* the other states keep the color of text, and their glyph carries the color with the words */
+.run-status[data-state="success"] .icon { color: var(--success-ink); }
+.run-status[data-state="warning"] .icon { color: var(--warning-ink); }
 .run-status .icon { inline-size: var(--icon-sm); block-size: var(--icon-sm); }
 .run-status p[role="status"]:not(.visually-hidden) { flex: 0 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
 /* Undo sits in the line of the status. Its box is taller than the line, so it reaches into the room above and below, and the bar keeps its height. */
@@ -88,18 +252,45 @@ body.in-project .site-bar { max-inline-size: none; }
 .progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs) var(--space-xs); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
 .panel { display: grid; gap: var(--space-md); padding: var(--space-md) var(--gutter) var(--space-2xl); }
-.panel section, .tested, .live, .output { display: grid; gap: var(--space-sm); min-inline-size: 0; }
+.panel section, .inset, .live, .output { display: grid; gap: var(--space-sm); min-inline-size: 0; }
+.part + .part { padding-block-start: var(--space-md); border-block-start: 1px solid var(--line); }
+.part { position: relative; }
+.part h3 { display: flex; align-items: center; gap: var(--space-xs); min-block-size: var(--control-h-compact); }
+.part h3 .icon { inline-size: var(--icon-md); block-size: var(--icon-md); color: var(--ink-3); }
+.part h3 { scroll-margin-block-start: calc(var(--runbar-h) + var(--scroll-offset)); }
 .panel h4 { margin-block-start: var(--space-xs); }
 .output { padding-block-start: var(--space-md); border-block-start: 1px solid var(--line); }
-.tested { padding: var(--space-sm) var(--space-md) var(--space-md); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-md); }
-.tested h4 { margin-block-start: 0; }
+/* While a run goes on the preview is as tall as the window under the run bar, so that the page can move it to the top. */
+.output:has(.live) { min-block-size: calc(100dvh - var(--header-top) - var(--runbar-h) - var(--scroll-offset)); align-content: start; }
+/* An inset panel: what a test or a run says beside the page, on the second surface (F64: one panel, for the tested candidate and the note on randomness). */
+.inset { padding: var(--space-sm) var(--space-md); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-md); }
+.inset h4 { margin-block-start: 0; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--figure)), 1fr)); gap: var(--space-sm); align-items: start; }
 .stored { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs) var(--space-sm); }
 .stored p { overflow-wrap: anywhere; min-inline-size: 0; }
-.solution-text { max-inline-size: var(--measure); padding: var(--space-xs) var(--space-sm); background: var(--code-bg); border-radius: var(--radius-sm); overflow-wrap: anywhere; }
+.solution-text { max-inline-size: var(--measure); padding: var(--space-row) var(--space-sm); background: var(--code-bg); border-radius: var(--radius-sm); overflow-wrap: anywhere; }
 
 .outcome { display: flex; align-items: center; gap: var(--space-xs); color: var(--ink); font-size: var(--text-lg); line-height: var(--line-lg); font-weight: var(--weight-semibold); }
 .outcome .icon { color: var(--warning-ink); }
 .outcome.feasible .icon { color: var(--success-ink); }
-.honest { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); padding: var(--space-sm); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); }
-.honest p { flex: 1 1 var(--field); }
+.outcome.failed .icon { color: var(--danger-ink); }
+/* the sentence beside a NaN or an infinity, on its own line under the value */
+.not-finite { display: block; font-weight: var(--weight-normal); }
+.inset.row { display: flex; align-items: center; gap: var(--space-sm) var(--space-md); }
+.inset.row p { flex: 1 1 var(--field); }
+
+/* The About dialog of the start page: the YPEA logo, a sentence, then the facts. */
+.about { display: grid; gap: var(--space-sm); }
+.ypea-logo { inline-size: var(--logo-size); block-size: var(--logo-size); }
+
+/* The start page's sidebar: an entry's own parts, one level down (the two kinds of benchmark functions). */
+.nav-sub { padding-inline-start: var(--space-md); }
+
+/* Group J2: the newest run in one line above its setup, and the settings by their readable names. */
+.latest-run .outcome, .best-kept .outcome { font-size: var(--text-base); line-height: var(--line-base); font-weight: var(--weight-normal); }
+.latest-run .outcome .icon, .best-kept .outcome .icon { flex: none; }
+.setting-key { display: block; color: var(--ink-3); font-weight: var(--weight-normal); }
+.settings tr.is-unused th label { color: var(--ink-3); }
+#result-heading, #population-heading { scroll-margin-block-start: calc(var(--runbar-h) + var(--scroll-offset)); }
+/* the setup's page keeps the place of the live preview, which is empty between runs */
+.output:empty { padding-block-start: 0; border-block-start: 0; }

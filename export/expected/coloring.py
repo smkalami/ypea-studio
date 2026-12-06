@@ -1,5 +1,5 @@
-# Exported from YPEA Studio 0.1.0. Tested with ypea 0.11.0, which needs Python 3.12 or newer.
-# Install it with: pip install ypea==0.11.0
+# Exported from YPEA Studio 0.1.0. Tested with ypea 1.0.0, which needs Python 3.12 or newer.
+# Install it with: pip install ypea==1.0.0
 #
 # Graph coloring
 # Give each square of a 6 by 6 chessboard one of 7 colors, with as few pairs of squares of one color
@@ -11,6 +11,10 @@
 # How closely the Python run follows the app:
 # - With CMA-ES (ypea.CMAES) the two runs agree within a small tolerance, which grows with the
 #   length of the run: about 1e-11 of the best value after 1000 evaluations.
+# - With IPOP-CMA-ES (ypea.IPOPCMAES) the same holds, since each of its runs is CMA-ES. Its
+#   restarts came at the same evaluations as in the app in all 40 measured runs.
+# - With FA (ypea.FA) the two runs agree to the last digits, not exactly: about 3e-14 of the
+#   best value after 3000 evaluations, because its attraction uses exp.
 # - With every other solver the two runs are the same, number for number.
 # - Functions such as exp, log, sin, cos and tan, a power other than 2, and the square of a single
 #   number can differ in the last digit between the two languages. A run that uses them can
@@ -27,11 +31,87 @@ import numpy as np
 import ypea
 
 
+# The functions, as they are written in the app
+
+def conflicts(color):
+    n = 6
+    column = ops.arange(n * n) % n
+    total = 0
+    for k in range(1, n):
+        # the square k places to the right, k rows below, and k places along each diagonal
+        total += ops.sum((color[k:] == color[:-k]) * (column[k:] >= k))
+        total += ops.sum(color[k * n:] == color[:-k * n])
+        total += ops.sum((color[k * (n + 1):] == color[:-k * (n + 1)]) * (column[k * (n + 1):] >= k))
+        total += ops.sum((color[k * (n - 1):] == color[:-k * (n - 1)]) * (column[k * (n - 1):] < n - k))
+    return total
+
+
+# The problem
+
+def objective(sol):
+    # The value to minimize, in pairs.
+    color = sol.color
+    return conflicts(color)
+
+
+# The run
+
+def main():
+    # a name or a unit that the console cannot show must not stop the script
+    try:
+        sys.stdout.reconfigure(errors="replace")
+    except AttributeError:  # an output without this setting, as in a notebook
+        pass
+    if ypea.__version__ != "1.0.0":
+        print("Note: this script was tested with ypea 1.0.0, and ypea " + ypea.__version__,
+              "is installed. The numbers can differ.", file=sys.stderr)
+
+    problem = ypea.Problem(
+        [
+            ypea.Integer("color", shape=(36,), lb=0, ub=6),
+        ],
+        objective,
+        sense="min",
+    )
+    solver = ypea.TabuSearch(
+        tabu_rule="either",
+        inversion_attribute="edges",
+        aspiration=True,
+        candidate_size=1000,
+        real_moves="coordinate",
+        step=0.01,
+        tenure=(2, 10),
+        max_nfe=100000,  # the budget, in evaluations
+    )
+    base_seed = 1  # the seed of the experiment in the app
+    run_index = 0  # which run of the experiment this is, counted from 0
+    seed = ypea.StudioRng(ypea.derive_seed(base_seed, run_index))
+    # as in the app, a candidate that divides by zero counts as the worst, without a warning
+    with np.errstate(all="ignore"):
+        result = solver.solve(problem, seed=seed)
+
+    best = result.best.solution
+    f = result.best.obj_value
+    print("Best feasible solution found")
+    print("Objective:", f, "pairs")
+    print("Solution:")
+    print("  color =", best.color)
+    print("Evaluations:", result.nfe, "of", 100000)
+    # the objective value of the reference, as the app computed it
+    print("Reference (A valid coloring):", 0, "pairs")
+    print("  This run minus it:", f - 0)
+
+    # for programs that read the result: set the environment variable YPEA_STUDIO_JSON to get
+    # one more line, the whole result as JSON with every digit
+    if os.environ.get("YPEA_STUDIO_JSON"):
+        print(json.dumps(result.to_dict()))
+
+
 # The ops functions of the app. Each one is the NumPy function of the same name. They are made
 # inside a function and live only in ops, so that sum, min, max, abs, len and range keep their
 # Python meaning in the rest of this file.
 def make_ops():
-    """The `ops` namespace of the limited Python syntax, defined in real Python (spec/language.md).
+    """The `ops` namespace of the limited Python syntax, defined in real Python.
 
     An exported script carries this module, and the Studio translator must give the same values.
     Every function is the NumPy function of the same name, restricted to what the app supports.
@@ -107,88 +187,13 @@ def make_ops():
             raise ValueError("ops.dot needs two lists, or a table and a list")
         return np.dot(a, b)
 
+    import builtins
     import types
 
-    return types.SimpleNamespace(**locals())
+    return types.SimpleNamespace(**builtins.locals())
 
 
 ops = make_ops()
-
-
-# The functions, as they are written in the app
-
-def conflicts(color):
-    n = 6
-    column = ops.arange(n * n) % n
-    total = 0
-    for k in range(1, n):
-        # the square k places to the right, k rows below, and k places along each diagonal
-        total += ops.sum((color[k:] == color[:-k]) * (column[k:] >= k))
-        total += ops.sum(color[k * n:] == color[:-k * n])
-        total += ops.sum((color[k * (n + 1):] == color[:-k * (n + 1)]) * (column[k * (n + 1):] >= k))
-        total += ops.sum((color[k * (n - 1):] == color[:-k * (n - 1)]) * (column[k * (n - 1):] < n - k))
-    return total
-
-
-# The problem
-
-def objective(sol):
-    # The value to minimize, in pairs.
-    color = sol.color
-    return conflicts(color)
-
-
-# The run
-
-def main():
-    # a name or a unit that the console cannot show must not stop the script
-    try:
-        sys.stdout.reconfigure(errors="replace")
-    except AttributeError:  # an output without this setting, as in a notebook
-        pass
-    if ypea.__version__ != "0.11.0":
-        print("Note: this script was tested with ypea 0.11.0, and ypea " + ypea.__version__,
-              "is installed. The numbers can differ.", file=sys.stderr)
-
-    problem = ypea.Problem(
-        [
-            ypea.Integer("color", shape=(36,), lb=0, ub=6),
-        ],
-        objective,
-        sense="min",
-    )
-    solver = ypea.TabuSearch(
-        tabu_rule="either",
-        inversion_attribute="edges",
-        aspiration=True,
-        candidate_size=1000,
-        real_moves="coordinate",
-        step=0.01,
-        tenure=(2, 10),
-        max_nfe=100000,  # the budget, in evaluations
-    )
-    base_seed = 1  # the seed of the experiment in the app
-    run_index = 0  # which run of the experiment this is, counted from 0
-    seed = ypea.StudioRng(ypea.derive_seed(base_seed, run_index))
-    # as in the app, a candidate that divides by zero counts as the worst, without a warning
-    with np.errstate(all="ignore"):
-        result = solver.solve(problem, seed=seed)
-
-    best = result.best.solution
-    f = result.best.obj_value
-    print("Best feasible solution found")
-    print("Objective:", f, "pairs")
-    print("Solution:")
-    print("  color =", best.color)
-    print("Evaluations:", result.nfe, "of", 100000)
-    # the objective value of the reference, as the app computed it
-    print("Reference (A valid coloring):", 0, "pairs")
-    print("  This run minus it:", f - 0)
-
-    # for programs that read the result: set the environment variable YPEA_STUDIO_JSON to get
-    # one more line, the whole result as JSON with every digit
-    if os.environ.get("YPEA_STUDIO_JSON"):
-        print(json.dumps(result.to_dict()))
 
 
 if __name__ == "__main__":

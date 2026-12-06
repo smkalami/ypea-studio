@@ -8,7 +8,7 @@
 import type { Comparison } from "../engine/compare.ts";
 import type { PlainSolution, Project } from "../engine/project.ts";
 import type { RunResult } from "../engine/run.ts";
-import { comparisonFigures, historyFigure, solutionFigure } from "./figures/build.ts";
+import { experimentFigures, historyFigure, solutionFigure } from "./figures/build.ts";
 import { type Figure, figureSvg, type Words } from "./figures/figure.ts";
 import { html, Markup } from "./report-html.ts";
 
@@ -41,13 +41,12 @@ export function historyChart(result: RunResult, unit: string | undefined, id: st
 }
 
 /**
- * One chart for each experiment of a comparison, all with the same scales: the median of the
- * best value so far, and the band between the first and the third quartile.
+ * The charts of an experiment, as the app draws them: the median of the best value so far of
+ * every solver on one chart, the box plot of the final values with the mean, the mean with one
+ * standard deviation, and the empirical cumulative distribution. `log` is the app's switch.
  */
-export function comparisonCharts(comparison: Comparison, id: string): Markup {
-  const charts = comparisonFigures(comparison);
-  if (!charts) return html`<p class="note">No experiment has a feasible run, so there is no chart.</p>`;
-  return html`<div class="figures">${charts.map((chart, n) => (chart.figure
-    ? figure(chart.figure, `${id}-${n}`, html`<strong>${chart.name}.</strong> `)
-    : html`<figure><figcaption><strong>${chart.name}.</strong> ${chart.words}</figcaption></figure>`))}</div>`;
+export function comparisonCharts(comparison: Parameters<typeof experimentFigures>[0], id: string, options: { series?: number[]; log?: boolean } = {}): Markup {
+  const charts = experimentFigures(comparison, options);
+  if (!charts) return html`<p class="note">No solver has a counted run, so there is no chart.</p>`;
+  return html`<div class="figures">${[charts.overlay, charts.box, charts.means, charts.ecdf].map((drawn, n) => drawn && figure(drawn, `${id}-${n}`))}</div>`;
 }

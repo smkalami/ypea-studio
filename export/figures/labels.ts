@@ -12,7 +12,7 @@
 //      the nearer distance and then to the earlier direction.
 //   5. A label with no place left is not drawn. The caller counts these and says so in words.
 //
-// There is no randomness and no page: the width of a text is estimated from its characters.
+// There is no randomness and no page: the width of a text is the sum of its characters' widths.
 
 export interface Box { x: number; y: number; w: number; h: number }
 export type Segment = [x1: number, y1: number, x2: number, y2: number];
@@ -29,17 +29,24 @@ export interface Placed {
   crossings: number;
 }
 
-// the box of one line of text at this size, as a browser lays it out with the system fonts
+// the box of one line of text at this size, as a browser lays it out
 const SIZE = 12, HEIGHT = 16, ASCENT = 12;
-// Widths in parts of the font size, a little wider than the system fonts draw them, so that an
-// estimate errs toward more room. Digits have one width.
-const WIDE = /[mwMW@%]/, NARROW = /[ijlt.,:;'|!()\[\] ]/, UPPER = /[A-Z]/;
+// The advance widths of DejaVu Sans, the typeface of the figures (matplotlib's default, shipped
+// with the app), in thousandths of the font size: the printable ASCII characters in order, then a
+// few others. A character not listed counts as a wide letter. The fonts a saved file falls back on
+// (Verdana, the system fonts) are narrower, so the estimate errs toward more room.
+const ASCII = "318,401,460,838,636,950,780,275,390,390,500,838,318,361,318,337,636,636,636,636,636,636,636,636,636,636,337,337,838,838,838,531,1000,684,686,698,770,632,575,775,752,295,295,656,557,863,748,787,603,787,695,635,611,732,684,989,685,611,685,390,337,390,838,500,500,613,635,550,635,615,352,635,634,278,278,579,278,974,634,612,635,635,411,521,392,634,592,818,592,592,525,636,337,636,838".split(",").map(Number);
+const OTHER: Record<string, number> = { "−": 838, "±": 838, "×": 838, "…": 1000, "–": 500, "—": 1000, "·": 318, "¹": 401, "²": 401, "³": 401 };
 
-/** The width of a text in the units of the figure, estimated without a page. */
+/** The width of a text in the units of the figure, without a page: the sum of the advance widths of DejaVu Sans. */
 export function textWidth(text: string, size = SIZE, bold = false): number {
   let parts = 0;
-  for (const ch of text) parts += /\d/.test(ch) ? 0.6 : WIDE.test(ch) ? 0.9 : NARROW.test(ch) ? 0.33 : UPPER.test(ch) ? 0.7 : 0.58;
-  return parts * size * (bold ? 1.06 : 1);
+  for (const ch of text) {
+    const code = ch.codePointAt(0)!;
+    parts += (code >= 32 && code <= 126 ? ASCII[code - 32] : OTHER[ch] ?? (/[⁰-⁻]/.test(ch) ? 401 : 700)) / 1000;
+  }
+  // a bold text drawn without a bold face of its own is widened by the browser
+  return parts * size * (bold ? 1.1 : 1);
 }
 
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;

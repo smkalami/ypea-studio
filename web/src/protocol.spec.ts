@@ -49,7 +49,7 @@ test("a project whose text is outside the language gives one error message, not 
   assert.match(messages[0].message, /In the objective, line 1/);
 });
 
-test("an example with data, a baseline and a known answer runs to a result", () => {
+test("an example with data, a baseline and a reference solution runs to a result", () => {
   const last = collect(linefit).at(-1)!;
   assert.ok(last.type === "result");
   assert.equal(last.result.baseline?.label, "Current settings");

@@ -1,6 +1,6 @@
 // Differential Evolution, from ypea/algorithms/de.py.
 
-import { copyRow, type Method, popSize, randomPopulation } from "./common.ts";
+import { copyRow, type Method, popSize, initialPopulation } from "./common.ts";
 
 export const de: Method = {
   id: "de",
@@ -29,7 +29,8 @@ export const de: Method = {
     if (betaMin > betaMax) throw new Error("Differential Evolution: beta_min must not exceed beta_max");
     if (n < m + 1) throw new Error(`Differential Evolution: DE/${base}/${k}/${s.crossover_method} needs pop_size >= ${m + 1}`);
 
-    const pop = randomPopulation(ctx, n);
+    const pop = initialPopulation(ctx, n);
+    ctx.population = () => pop;
     const keys = new Float64Array(n), idx = new Int32Array(n * m), mask = new Uint8Array(n * d);
     const beta = () => Float64Array.from({ length: n * d }, () => rng.uniform(betaMin, betaMax));
 

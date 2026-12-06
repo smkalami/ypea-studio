@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="The eleven types of variables in YPEA Studio: numbers, yes or no values, orderings, selections, groups and shares of a total, and how to choose one." />
+    %DOCS_HEAD%
+  </head>
+  <body>
+    <!-- A chapter of the documentation. The build puts the shared frame around it (docs-frame.ts). -->
+    %DOCS_TOP%
+        <p>
+          A variable is a decision that is still open. Its <em>type</em> says which values are possible at all. Choosing the type well is
+          the most important modeling decision, because a good type makes impossible solutions impossible to write down. Studio has
+          eleven types, the same ones as the <code>ypea</code> package. This chapter goes through them in four families.
+        </p>
+        <figure class="drawing">
+          <img src="./docs-img/add-variable.png" alt="The dialog What are you deciding? with eleven cards: A number in a range, A whole number, Yes or no for each item, An order of items, Which items to pick as a list, Which items to pick as yes or no, Items in ordered groups, Items in groups without order, Amounts that add up to a total, A table whose rows add up to a total, and A table whose columns add up to a total. Each card has a short example and the name of its class in ypea." />
+          <figcaption>"Add a variable" asks what you are deciding. Each card gives an everyday example and, in code letters, the name of the type in the <code>ypea</code> package.</figcaption>
+        </figure>
+
+        <h3 id="why">Why the type matters</h3>
+        <p>
+          Think of a route through 30 cities. You could describe it with 30 whole numbers from 0 to 29, one for each stop. But then most
+          candidates are nonsense: a city appears twice and another is missing. You would need constraints to forbid them, and the
+          solver would spend most of its effort on candidates that are not routes. With the type "An order of items", every candidate
+          is a valid route. The search space shrinks from 30<sup>30</sup>, about 2 × 10<sup>44</sup>, to 30!, about 2.65 × 10<sup>32</sup>,
+          and nothing in it is wasted.
+        </p>
+        <p>
+          The rule of thumb: let the type carry as much of the structure of the problem as it can, and keep constraints for what is
+          left.
+        </p>
+
+        <h3 id="numbers">Numbers within limits</h3>
+        <p>Three types hold plain numbers. Each can be one number, a list, or a table, which the form calls the "Shape".</p>
+        <div class="table-box">
+          <table class="table">
+            <thead><tr><th>On screen</th><th>In ypea</th><th>A value is</th><th>Example</th></tr></thead>
+            <tbody>
+              <tr><th>A number in a range</th><td><code>Real</code></td><td>A decimal number between a lowest and a highest value</td><td>The offset and the gain of a fitted line</td></tr>
+              <tr><th>A whole number</th><td><code>Integer</code></td><td>A whole number between a lowest and a highest value, both included</td><td>How many units to order</td></tr>
+              <tr><th>Yes or no for each item</th><td><code>Binary</code></td><td>0 or 1</td><td>Whether each item goes into the bag</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          The lowest and the highest value belong to the variable. They are not written as constraints, and no candidate ever lies
+          outside them. In a list or a table, one pair of limits can serve all values, or each value can have its own. The example
+          "Economic dispatch" does the second: each of its six generating units has its own range of power.
+        </p>
+        <p>
+          In symbols, a list of <math><mi>n</mi></math> decimal numbers with the limits <math><msub><mi>l</mi><mi>i</mi></msub></math> and <math><msub><mi>h</mi><mi>i</mi></msub></math> is
+        </p>
+        <math display="block" tabindex="0"><mrow><mi>x</mi><mo>=</mo><mo stretchy="false">(</mo><msub><mi>x</mi><mn>0</mn></msub><mo>,</mo><mo>…</mo><mo>,</mo><msub><mi>x</mi><mrow><mi>n</mi><mo>−</mo><mn>1</mn></mrow></msub><mo stretchy="false">)</mo><mo>,</mo><mspace width="1.5em"/><msub><mi>l</mi><mi>i</mi></msub><mo>≤</mo><msub><mi>x</mi><mi>i</mi></msub><mo>≤</mo><msub><mi>h</mi><mi>i</mi></msub></mrow></math>
+
+        <h3 id="orderings">Orderings and selections</h3>
+        <p>These types arrange or pick items. The items are known by their positions, 0 to <math><mrow><mi>n</mi><mo>−</mo><mn>1</mn></mrow></math>.</p>
+        <div class="table-box">
+          <table class="table">
+            <thead><tr><th>On screen</th><th>In ypea</th><th>A value is</th><th>Example</th></tr></thead>
+            <tbody>
+              <tr><th>An order of items</th><td><code>Permutation</code></td><td>Every position from 0 to n − 1, each exactly once</td><td>The order in which cities are visited</td></tr>
+              <tr><th>Which items to pick, as a list</th><td><code>Selection</code></td><td>k different positions out of n, in an order</td><td>The 2 sites to open, out of 8</td></tr>
+              <tr><th>Which items to pick, as yes or no</th><td><code>BinarySelection</code></td><td>A list of n zeros and ones with exactly k ones</td><td>Exactly 3 of 8 projects</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>How many candidates each has follows from counting:</p>
+        <math display="block" tabindex="0"><mtable displaystyle="true" columnalign="left left" columnspacing="1.5em"><mtr><mtd><mtext>an order of n items</mtext></mtd><mtd><mrow><mi>n</mi><mo>!</mo></mrow></mtd></mtr><mtr><mtd><mtext>k of n, in an order</mtext></mtd><mtd><mfrac><mrow><mi>n</mi><mo>!</mo></mrow><mrow><mo stretchy="false">(</mo><mi>n</mi><mo>−</mo><mi>k</mi><mo stretchy="false">)</mo><mo>!</mo></mrow></mfrac></mtd></mtr><mtr><mtd><mtext>k of n, as yes or no</mtext></mtd><mtd><mfrac><mrow><mi>n</mi><mo>!</mo></mrow><mrow><mi>k</mi><mo>!</mo><mo stretchy="false">(</mo><mi>n</mi><mo>−</mo><mi>k</mi><mo stretchy="false">)</mo><mo>!</mo></mrow></mfrac></mtd></mtr></mtable></math>
+        <p>
+          An ordering is more general than it looks. In the example "Assignment", 8 workers get one task each. The variable is an order
+          of the 8 tasks: the task at position 0 goes to worker 0, the task at position 1 to worker 1, and so on. No two workers can
+          get the same task, because an ordering holds every task once.
+        </p>
+        <figure class="drawing">
+          <img src="./docs-img/route.png" alt="A map of 30 numbered points joined by one closed blue line, the round trip. A square marks the point where the trip starts. A scale bar shows 20 km." />
+          <figcaption>A value of "An order of items" drawn as a round trip, in the example "Traveling salesman". <a href="./#/example/tsp">Open this example in Studio</a>.</figcaption>
+        </figure>
+
+        <h3 id="groups">Groups</h3>
+        <p>Two types divide n items among k groups. Every item is in exactly one group, and a group may be empty.</p>
+        <div class="table-box">
+          <table class="table">
+            <thead><tr><th>On screen</th><th>In ypea</th><th>A value is</th><th>Example</th></tr></thead>
+            <tbody>
+              <tr><th>Items in ordered groups</th><td><code>Partition</code></td><td>k lists of positions. The order inside a list counts.</td><td>The route of each vehicle, or the jobs of each machine</td></tr>
+              <tr><th>Items in groups without order</th><td><code>BinaryPartition</code></td><td>A table of 0 and 1 with k rows and n columns, and exactly one 1 in every column</td><td>The team of each person</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          In the example "Vehicle routing", 15 customers are divided among 4 vehicles. One value of the variable <code>routes</code> is
+          for example <code>[[10, 7, 13, 12, 8], [6, 9, 14, 0, 2], [3, 1, 4, 11], [5]]</code>: vehicle 0 visits customers 10, 7, 13, 12
+          and 8 in this order, and vehicle 3 visits only customer 5. The groups are alike. Vehicles or machines that differ from each
+          other are not supported yet.
+        </p>
+        <figure class="drawing">
+          <img src="./docs-img/routes.png" alt="A map with a depot in the middle and 15 numbered customers. Four routes in four colors, named Route 0 to Route 3, each leave the depot, visit their customers and return. A list under the map gives the stops and the length of each route." />
+          <figcaption>A value of "Items in ordered groups" drawn as four routes from one depot, in the example "Vehicle routing". <a href="./#/example/vrp">Open this example in Studio</a>.</figcaption>
+        </figure>
+
+        <h3 id="shares">Shares of a fixed total</h3>
+        <p>Three types hold amounts that are not negative and add up to a total you give.</p>
+        <div class="table-box">
+          <table class="table">
+            <thead><tr><th>On screen</th><th>In ypea</th><th>A value is</th><th>Example</th></tr></thead>
+            <tbody>
+              <tr><th>Amounts that add up to a total</th><td><code>FixedSum</code></td><td>A list or a table whose values add up to the total</td><td>Portfolio weights that add up to 1</td></tr>
+              <tr><th>A table whose rows add up to a total</th><td><code>FixedSum, axis 1</code></td><td>A table in which every row adds up to its total</td><td>How each factory splits its output</td></tr>
+              <tr><th>A table whose columns add up to a total</th><td><code>FixedSum, axis 0</code></td><td>A table in which every column adds up to its total</td><td>How each demand is shared among suppliers</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>For a list with the total <math><mi>T</mi></math>, every candidate keeps</p>
+        <math display="block" tabindex="0"><mrow><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>0</mn></mrow><mrow><mi>n</mi><mo>−</mo><mn>1</mn></mrow></munderover><msub><mi>x</mi><mi>i</mi></msub><mo>=</mo><mi>T</mi><mo>,</mo><mspace width="1.5em"/><msub><mi>x</mi><mi>i</mi></msub><mo>≥</mo><mn>0</mn></mrow></math>
+        <p>
+          Without this type, the total would be an "equal to" constraint, which a search finds hard to keep exactly. With it, the total
+          holds by construction. In a table with row totals or column totals, each row or column can have its own total.
+        </p>
+
+        <h3 id="choosing">Choosing a type</h3>
+        <ul>
+          <li><strong>A measure that can take any value in a range:</strong> a number in a range. Examples: "Calibration line fit", "PID tuning", "Economic dispatch".</li>
+          <li><strong>A count, or one of a few numbered options:</strong> a whole number. In "Graph coloring" each of 36 squares gets one of 7 colors, numbered 0 to 6.</li>
+          <li><strong>Take it or leave it, on or off:</strong> yes or no. Examples: "0/1 knapsack", "Antenna array".</li>
+          <li><strong>A sequence, or a one to one matching:</strong> an order of items. Examples: "Traveling salesman", "Assignment".</li>
+          <li><strong>Several routes or several machines:</strong> items in ordered groups. Example: "Vehicle routing".</li>
+          <li><strong>A budget, a mix or a blend:</strong> amounts that add up to a total.</li>
+        </ul>
+        <p>
+          A project can have several variables of different types. "Inventory control" has two lists of whole numbers, and "PID tuning"
+          has three single decimal numbers. A candidate is then one value for each variable.
+        </p>
+
+        <h3 id="learned">What you learned</h3>
+        <ul>
+          <li>The type of a variable fixes which values are possible, and a good type removes impossible candidates from the search space.</li>
+          <li>Studio has eleven types in four families: numbers within limits, orderings and selections, groups, and shares of a total.</li>
+          <li>Limits of a single variable belong to the variable, not to the constraints.</li>
+          <li>An ordering also models matchings, and ordered groups model routes of several vehicles.</li>
+        </ul>
+        <p>Next, <a href="./docs/feasibility/">chapter 3</a> turns to the other two questions: what "best" means, and what a solution must respect.</p>
+
+          %DOCS_BOTTOM%
+  </body>
+</html>

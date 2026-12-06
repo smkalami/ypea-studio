@@ -1,5 +1,5 @@
 {
- "ypea": "0.11.0",
+ "ypea": "1.0.0",
  "project": {
   "format": "ypea-studio-project",
   "version": 1,
@@ -52,7 +52,7 @@
     "real_moves": "gaussian",
     "step": 0.2,
     "step_min": 0.001,
-    "strategy": "best"
+    "improvement": "best"
    },
    "budget": 2511,
    "seed": 56
