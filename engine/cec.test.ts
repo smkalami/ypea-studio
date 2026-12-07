@@ -47,7 +47,7 @@ const measured: Record<string, number> = {}, near: Record<string, number> = {};
  * What the test allows: 2e-15 (owner decision 60), and more for the functions that magnify the last
  * digit of the rotation, measured on 2026-12-07 with ypea 1.1.0 and NumPy 2.5 (largest at any
  * dimension in brackets). ypea's rotation is a matrix product in BLAS, whose order of additions
- * Studio cannot repeat, and every basic function alone agrees bit for bit (the test above).
+ * Studio cannot repeat, and every basic function alone agrees within 2e-15 (the test above).
  * - CEC 2017 F2 (1.4e-14): |z_i| ** i, powers up to the dimension.
  * - CEC 2017 F9 and CEC 2022 F5 (2.0e-14 and 9.5e-15): Levy, the sine of large arguments.
  * - CEC 2017 F10 (2.3e-15): Schwefel, the sine of a square root of large arguments.
@@ -71,8 +71,10 @@ test("each basic function agrees with ypea's, with no shift and no rotation", ()
   for (const [key, expected] of Object.entries(CASES.basic)) {
     const [name, size] = key.split("/"), k = Number(size);
     const mine = points(new Float64Array(k)).slice(2).map((p) => basic(name, p, zero, eye(k), 0, false, false));
-    // bit for bit: the basic functions use only exact steps and the same functions of the platform
-    assert.deepEqual(mine, expected.map(value), key);
+    // within decision 60's level: they agree bit for bit on Node 26.4, but Math.pow and Math.sin may change
+    // their last digit between versions of V8 (schaffer_f7 at 20 differed by 1.5e-15 on Node 26.13)
+    const v = gap(mine, expected.map(value));
+    assert.ok(v <= BOUND, `${key}: ${v.toExponential(2)} of the size of its values`);
   }
 });
 
