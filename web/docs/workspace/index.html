@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="The workspace of YPEA Studio: the start page, the header, the sidebar, the run bar, addresses, saving, undo, removing, renaming and themes." />
+    <meta name="description" content="The workspace of YPEA Studio: the start page, the header and its menu bar, the Project Explorer, the run bar, addresses, saving, undo, removing, renaming and themes." />
     %DOCS_HEAD%
   </head>
   <body>
@@ -15,98 +15,112 @@
           things that work the same everywhere: saving, undo, removing and renaming.
         </p>
 
-        <h3 id="start">The start page</h3>
+        <h3 id="start">The Start Page</h3>
         <p>The start page is where projects begin and where you find them again. It has these sections, and its sidebar jumps to each:</p>
         <ul>
-          <li><strong>"Your projects"</strong> lists the projects stored in this browser, once there is at least one, as a list or as cards. A click anywhere on a project opens it. Its buttons to rename, duplicate, download or delete it show when the pointer or the keyboard is on it.</li>
-          <li><strong>"Try an example"</strong> holds six starter examples with synthetic data.</li>
-          <li><strong>"Try an application"</strong> holds seven application examples from the documentation of ypea, with the same data, except that the traveling salesman has 51 cities from Studio's own generator. Some of them run for up to a minute.</li>
-          <li><strong>"Start your own"</strong> has "New blank project" and "Open a project", which loads a project file that was downloaded from Studio, with or without results.</li>
+          <li><strong>"Your Projects"</strong> lists the projects stored in this browser, once there is at least one, as a list or as cards (View, Projects). A click anywhere on a project opens it. Its buttons to rename, duplicate, download or delete it show when the pointer or the keyboard is on it.</li>
+          <li><strong>"Try an Example"</strong> holds five starter examples with synthetic data.</li>
+          <li><strong>"Try an Application"</strong> holds seven application examples from the documentation of ypea, with the same data, except that the traveling salesman has 51 cities from Studio's own generator. Some of them run for up to a minute.</li>
+          <li><strong>"New Problem"</strong> builds a project of one of ten classic types from a size and a seed, or opens a known instance from the literature.</li>
+          <li><strong>"Benchmark Functions"</strong> holds the test functions of ypea with one objective and with several, and its engineering design problems.</li>
+          <li><strong>"Start Your Own"</strong> has "New Blank Project" and "Open a Project", which loads a project file that was downloaded from Studio, with or without results, or a TSPLIB or CVRPLIB file.</li>
         </ul>
-        <p><a href="./docs/examples/">Chapter 17</a> describes all thirteen examples.</p>
+        <p><a href="./docs/examples/">Chapter 18</a> describes the examples and the problem library.</p>
 
-        <h3 id="frame">The screen of a project</h3>
+        <h3 id="frame">The Screen of a Project</h3>
         <figure class="drawing">
-          <img src="./docs-img/workspace.png" alt="A project in YPEA Studio. The header holds the name of the app, All projects, the name of the project, Saved in this browser, Download project, Documentation, Ecosystem, a link to GitHub and the choice of theme. The sidebar lists 1. Define the problem with Project, Variables, Data, Functions, Objective, Constraints, Solution visualization and Test a candidate, then 2. Solve it with Quick run and Add a solver, then 3. Read the results with All results, Compare over many runs and Export and share. The main area starts with the run bar." />
-          <figcaption>The frame of a project: the header, the sidebar, and the main area with the run bar at its top.</figcaption>
+          <img src="./docs-img/solver-page.png" alt="A project in YPEA Studio, on the page of its solver GA 1. The header holds the name of the app, the menus File, Edit, Project, View and Help, the arrow back to all projects, the name of the project, Saved in this browser, a download button, a link to GitHub and the choice of theme. The Project Explorer on the left lists the parts of the project. The main area starts with the run bar, with the Run button and the line GA 1: Genetic Algorithm, 20,000 evaluations, seed 1, and below it the form of the solver." />
+          <figcaption>The frame of a project: the header with the menu bar, the Project Explorer, and the main area with the run bar at its top.</figcaption>
         </figure>
         <ul>
           <li>
             <strong>The header</strong> stays in view while the page scrolls. It has the mark and the name of the app, which lead to the
-            start page, then the arrow back to "All projects", the name of the open project, the saving state and the button "Download
-            project". On the right are "Documentation", "Ecosystem", a link to the code on GitHub, and the choice of theme. In a narrow
-            window the links show only their icons, and the bar of the project takes a second row.
+            start page, and the menu bar. In a project, it then has the arrow back to all projects, the name of the open project, the
+            saving state and a button that downloads the project. On the right are a link to the code on GitHub and the choice of
+            theme.
           </li>
           <li>
-            <strong>The sidebar</strong> follows the work in its order, in three numbered groups. A number beside an entry counts what the
-            part holds, for example 1 variable. A part that has a problem is marked there.
+            <strong>The Project Explorer</strong> is the sidebar of a project: a tree of its parts, described below.
           </li>
           <li>
-            <strong>The main area</strong> shows what is selected in the sidebar.
+            <strong>The main area</strong> shows what is selected in the tree.
           </li>
           <li>
-            <strong>The run bar</strong> stays at the top of the main area: the "Run" button, the solver setup it will run, and one line for
-            messages.
+            <strong>The run bar</strong> stays at the top of the main area. It names the solver of the page, or the last one that ran,
+            and has one line for messages. On the page of a solver it holds the "Run" button, and on the page "Experiments" it holds
+            "Run Experiment".
           </li>
         </ul>
-        <p>In a narrow window the sidebar is behind the menu button at the start of the header.</p>
+        <p>In a narrow window the Project Explorer is behind the menu button at the start of the header.</p>
 
-        <h3 id="sidebar">The three groups of the sidebar</h3>
+        <h3 id="menus">The Menu Bar</h3>
         <figure class="drawing">
-          <img src="./docs-img/sidebar.png" alt="The sidebar of a project. 1. Define the problem: Project, Variables with the count 1, Data with the count 1, Functions, Objective, Constraints with the count 1, Solution visualization, Test a candidate. 2. Solve it: Quick run, Add a solver. 3. Read the results: All results, Compare over many runs, Export and share." />
-          <figcaption>The sidebar of the knapsack project.</figcaption>
+          <img src="./docs-img/menu-bar.png" alt="The header with the Project menu open. Its entries: Add Variable, Add Data, Add Constraint, Add Solver, Test a Candidate, Run Solver with the shortcut Ctrl+Enter, Run Experiment, Export Python Script and Open Report." />
+          <figcaption>The Project menu of an open project.</figcaption>
         </figure>
+        <p>The menus open on a click and work with the keyboard. An entry that has a shortcut shows it.</p>
         <ul>
-          <li>
-            <strong>"1. Define the problem."</strong> The problem is one page. Project, Variables, Data, Functions, Objective, Constraints
-            and Solution visualization stand under each other, and the entries of the sidebar are the outline of that page. Each part opens and closes
-            by its heading line, so a part you are not working on takes one line. "Test a candidate" is a page of its own.
-          </li>
-          <li>
-            <strong>"2. Solve it."</strong> One entry for each solver setup, and "Add a solver". The page of a setup is headed
-            "Solver": one algorithm with its settings, a budget and a seed, and it keeps its last 10 runs.
-          </li>
-          <li>
-            <strong>"3. Read the results."</strong> "All results" is one table of every solver's last run. "Compare over many runs"
-            repeats the runs with several seeds. "Export and share" holds every file you can take away.
-          </li>
+          <li><strong>File:</strong> New Project, Open Project File (<kbd>Ctrl+O</kbd>), Download Project (<kbd>Ctrl+S</kbd>), Download as Folder, Download All Projects and Close Project.</li>
+          <li><strong>Edit:</strong> Undo (<kbd>Ctrl+Z</kbd>), Redo (<kbd>Ctrl+Y</kbd>), Rename Project and Duplicate Project.</li>
+          <li><strong>Project,</strong> shown only while a project is open: add a variable, data, a constraint or a solver, Test a Candidate, Run Solver (<kbd>Ctrl+Enter</kbd>), Run Experiment, Export Python Script and Open Report.</li>
+          <li><strong>View:</strong> the theme (System, Light or Dark) and, on the start page, projects as a list or as cards.</li>
+          <li><strong>Help:</strong> Documentation, Basics of Optimization, Ecosystem, Keyboard Shortcuts, GitHub and About YPEA Studio.</li>
         </ul>
 
-        <h3 id="addresses">Addresses, Back and bookmarks</h3>
+        <h3 id="sidebar">The Project Explorer</h3>
+        <figure class="drawing">
+          <img src="./docs-img/sidebar.png" alt="The Project Explorer of the knapsack project. Overview; Variables with the count 1 and its variable take; Data with the count 1 and its table items; Functions; Objective; Constraints with the count 1 and its constraint Total weight; Solution Visualization; Test a Candidate; Solvers with the count 1 and its solver GA 1; Add Solver; Runs with the count 0; Experiments with the count 0; Export and Share." />
+          <figcaption>The Project Explorer of the knapsack project.</figcaption>
+        </figure>
         <p>
-          Every part of a project has an address of its own, the text after the <code>#</code> in the address bar. So the Back button of
-          the browser works, and a part can be bookmarked. A project lives in one browser, so its address opens only there. To give a
-          project to someone else, send the file (<a href="./docs/export/">chapter 16</a>).
+          The tree follows the way ypea is used in code, in its order. Each entry opens a page of its own, and a group lists its
+          items on its page with a button to add one. A number beside a group counts what it holds, and a part that has a problem
+          is marked.
+        </p>
+        <ul>
+          <li><strong>Overview:</strong> the name and the description of the project, a table of its parts, and its latest results.</li>
+          <li><strong>The problem:</strong> Variables with each variable, Data with each table, Functions, Objective (or Objectives, when there are several), Constraints with each constraint, Solution Visualization, and Test a Candidate.</li>
+          <li><strong>Solvers:</strong> one entry for each solver, that is one algorithm with its settings, a budget and a seed, and "Add Solver". A new solver is named after its algorithm, such as "GA 1" or "PSO 1".</li>
+          <li><strong>Runs:</strong> every kept run of the project, newest first, each named after the solver that made it, such as "Run 7 · GA 1".</li>
+          <li><strong>Experiments:</strong> the form that runs several solvers many times, and each kept experiment.</li>
+          <li><strong>Export and Share:</strong> every file you can take away.</li>
+        </ul>
+
+        <h3 id="addresses">Addresses, Back and Bookmarks</h3>
+        <p>
+          Every page of a project has an address of its own, the text after the <code>#</code> in the address bar. So the Back button of
+          the browser works, and a page can be bookmarked. A project lives in one browser, so its address opens only there. To give a
+          project to someone else, send the file (<a href="./docs/export/">chapter 17</a>).
         </p>
         <p>
           The addresses of the worked examples are different: <code>#/example/knapsack</code> opens for everyone, and makes a new
           project each time.
         </p>
 
-        <h3 id="checks">Checks while you work</h3>
+        <h3 id="checks">Checks While You Work</h3>
         <p>
           The app checks the project after every change. A problem is shown next to the field that causes it, in words, and the part
-          is marked in the sidebar. The objective says "Checked: this gives one number." when the whole project is sound. A project
+          is marked in the tree. The objective says "Checked: this gives one number." when the whole project is sound. A project
           that still has a problem does not run.
         </p>
 
         <h3 id="saving">Saving</h3>
         <p>
-          There is no Save button. Changes are saved as you work, in the storage of this browser, and the header says "All changes
-          saved" when the last change is stored. Results are stored with the project.
+          There is no Save button. Changes are saved as you work, in the storage of this browser, and the header says "Saved in this
+          browser" when the last change is stored. Runs and experiments are stored with the project.
         </p>
         <ul>
           <li>Another browser or another computer does not see your projects. To move one, download its file and open it there.</li>
-          <li>Clearing the data of the browser deletes your projects. Download a copy of the ones you care about: "Download project" in the header, or "Download all projects" at the end of the start page.</li>
+          <li>Clearing the data of the browser deletes your projects. Download a copy of the ones you care about: File, Download Project, or File, Download All Projects on the start page.</li>
         </ul>
 
-        <h3 id="editing">Undo, removing, renaming and moving</h3>
+        <h3 id="editing">Undo, Removing, Renaming and Moving</h3>
         <ul>
           <li>
-            <strong>Undo and redo.</strong> Every edit of the problem and of the setup of a solver can be taken back with
-            <kbd>Ctrl+Z</kbd> and made again with <kbd>Ctrl+Y</kbd> or <kbd>Ctrl+Shift+Z</kbd> (<kbd>Cmd</kbd> on a Mac). Inside a text
-            field these keys undo your typing in that field, as in any form, so click outside the field first. Up to 100 steps are kept
-            while the project is open. Runs and stored results are never undone.
+            <strong>Undo and redo.</strong> Every edit of the problem and of a solver can be taken back with
+            <kbd>Ctrl+Z</kbd> and made again with <kbd>Ctrl+Y</kbd> or <kbd>Ctrl+Shift+Z</kbd> (<kbd>Cmd</kbd> on a Mac), or with Edit,
+            Undo and Redo, which name the step they undo. Inside a text field these keys undo your typing in that field, as in any form,
+            so click outside the field first. Up to 100 steps are kept while the project is open. Runs and experiments are never undone.
           </li>
           <li>
             <strong>Removing.</strong> Removing a table, a column, a variable or a constraint happens at once, and the message line of the
@@ -120,23 +134,24 @@
             places.
           </li>
           <li>
-            <strong>Moving.</strong> Variables and constraints can be moved up and down in their lists with the two arrow buttons of each
-            item. The order of the variables is the order of the solver's codes, so a seeded run differs after a variable has moved.
+            <strong>Moving.</strong> Variables and constraints can be moved in their lists by dragging the grip at the start of a row,
+            or with the two arrow buttons of each row. The order of the variables is the order of the solver's codes, so a seeded run
+            differs after a variable has moved.
           </li>
-          <li><strong>Deleting an experiment or a project</strong> asks first, because their results are deleted with them and that cannot be undone.</li>
+          <li><strong>Deleting a solver or a project</strong> asks first, because it cannot be undone. "Delete this run" and "Delete This Experiment" act at once and cannot be undone either.</li>
         </ul>
 
-        <h3 id="comfort">Themes, keyboard and long pages</h3>
+        <h3 id="comfort">Themes, Keyboard and Long Pages</h3>
         <ul>
-          <li>The choice of theme in the header has three settings: "Same as the system", "Light" and "Dark".</li>
-          <li>Everything can be reached with the keyboard. "Skip to the content" is the first stop of the Tab key. In a code editor, Tab indents a line. To leave the editor with the keyboard, press Escape and then Tab.</li>
-          <li>On a long page, a round button in the lower right corner goes back to the top, and the sidebar marks the part in view while the page scrolls.</li>
+          <li>The choice of theme in the header, and in View, has three settings: the same as the system, light and dark.</li>
+          <li>Everything can be reached with the keyboard. "Skip to the content" is the first stop of the Tab key, and Help, Keyboard Shortcuts lists the shortcuts. In a code editor, Tab indents a line. To leave the editor with the keyboard, press Escape and then Tab.</li>
+          <li>On a long page, a round button in the lower right corner goes back to the top.</li>
         </ul>
 
-        <h3 id="learned">What you learned</h3>
+        <h3 id="learned">What You Learned</h3>
         <ul>
-          <li>Every page has a header, a sidebar and a main area. In a project, the sidebar has three numbered groups and the run bar stays at the top.</li>
-          <li>The problem is one page of parts that open and close. Each solver setup and each kind of result has a page of its own.</li>
+          <li>Every page has a header with the menu bar, a sidebar and a main area. In a project, the sidebar is the Project Explorer and the run bar stays at the top.</li>
+          <li>Each part of the problem, each solver, each run and each experiment has a page of its own.</li>
           <li>Work is saved in this browser as you go. A downloaded file is the only copy outside it.</li>
           <li>Edits can be undone, removing warns when something else uses the item, and renaming can carry the new name along.</li>
         </ul>

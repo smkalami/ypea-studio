@@ -15,7 +15,7 @@
           a solver, and what a fair comparison needs.
         </p>
 
-        <h3 id="seed">A run can be repeated</h3>
+        <h3 id="seed">A Run Can Be Repeated</h3>
         <p>
           Every random choice of a run comes from its seed. Studio stores the seed with every result, together with the solver, its
           settings, the budget and the definition of the problem as it was at that moment. So a result is never just a number. It is
@@ -24,10 +24,10 @@
         <ul>
           <li>The same project, solver, settings, budget and seed give the same run again. A colleague who opens your project file gets the same run too.</li>
           <li>Later edits of the project never change what a stored result refers to. A result made before an edit is marked as belonging to an earlier definition.</li>
-          <li>The exported Python script repeats the run outside the app, with the same seed. <a href="./docs/export/">Chapter 16</a> says how closely the two agree.</li>
+          <li>The exported Python script repeats the run outside the app, with the same seed. <a href="./docs/export/">Chapter 17</a> says how closely the two agree.</li>
         </ul>
 
-        <h3 id="sample">One run is one sample</h3>
+        <h3 id="sample">One Run Is One Sample</h3>
         <p>
           Change the seed, and the same solver on the same problem ends somewhere else. In the knapsack example, the Genetic Algorithm
           with seed 1 finds a value of 617 $. Ten runs with ten seeds gave values with a median of 610.5 $, and half of them between
@@ -43,7 +43,7 @@
           <figcaption>Studio says this under every result, and offers a new seed in one click.</figcaption>
         </figure>
 
-        <h3 id="describe">Describing many runs</h3>
+        <h3 id="describe">Describing Many Runs</h3>
         <p>
           The results of repeated runs are a list of numbers. Three values describe such a list well, also when a few runs are very
           bad or very good:
@@ -70,7 +70,7 @@
           feasible runs beside them, for example "10 of 10".
         </p>
 
-        <h3 id="fair">What makes a comparison fair</h3>
+        <h3 id="fair">What Makes a Comparison Fair</h3>
         <ul>
           <li><strong>The same problem.</strong> Every solver gets the same definition: the same variables, data, objective and constraints. In Studio this holds by design, because the problem is defined once.</li>
           <li><strong>The same budget.</strong> Every run of every solver gets the same number of evaluations. When the chosen experiments have different budgets, the app asks for one budget and gives it to all of them.</li>
@@ -88,10 +88,11 @@
           </figcaption>
         </figure>
 
-        <h3 id="conclude">Reading a comparison with care</h3>
+        <h3 id="conclude">Reading a Comparison With Care</h3>
         <p>
-          Studio describes the runs and stops there. It names no winner, ranks nothing and prints no statistical test, so the conclusion
-          is yours. A few habits help.
+          Studio describes the runs and stops there. It names no winner and ranks nothing. A statistical test is offered, closed by
+          default, with its limits stated beside it (<a href="./docs/compare/#tests">chapter 15</a>), and the conclusion is yours. A few
+          habits help.
         </p>
         <ul>
           <li>Look at the spread before the median. Two bands that overlap widely do not support "A is better than B".</li>
@@ -107,7 +108,7 @@
           </figcaption>
         </figure>
 
-        <h3 id="learned">What you learned</h3>
+        <h3 id="learned">What You Learned</h3>
         <ul>
           <li>A run is repeatable through its seed, and Studio stores everything that is needed to repeat it.</li>
           <li>One run is one sample. Comparing solvers needs several runs of each, with different seeds.</li>

@@ -16,14 +16,14 @@
           is compared with.
         </p>
 
-        <h3 id="drawing">The drawing</h3>
+        <h3 id="drawing">The Drawing</h3>
         <p>
           A list of 30 numbers is hard to judge. The same list drawn as a route on a map is judged at a glance: a route that crosses
-          itself is visibly poor. The last part of the problem page, "Solution visualization", says how a solution of your project is drawn. The
-          picture then appears in the candidate test and in every result. Without a drawing, a solution is shown as a table.
+          itself is visibly poor. The page "Solution Visualization" says how a solution of your project is drawn. The
+          picture then appears in the candidate test, while a run improves the solution, and in every result. Without a drawing, a solution is shown as a table.
         </p>
         <figure class="drawing">
-          <img src="./docs-img/drawing.png" alt="The Solution visualization part of the example Traveling salesman. What to draw: A route through points. Ordering variable: route. Column with the x position: x. Column with the y position: y. Table of distances: None, show no length." />
+          <img src="./docs-img/drawing.png" alt="The page Solution Visualization of the example Traveling salesman. What to draw: A route through points. Ordering variable: route. Column with the x position: x. Column with the y position: y. Table of distances: None, show no length." />
           <figcaption>The drawing of the example "Traveling salesman": which variable is the route, and which columns place the points.</figcaption>
         </figure>
         <p>"What to draw" offers four kinds of picture, each for a kind of variable:</p>
@@ -50,16 +50,18 @@
           <li>Axes have labels with their units, and a map has a scale bar.</li>
           <li>Several routes get distinct colors that people with color blindness can tell apart. Color is never the only sign: each route also carries its name beside its line, and the legend lists them.</li>
           <li>Under each drawing, a few sentences say in words what the picture shows, with the numbers that matter.</li>
-          <li>Drawings can be saved as SVG and PNG pictures (<a href="./docs/export/">chapter 16</a>).</li>
+          <li>Drawings can be saved as SVG and PNG pictures (<a href="./docs/export/">chapter 17</a>).</li>
         </ul>
 
-        <h3 id="test">Test a candidate</h3>
+        <h3 id="test">Test a Candidate</h3>
         <p>
-          "Test a candidate" in the sidebar evaluates one solution without any solver. You give a value for every variable, press
-          "Test this candidate", and the app answers with the objective, every constraint with both sides, and the drawing.
+          "Test a Candidate" in the Project Explorer evaluates one solution without any solver. You give a value for every variable,
+          press "Test This Candidate", and the app answers with the objective, every constraint with both sides, the drawing, and the
+          details of the solution when the project has a <code>details</code> function
+          (<a href="./docs/functions/#details">chapter 11</a>).
         </p>
         <figure class="drawing">
-          <img src="./docs-img/candidate.png" alt="The part Test a candidate of the knapsack project, with seven positions checked. The answer under the heading What the problem says about this candidate: objective to maximize 558 dollars, 1 of 1 constraints broken, Total weight 72 kg against a limit of at most 50 kg, No, broken, Over by 22 kg (44% of the limit), and a bar chart of the chosen items." />
+          <img src="./docs-img/candidate.png" alt="The page Test a Candidate of the knapsack project, with seven positions checked. The answer under the heading What the problem says about this candidate: objective to maximize 558 dollars, 1 of 1 constraints broken, Total weight 72 kg against a limit of at most 50 kg, No, broken, Over by 22 kg (44% of the limit), and a bar chart of the chosen items." />
           <figcaption>A candidate of the knapsack example, with its objective, its broken constraint and its drawing.</figcaption>
         </figure>
         <p>How a value is entered depends on the type of the variable:</p>
@@ -71,57 +73,59 @@
         </ul>
         <p>
           The app refuses a value that the type does not allow, such as an ordering with a position twice, and says what is wrong.
-          Two buttons fill the fields for you. "Fill with a random candidate" writes a random solution. "Fill from the baseline" writes
-          the stored baseline, when the project has one.
+          Buttons fill the fields for you. "Fill With a Random Candidate" writes a random solution, and the "Random" button of a
+          variable draws only that one, so you can type the others. "Fill From the Baseline" writes the stored baseline, when the
+          project has one, and the form starts with it.
         </p>
 
-        <h3 id="why">What a test is good for</h3>
+        <h3 id="why">What a Test Is Good For</h3>
         <p>Most mistakes in a model are simple, and a test with numbers you can check by hand finds them.</p>
         <ul>
           <li><strong>A wrong column or a wrong sign.</strong> Test a candidate whose objective you can add up yourself, as chapter 7 did with three items.</li>
           <li><strong>A constraint the wrong way around.</strong> Test one candidate that should clearly hold and one that should clearly break. The second must read "No, broken".</li>
           <li><strong>Positions that are off by one.</strong> In "Vehicle routing" row 0 of the distances is the depot. A route with a single customer shows at once whether the function reads the right rows.</li>
           <li><strong>Units that do not match.</strong> A breach of "Over by 22,000 kg" where you expected 22 says that one side is in grams.</li>
-          <li><strong>A problem that is too tight.</strong> Press "Fill with a random candidate" a few times. If every random candidate breaks a constraint by a wide margin, the solver has a hard job, and the limit may be a typing mistake.</li>
+          <li><strong>A problem that is too tight.</strong> Press "Fill With a Random Candidate" a few times. If every random candidate breaks a constraint by a wide margin, the solver has a hard job, and the limit may be a typing mistake.</li>
         </ul>
         <p>A test costs nothing, and a run on a wrong model costs your time and gives a confident wrong answer.</p>
 
-        <h3 id="compare">The baseline and the reference solution</h3>
+        <h3 id="compare">The Baseline and the Reference Solution</h3>
         <p>
           A result of 488 km means little alone. Is that good? The same page stores two comparison values, and every result of the
           project is then shown beside them.
         </p>
         <figure class="drawing">
-          <img src="./docs-img/comparison-values.png" alt="The section Comparison values with two boxes. Baseline: a baseline is a solution that you already have, with the field Name of the baseline and the button Store this candidate as the baseline. Reference solution: a solution or a value that is already known, with the fields Reference objective value and Name of the reference and the button Store this candidate as the reference solution." />
+          <img src="./docs-img/comparison-values.png" alt="The section Comparison values of the knapsack example with two boxes. Baseline: a solution that you already have, stored as Greedy by value per kg with its list of zeros and ones, the buttons Remove the Baseline and Store This Candidate as the Baseline. Reference solution: a solution or a value that is already known, stored as a list of zeros and ones, with the fields Reference objective value and Name of the reference, set to Dynamic programming, and the button Store This Candidate as the Reference Solution." />
           <figcaption>The two comparison values, under the candidate test: "Baseline" and "Reference solution".</figcaption>
         </figure>
         <ul>
           <li>
             <strong>The baseline</strong> is the solution you use now: the present settings of a machine, the route a planner drew by
-            hand, or the output of a simple rule. Enter it as a candidate, give it a name, and press "Store this candidate as the
-            baseline". A result then says how much better or worse it is than what you do today.
+            hand, or the output of a simple rule. Enter it as a candidate, give it a name, and press "Store This Candidate as the
+            Baseline". A result then says how much better or worse it is than what you do today.
           </li>
           <li>
             <strong>The reference solution</strong> is an answer that is already known: the best value a problem can reach, or the best
-            value published for it. Type a "Reference objective value", or enter a known solution as a candidate and press "Store this
-            candidate as the reference solution". A result then says how far it is from that answer.
+            value published for it. Type a "Reference objective value", or enter a known solution as a candidate and press "Store This
+            Candidate as the Reference Solution". A result then says how far it is from that answer.
           </li>
         </ul>
         <p>Several worked examples carry both kinds:</p>
         <ul>
+          <li>"0/1 knapsack" has the baseline "Greedy by value per kg", which goes through the items in the order of their value per kg and takes each one that still fits, and the reference "Dynamic programming", the exact best value, 617 $.</li>
           <li>"Traveling salesman" has the baseline "Nearest-neighbor tour", a route that always goes to the closest city not yet visited. With seed 1 the result of the example is 488.45 km against 630.84 km, which the result words as "22.6% lower, which is better".</li>
           <li>"Calibration line fit" has the baseline "Current settings" and the reference "Least-squares line", the exact answer of this problem. The solver reaches it: "None: the two values agree".</li>
           <li>"Economic dispatch" has the reference "Best known cost", 15,449.9 $/h, which is published for this test system.</li>
         </ul>
         <figure class="drawing">
-          <img src="./docs-img/result-tsp.png" alt="The result of the example Traveling salesman. Objective, minimized: 488.45 km. Baseline, Nearest-neighbor tour: 630.84 km. Difference from the baseline: minus 142.39 km, 22.6% lower, which is better. Evaluations: 50,000 of 50,000. The solution is a list of 30 positions. A map shows the round trip through 30 numbered points, and a chart shows the best value falling from about 1,150 km to 488 km." />
+          <img src="./docs-img/result-tsp.png" alt="The page of a run of the example Traveling salesman. Objective, minimized: 488.45 km. Baseline, Nearest-neighbor tour: 630.84 km. Difference from the baseline: minus 142.39 km, 22.6% lower, which is better. Evaluations: 50,000 of 50,000. The solution is a list of 30 positions. A map shows the round trip through 30 numbered points, and a chart shows the best value falling from about 1,150 km to 488 km." />
           <figcaption>A result beside its baseline, in the example "Traveling salesman".</figcaption>
         </figure>
 
-        <h3 id="learned">What you learned</h3>
+        <h3 id="learned">What You Learned</h3>
         <ul>
           <li>A drawing shows a solution as a route, several routes, a fitted line or chosen items, in the candidate test and in every result.</li>
-          <li>"Test a candidate" evaluates one solution by hand and finds mistakes of the model before a run.</li>
+          <li>"Test a Candidate" evaluates one solution by hand and finds mistakes of the model before a run.</li>
           <li>The baseline is what you do today, and the reference solution is an answer that is already known. Results are compared with both.</li>
         </ul>
         <p>The problem is now defined and checked. Next, <a href="./docs/solvers/">chapter 13</a> chooses a solver for it.</p>

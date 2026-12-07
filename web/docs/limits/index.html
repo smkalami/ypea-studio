@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="The limits of YPEA Studio and what stays on your computer: storage in the browser, the size of data, the language, time limits, one objective, and the browsers it is checked in." />
+    <meta name="description" content="The limits of YPEA Studio and what stays on your computer: storage in the browser, the size of data, the language, time limits, and the browsers it is checked in." />
     %DOCS_HEAD%
   </head>
   <body>
@@ -14,7 +14,7 @@
           the app with their numbers, and ends with what metaheuristics themselves cannot promise.
         </p>
 
-        <h3 id="private">What stays on your computer</h3>
+        <h3 id="private">What Stays on Your Computer</h3>
         <p>
           Everything. Your browser downloads the app from this site, and from then on all the work happens inside the browser. Nothing
           you type, import or compute is sent anywhere. There are no accounts and nothing to install.
@@ -22,11 +22,11 @@
         <ul>
           <li>Your projects and their results are kept in the storage of this browser, on this computer, and nowhere else.</li>
           <li>Changes are saved as you work. The header of an open project says "Saved in this browser" when the last change is stored.</li>
-          <li>Another browser or another computer does not see your projects. To move one, download its file and open it there (<a href="./docs/export/#project">chapter 16</a>).</li>
+          <li>Another browser or another computer does not see your projects. To move one, download its file and open it there (<a href="./docs/export/#project">chapter 17</a>).</li>
           <li>Every report, script, table and picture is made in the browser and saved to your computer.</li>
         </ul>
 
-        <h3 id="backup">Keep a copy</h3>
+        <h3 id="backup">Keep a Copy</h3>
         <p>
           Clearing the data of the browser deletes your projects, and the app cannot bring them back. Storage also belongs to the
           address of the site, so projects stored under one address do not show under another. Download a copy of what you care
@@ -39,13 +39,13 @@
         </ul>
         <p>Inside a project, the last 100 changes can be undone and redone.</p>
 
-        <h3 id="limits">Limits of the app</h3>
+        <h3 id="limits">Limits of the App</h3>
         <div class="table-box">
           <table class="table">
             <thead><tr><th>Limit</th><th>Value</th></tr></thead>
             <tbody>
               <tr><th>Data of a project</th><td>At most 200,000 values</td></tr>
-              <tr><th>Objectives</th><td>One for each project</td></tr>
+              <tr><th>Hypervolume</th><td>Given for 2 and 3 objectives only (<a href="./docs/objectives/#indicators">chapter 16</a>)</td></tr>
               <tr><th>Budget</th><td>Counted in evaluations, not in seconds. A run has no time limit, only "Cancel".</td></tr>
               <tr><th>A check of the project or a candidate test</th><td>Stopped after 5 seconds</td></tr>
               <tr><th>A <code>while</code> loop</th><td>Stopped with an error after 10 million rounds</td></tr>
@@ -61,21 +61,21 @@
           <li><strong>Browsers.</strong> The app is checked in Google Chrome, Microsoft Edge and Mozilla Firefox on a desktop computer. It has not been checked in Safari yet. The layout adapts to a narrow window, but there is no separate design for phones.</li>
         </ul>
 
-        <h3 id="method">Limits of the method</h3>
+        <h3 id="method">Limits of the Method</h3>
         <ul>
           <li><strong>A good answer, not a proof.</strong> Metaheuristics search well and often find very good solutions, but they do not prove that a solution is the best one possible.</li>
-          <li><strong>One run is one sample.</strong> Use "Compare over many runs" before you rely on a number (<a href="./docs/compare/">chapter 15</a>).</li>
+          <li><strong>One run is one sample.</strong> Use an experiment over many runs before you rely on a number (<a href="./docs/compare/">chapter 15</a>).</li>
           <li><strong>The model is yours.</strong> The app checks that your text can be computed, not that it describes your real problem. Test candidates that you can check by hand (<a href="./docs/candidate/#why">chapter 12</a>).</li>
-          <li><strong>No conclusion is drawn for you.</strong> A comparison describes the runs. It names no winner and makes no statistical test.</li>
+          <li><strong>No conclusion is drawn for you.</strong> An experiment describes the runs and names no winner. Its optional statistical test is evidence, not a verdict.</li>
         </ul>
 
-        <h3 id="learned">What you learned</h3>
+        <h3 id="learned">What You Learned</h3>
         <ul>
           <li>All work stays in your browser, and a downloaded project file is the only backup.</li>
           <li>The app has clear limits on data size, on time for checks, and on the language.</li>
           <li>A result of a metaheuristic is evidence, not a proof.</li>
         </ul>
-        <p>Next, <a href="./docs/ecosystem/">chapter 20</a> places Studio among the other members of the YPEA family.</p>
+        <p>Next, <a href="./docs/ecosystem/">chapter 21</a> places Studio among the other members of the YPEA family.</p>
 
           %DOCS_BOTTOM%
   </body>

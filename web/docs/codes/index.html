@@ -15,7 +15,7 @@
           of variable (GRASP and the ant colony solvers, which build discrete solutions, are the exceptions). The idea that makes this possible comes from the <code>ypea</code> package, and this chapter explains it.
         </p>
 
-        <h3 id="idea">One search space for all types</h3>
+        <h3 id="idea">One Search Space for All Types</h3>
         <p>
           The solver never sees your variables. It searches lists of plain numbers between 0 and 1, called <em>codes</em>. Each type of
           variable has a rule that turns codes into one of its own values. This is <em>decoding</em>. To evaluate a candidate, Studio
@@ -67,7 +67,7 @@
           <figcaption>Yes or no values: the codes 0.70 and 0.90 give 1, and the other three give 0.</figcaption>
         </figure>
 
-        <h3 id="orderings">Orderings and selections</h3>
+        <h3 id="orderings">Orderings and Selections</h3>
         <p>
           An ordering of <math><mi>n</mi></math> items has <math><mi>n</mi></math> codes, one for each item. The items are sorted by their codes, smallest
           first, and that order is the value. Only the ranks of the codes count, not their sizes. Two equal codes keep the order of
@@ -106,7 +106,7 @@
           <figcaption>The same two groups as a table: every column holds exactly one 1.</figcaption>
         </figure>
 
-        <h3 id="shares">Shares of a total</h3>
+        <h3 id="shares">Shares of a Total</h3>
         <p>Amounts that add up to a total <math><mi>T</mi></math> are the codes, each divided by their sum and multiplied by the total:</p>
         <math display="block" tabindex="0"><mrow><msub><mi>x</mi><mi>i</mi></msub><mo>=</mo><mi>T</mi><mfrac><msub><mi>u</mi><mi>i</mi></msub><mrow><munder><mo>∑</mo><mi>j</mi></munder><msub><mi>u</mi><mi>j</mi></msub></mrow></mfrac></mrow></math>
         <figure class="drawing">
@@ -115,7 +115,7 @@
         </figure>
         <p>In a table with row totals, the same rule is applied to each row, and with column totals to each column.</p>
 
-        <h3 id="count">How many codes a project has</h3>
+        <h3 id="count">How Many Codes a Project Has</h3>
         <div class="table-box">
           <table class="table">
             <thead><tr><th>Type</th><th>Codes</th></tr></thead>
@@ -134,7 +134,7 @@
           codes, moving a variable up or down in its list changes what a seeded run does.
         </p>
 
-        <h3 id="native">Codes or the values themselves</h3>
+        <h3 id="native">Codes or the Values Themselves</h3>
         <p>
           Codes make every solver usable on every type. They are not always the best way. In an ordering, a small change of one code
           can move one item a long way, and mixing the codes of two good routes does not have to give a route that looks like either.
@@ -150,7 +150,7 @@
           values themselves. <a href="./docs/solvers/">Chapter 13</a> comes back to this choice.
         </p>
 
-        <h3 id="learned">What you learned</h3>
+        <h3 id="learned">What You Learned</h3>
         <ul>
           <li>A solver searches codes between 0 and 1, and each type of variable decodes them into its own values.</li>
           <li>Numbers are scaled or put into equal bins. Orderings, selections and groups come from sorting the codes. Shares come from dividing by the sum.</li>

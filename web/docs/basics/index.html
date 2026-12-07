@@ -15,7 +15,7 @@
           different tasks one common form. The rest of the book, and the whole app, is built on that form.
         </p>
 
-        <h3 id="three-questions">Three questions</h3>
+        <h3 id="three-questions">Three Questions</h3>
         <p>To hand a problem to a computer, you answer three questions.</p>
         <ul>
           <li><strong>What may change?</strong> These are the <em>variables</em>: the decisions that are still open.</li>
@@ -35,7 +35,7 @@
         </ul>
         <p>This is the worked example "0/1 knapsack". <a href="./#/example/knapsack">Open this example in Studio</a> to see the same four parts on the screen.</p>
 
-        <h3 id="search-space">Candidates and the search space</h3>
+        <h3 id="search-space">Candidates and the Search Space</h3>
         <p>
           One complete set of values for all variables is a <em>candidate solution</em>, or candidate for short. For the bag, a candidate
           is one list of 20 zeros and ones. The set of all candidates is the <em>search space</em>. It is usually far too large to try one
@@ -53,7 +53,7 @@
           <a href="./docs/search/">Chapter 4</a> explains how.
         </p>
 
-        <h3 id="the-problem-in-symbols">The problem in symbols</h3>
+        <h3 id="the-problem-in-symbols">The Problem in Symbols</h3>
         <p>
           Write all variables together as <math><mi>x</mi></math>, the objective as <math><mrow><mi>f</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo></mrow></math>, the left side of constraint
           <math><mi>i</mi></math> as <math><mrow><msub><mi>g</mi><mi>i</mi></msub><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo></mrow></math> and its limit as <math><msub><mi>b</mi><mi>i</mi></msub></math>. A problem
@@ -71,7 +71,7 @@
           comparison of each constraint.
         </p>
 
-        <h3 id="knapsack">The bag in symbols and in Studio</h3>
+        <h3 id="knapsack">The Bag in Symbols and in Studio</h3>
         <p>
           The 20 items have the values <math><msub><mi>v</mi><mi>i</mi></msub></math> and the weights <math><msub><mi>w</mi><mi>i</mi></msub></math>. The
           variable <math><msub><mi>x</mi><mi>i</mi></msub></math> is 1 when item <math><mi>i</mi></math> is taken and 0 when it is left:
@@ -88,11 +88,11 @@ sum(weight * take) &lt;= 50   # the constraint</pre>
           because arithmetic on a list works on every element of the list.
         </p>
         <figure class="drawing">
-          <img src="./docs-img/objective.png" alt="The Objective part of the knapsack project in Studio. The goal is Maximize, the unit is the dollar sign, and the expression is sum(value * take). Below it the app says: Checked: this gives one number." />
+          <img src="./docs-img/objective.png" alt="The page Objective of the knapsack project in Studio. The goal is Maximize, the unit is the dollar sign, and the expression is sum(value * take). Below it the app says: Checked: this gives one number." />
           <figcaption>The objective of the bag in Studio. The app checks the expression as you type and says what it gives.</figcaption>
         </figure>
 
-        <h3 id="good-not-proven">A good answer, not a proven one</h3>
+        <h3 id="good-not-proven">A Good Answer, Not a Proven One</h3>
         <p>
           Some problems have a special structure, and exact methods can prove that a solution is the best one. Fitting a straight line
           by least squares is such a problem. Many real problems have no such structure: the objective comes from a simulation, the
@@ -105,16 +105,16 @@ sum(weight * take) &lt;= 50   # the constraint</pre>
           the solution you use today. A result is then read against something you trust.
         </p>
 
-        <h3 id="from-a-problem-to-a-result">From a problem to a result</h3>
-        <p>The work has three steps, and the sidebar of the app numbers them the same way.</p>
+        <h3 id="from-a-problem-to-a-result">From a Problem to a Result</h3>
+        <p>The work has three steps, and the Project Explorer of the app lists them in the same order.</p>
         <ul>
-          <li><strong>1. Define the problem</strong> once: variables, data, objective and constraints, with functions in Python where a formula is not enough. Test one candidate by hand to see that the problem says what you mean.</li>
-          <li><strong>2. Solve it</strong> with one solver, then with as many others as you like. Each keeps its own result.</li>
-          <li><strong>3. Read the results</strong>: all solvers in one table, the comparison over many runs, and the export as a report, as data, or as a Python script that runs the same problem with the <code>ypea</code> package.</li>
+          <li><strong>Define the problem</strong> once: variables, data, objective and constraints, with functions in Python where a formula is not enough. Test one candidate by hand to see that the problem says what you mean.</li>
+          <li><strong>Solve it</strong> with one solver, then with as many others as you like. Each keeps its own runs.</li>
+          <li><strong>Read the results</strong>: every run in one list, experiments over many runs, and the export as a report, as data, or as a Python script that runs the same problem with the <code>ypea</code> package.</li>
         </ul>
         <p>"Define the problem once, solve it with many methods" is the idea behind YPEA and behind Studio.</p>
 
-        <h3 id="learned">What you learned</h3>
+        <h3 id="learned">What You Learned</h3>
         <ul>
           <li>An optimization problem has variables, one objective with a direction, and constraints. Data are the numbers that stay fixed.</li>
           <li>A candidate is one complete set of values. The search space holds all candidates and is usually too large to try in full.</li>

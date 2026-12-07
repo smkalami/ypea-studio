@@ -414,7 +414,7 @@ async function check(browser, prefix) {
   // every page that the build wrote is in the contents
   const built = ["docs/", ...(await readdir(join(fileURLToPath(dist), "docs"), { withFileTypes: true })).filter((entry) => entry.isDirectory() && existsSync(join(fileURLToPath(dist), "docs", entry.name, "index.html"))).map((entry) => `docs/${entry.name}/`)];
   assert.deepEqual([...pages].sort(), built.sort());
-  assert.ok(pages.length >= 21, "the book has its cover and 20 chapters");
+  assert.ok(pages.length >= 23, "the book has its cover and 22 chapters");
   for (const file of pages) {
     const text = await (await fetch(`${site.url}${file}`)).text();
     assert.doesNotMatch(text, /%[A-Z_]+%/, `no placeholder is left in ${file}`);
@@ -479,7 +479,7 @@ async function check(browser, prefix) {
   await page.keyboard.press("Enter");
   await page.getByRole("menuitem", { name: "Documentation", exact: true }).focus();
   await page.keyboard.press("Enter");
-  await page.locator("#page-title", { hasText: "Start here" }).waitFor();
+  await page.locator("#page-title", { hasText: "Start Here" }).waitFor();
   assert.equal(new URL(page.url()).pathname, `${prefix}docs/`);
   assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");

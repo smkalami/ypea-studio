@@ -1,16 +1,18 @@
-// Takes every picture of the app that the documentation shows, from a running dev server, in the
-// light theme, into public/docs-img/:
+// Takes every picture of the app that the documentation shows, from a running server of the app (the dev server,
+// or a server of the built app in dist/), in the light theme, into public/docs-img/:
 //   node scripts/shot-docs.mjs [address]
-// It also checks the numbers that the documentation quotes, so a change of the app or of an
-// example that makes the text wrong stops this script.
+// It also checks the numbers that the documentation quotes, so a change of the app or of an example that makes
+// the text wrong stops this script. With DUMP=<file>, it also writes the text of each pictured page to that file.
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 const address = process.argv[2] ?? "http://localhost:5173/";
 const folder = fileURLToPath(new URL("../public/docs-img/", import.meta.url));
 mkdirSync(folder, { recursive: true });
+const dump = process.env.DUMP;
+if (dump) writeFileSync(dump, "");
 
 // A tall window, so that a part of the page is pictured whole and nothing that sticks to the top lies over it.
 const TALL = { width: 1200, height: 4200 }, WINDOW = { width: 1360, height: 800 };
@@ -20,16 +22,23 @@ try {
   const context = await browser.newContext({ viewport: TALL, colorScheme: "light" });
   const page = await context.newPage();
   page.on("pageerror", (error) => errors.push(error.message));
-  const settle = () => page.waitForTimeout(700);
+  const settle = async () => {
+    // no focus halo in a picture: the focus that a new page puts on its heading is taken away
+    await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+    await page.waitForTimeout(700);
+  };
   const file = (name) => `${folder}${name}.png`;
-  /** From the top of one element to the bottom of another, as wide as the first, with a little room around. */
+  const note = async (name, locator) => dump && appendFileSync(dump, `\n\n===== ${name}\n${await locator.innerText()}`);
+  /** From the top of one element to the bottom of another, as wide as the wider of the two, with a little room around. */
   const between = async (name, first, last, room = 12) => {
     await settle();
     const a = await first.boundingBox(), b = await last.boundingBox();
-    await page.screenshot({ path: file(name), clip: { x: Math.max(a.x - room, 0), y: a.y - room, width: a.width + 2 * room, height: b.y + b.height - a.y + 2 * room } });
+    const left = Math.max(Math.min(a.x, b.x) - room, 0), right = Math.max(a.x + a.width, b.x + b.width) + room;
+    await page.screenshot({ path: file(name), clip: { x: left, y: Math.max(a.y - room, 0), width: right - left, height: b.y + b.height - a.y + 2 * room } });
+    await note(name, first);
   };
   /** One element of the page. */
-  const crop = (name, locator) => between(name, locator, locator);
+  const crop = (name, locator, room) => between(name, locator, locator, room);
   /** The window as a visitor sees it. */
   const whole = async (name) => {
     await page.setViewportSize(WINDOW);
@@ -38,9 +47,11 @@ try {
     await page.screenshot({ path: file(name) });
     await page.setViewportSize(TALL);
   };
-  const side = (name) => page.locator(".workspace > .sidebar").getByRole("button", { name });
+  const side = (name) => page.locator(".workspace > .sidebar").getByRole("treeitem", { name }).first();
   const button = (name) => page.getByRole("button", { name });
   const panel = page.locator(".panel");
+  const dialog = page.locator("dialog[open]");
+  const heading = (name) => panel.getByRole("heading", { name, exact: true });
   const example = async (id) => {
     await page.goto(new URL(`#/example/${id}`, address).href);
     await page.locator(".runbar").waitFor();
@@ -49,33 +60,48 @@ try {
     await button(/^Run$/).click();
     await page.locator(".runbar").getByText("Run finished.").waitFor({ timeout: 300000 });
   };
-  const result = page.locator(".result");
-  const pictureOfResult = (name) => between(name, result.locator("h3"), result.locator(".figures, .table-box").last());
+  const result = page.locator(".result").first();
+  const text = async (locator) => (await locator.innerText()).replace(/\s+/g, " ");
 
   // the start page
   await page.goto(address);
   await button("0/1 knapsack").waitFor();
   await whole("start");
+  // the New Problem dialog of the traveling salesman, and the gallery of benchmark functions
+  await page.locator(".problem-types").getByRole("button", { name: /^Traveling Salesman/ }).click();
+  await crop("new-problem", dialog, 0); // a dialog without the page behind it
+  await page.keyboard.press("Escape");
+  await between("benchmarks", page.locator("#benchmarks-heading"), button("Show All 26 Functions"));
 
   // 0/1 knapsack: the project of the chapter "A first project"
   await example("knapsack");
-  await whole("solver-page");
-  await side(/^Variables/).click();
   await whole("workspace");
-  await between("sidebar", page.locator(".workspace > .sidebar .nav-group").first(), side(/^Export and share/), 8);
-  await crop("data", page.locator("#part-data"));
-  await crop("objective", page.locator("#part-objective"));
-  await crop("constraints", page.locator("#part-constraints"));
-  await button("Add a variable").click();
-  await crop("add-variable", page.locator("dialog[open]"));
+  await between("sidebar", page.locator(".workspace > .sidebar .nav-group").first(), side(/^Export and Share/), 8);
+  await page.setViewportSize(WINDOW);
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Project", exact: true }).click();
+  await between("menu-bar", page.locator("header").first(), page.getByRole("menu").first(), 0);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize(TALL);
+  await side(/^items/).click();
+  await heading("items").or(panel.locator("h3").first()).first().waitFor();
+  await between("data", panel.locator("h3").first(), panel.locator("table").first());
+  await side(/^Total weight/).click();
+  await between("constraints", panel.locator("h3").first(), panel.getByText(/^Clear the box to turn the constraint off/));
+  await side(/^Objective/).click();
+  await crop("objective", panel.locator("section").first());
+  await side(/^Variables/).click();
+  await button("Add Variable").click();
+  await crop("add-variable", dialog, 0);
   await page.keyboard.press("Escape");
 
-  await side(/^Test a candidate/).click();
+  await side(/^Test a Candidate/).click();
+  // the form starts with the baseline, so the boxes are cleared first
+  for (let n = 0; n < 20; n++) await page.getByRole("checkbox", { name: String(n), exact: true }).uncheck();
   const test = async (positions) => {
     for (const n of positions) await page.getByRole("checkbox", { name: String(n), exact: true }).check();
-    await button("Test this candidate").click();
+    await button("Test This Candidate").click();
     await settle();
-    return (await page.locator(".tested").innerText()).replace(/\s+/g, " ");
+    return text(page.locator(".tested"));
   };
   let said = await test([0, 2, 4]);
   assert.match(said, /231 \$/);
@@ -87,82 +113,132 @@ try {
   await between("candidate", panel.locator("h3").first(), page.locator(".tested"));
   await crop("comparison-values", page.locator(".pair"));
 
-  await side(/^Quick run/).click();
-  await between("solver", panel.locator(".section-head"), panel.getByRole("button", { name: "Reset to the defaults of the solver" }));
-  await button("Browse the solvers").click();
-  await crop("choose-solver", page.locator("dialog[open]"));
+  await side(/^GA 1/).click();
+  await whole("solver-page");
+  await between("solver", panel.locator("h3").first(), panel.getByRole("heading", { name: /^Settings of/ }).locator("xpath=following::table[1]"));
+  await button("Browse Algorithms").click();
+  await between("choose-solver", dialog, dialog.getByRole("button", { name: /^Particle Swarm Optimization/ }), 0);
   await page.keyboard.press("Escape");
   await run();
-  assert.match(await result.innerText(), /617 \$/);
-  assert.match((await page.locator(".runbar").innerText()).replace(/\s+/g, " "), /Quick run: Genetic Algorithm, 20,000 evaluations, seed 1/);
-  await crop("runbar", page.locator(".runbar"));
-  await pictureOfResult("result");
-  await crop("history", result.locator(".figures figure").last());
-  await crop("result-note", result.locator(".inset.row"));
+  assert.match(await text(page.locator(".runbar")), /GA 1: Genetic Algorithm, 20,000 evaluations, seed 1/);
+  if (dump) appendFileSync(dump, `
 
-  // a second solver for the same problem, then all results and the comparison
-  await side(/^Add a solver/).click();
-  await button("Browse the solvers").click();
-  await page.locator("dialog[open]").getByRole("button", { name: /^Simulated Annealing/ }).click();
-  await page.getByLabel("Name of the experiment").fill("Annealing");
+===== address after the run: ${page.url()}`);
+  await side(/^GA 1/).click();
+  await crop("runbar", page.locator(".runbar"));
+  assert.equal(await page.locator(".runbar").getByRole("button", { name: "Run", exact: true }).count(), 1, "the run bar of a solver's page has Run");
+  // the run's own page holds the full result
+  await side(/^Run 1/).click();
+  await result.waitFor();
+  const first = await text(result);
+  for (const quoted of ["617 $", "Greedy by value per kg", "605 $", "12 $", "Dynamic programming", "None: the two values agree"]) assert.ok(first.includes(quoted), quoted);
+  await between("result", result.locator("h3, h4").first(), result.locator(".figures").first());
+  await crop("history", result.locator(".figures figure").last());
+  await crop("result-note", result.locator(".inset.row").first());
+
+  // a second solver for the same problem, the runs, and an experiment of both
+  await side(/^Add Solver/).click();
+  await button("Browse Algorithms").click();
+  await dialog.getByRole("button", { name: /Simulated Annealing/ }).first().click();
   await run();
-  await side(/^All results/).click();
-  // the chapters quote these numbers, so a change of them must stop the script
-  assert.match(await panel.innerText(), /605 \$/);
-  await crop("all-results", panel);
-  await side(/^Compare over many runs/).click();
-  for (const box of await panel.locator(".check-list").first().getByRole("checkbox").all()) await box.check();
-  await between("compare-setup", panel.locator("h3").first(), button("Run the comparison"));
-  await button("Run the comparison").click();
-  await page.getByText("Comparison finished.").waitFor({ timeout: 600000 });
+  assert.match(await text(page.locator(".runbar")), /Objective 605 \$/);
+  await side(/^Runs/).click();
+  await crop("runs", panel);
+  await side(/^Experiments/).click();
+  await between("compare-setup", panel.locator("h3").first(), panel.getByText(/^The runs go on in the background/));
+  await button("Run Experiment").click();
   const comparison = page.locator(".comparison");
-  for (const quoted of ["610.5 $", "589 to 617 $", "585 $", "538.75 to 591.5 $", "605 $"]) assert.ok((await comparison.innerText()).includes(quoted), quoted);
-  await between("compare", comparison.locator("h3"), comparison.locator(".figures"));
-  await comparison.locator("details summary").click();
-  await crop("compare-seeds", comparison.locator("details"));
-  await side(/^Export and share/).click();
-  await between("export-project", panel.locator("h3").first(), button("Project with Results"));
-  await between("export-files", panel.getByRole("heading", { name: "Report" }), panel.locator("section > :last-child, :scope > :last-child").last());
+  await comparison.locator("table tbody tr").first().waitFor({ timeout: 600000 });
+  await settle();
+  const summary = await text(comparison);
+  await note("experiment", comparison);
+  for (const quoted of ["10 of 10", "610.5", "589 to 617", "585", "538.75 to 591.5", "605"]) assert.ok(summary.includes(quoted), quoted);
+  await between("compare", comparison.getByRole("heading", { name: "Descriptive Statistics" }), comparison.locator("figure").first());
+  const tests = comparison.locator("details").filter({ has: page.locator("summary", { hasText: "Statistical Tests" }) });
+  await tests.locator("summary").click();
+  assert.match(await text(tests), /SA 1 10 17\.5 0\.0147/);
+  await crop("statistical-tests", tests);
+  await tests.locator("summary").click();
+  const ran = comparison.locator("details").filter({ has: page.locator("summary", { hasText: "What ran" }) });
+  await ran.locator("summary").click();
+  await crop("compare-seeds", ran);
+  await side(/^Export and Share/).click();
+  await crop("export", panel);
 
   // the objective as Python code: the switch writes a function of the project
   await side(/^Objective/).click();
-  await page.locator("#part-objective").getByText("Python code").click();
-  await crop("objective-code", page.locator("#part-objective"));
+  await panel.getByText("Python code").first().click();
+  await crop("objective-code", panel.locator("section").first());
 
-  // Traveling salesman: the drawing, and a result beside its baseline
+  // Traveling salesman: the data, the drawing, a result beside its baseline, Try It and the snippets
   await example("tsp");
-  await side(/^Data/).click();
-  await crop("data-matrix", page.locator("#part-data"));
-  await side(/^Solution visualization/).click();
-  await crop("drawing", page.locator("#part-view"));
+  await side(/^distance/).click();
+  await between("data-matrix", panel.locator("h3").first(), panel.locator("table").first());
+  await side(/^Solution Visualization/).click();
+  await crop("drawing", panel);
+  await side(/^SA 1/).click();
   await run();
-  for (const quoted of ["488.45 km", "630.84 km", "22.6% lower"]) assert.ok((await result.innerText()).includes(quoted), quoted);
-  await pictureOfResult("result-tsp");
+  await side(/^Run 1/).click();
+  await result.waitFor();
+  for (const quoted of ["488.45 km", "630.84 km", "22.6% lower"]) assert.ok((await text(result)).includes(quoted), quoted);
+  await between("result-tsp", result.locator("h3, h4").first(), result.locator(".figures").first());
   await crop("route", result.locator(".figures figure").first());
+  await side(/^Functions/).click();
+  const tryIt = panel.locator("section", { has: page.locator("#try-heading") });
+  await tryIt.locator(".cm-content").click();
+  await page.keyboard.type("distance[route, ops.roll(route, -1)]");
+  await tryIt.getByRole("button", { name: "Evaluate" }).click();
+  await tryIt.locator("figure").first().waitFor();
+  await crop("try-it", tryIt);
+  await side(/^Objective/).click();
+  await button("Insert Snippet").first().click();
+  await between("snippets", dialog, dialog.getByText(/^Use it as path_length/), 0);
+  await page.keyboard.press("Escape");
 
-  // Vehicle routing: functions, the guide to the language, and several routes
+  // Vehicle routing: functions, and several routes
   await example("vrp");
   await side(/^Functions/).click();
-  await crop("functions", page.locator("#part-functions"));
-  await page.locator("#part-functions").getByRole("button", { name: "What can I write?" }).click();
-  await page.locator("dialog[open] summary", { hasText: "Loops" }).click();
-  await crop("language", page.locator("dialog[open]"));
-  await page.keyboard.press("Escape");
+  await crop("functions", panel.locator(".code-editor").first());
+  await side(/^SA 1/).click();
   await run();
+  await side(/^Run 1/).click();
+  await result.waitFor();
   await crop("routes", result.locator(".figures figure").first());
 
   // Calibration line fit: a fitted line, with a baseline and a reference solution
   await example("linefit");
   await side(/^Variables/).click();
-  await crop("variables-linefit", page.locator("#part-variables"));
+  await crop("variables-linefit", panel);
+  await side(/^NM 1|^Nelder/).click();
   await run();
-  assert.ok((await result.innerText()).includes("9.96729"));
-  await pictureOfResult("result-linefit");
+  await side(/^Run 1/).click();
+  await result.waitFor();
+  assert.ok((await text(result)).includes("9.96729"));
+  await between("result-linefit", result.locator("h3, h4").first(), result.locator(".figures").first());
 
   // Economic dispatch: an "equal to" constraint with a tolerance
   await example("dispatch");
-  await side(/^Constraints/).click();
-  await between("tolerance", page.locator("#part-constraints h3"), page.locator("#part-constraints").getByText(/The two sides may differ/).first());
+  await side(/^Power balance/).click();
+  await between("tolerance", panel.locator("h3").first(), panel.getByText(/^Clear the box to turn the constraint off/));
+
+  // PID tuning: the details of a solution
+  await example("pid");
+  await page.locator(".workspace > .sidebar").getByRole("treeitem").filter({ hasText: /^L-?SHADE 1/ }).first().click();
+  await run();
+  await side(/^Run 1/).click();
+  const details = page.getByRole("heading", { name: "Details", exact: true });
+  await details.waitFor();
+  await between("details", details, result.getByText(/^Step response, one value every/).last());
+
+  // ZDT1 with NSGA-II: a front and its indicators
+  await page.goto(address);
+  await page.getByRole("button", { name: /^ZDT1/ }).first().click();
+  await page.locator(".runbar").waitFor();
+  await page.locator(".workspace > .sidebar").getByRole("treeitem").filter({ hasText: /^NSGA-II 1/ }).first().click();
+  await run();
+  await side(/^Run 1/).click();
+  await page.getByRole("heading", { name: "Quality Indicators" }).waitFor();
+  await between("front", result.getByRole("heading", { name: "Front", exact: true }), result.getByText(/^One value per objective/));
 
   await context.close();
   if (errors.length) throw new Error(`page errors: ${errors.join(" | ")}`);

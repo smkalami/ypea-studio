@@ -15,11 +15,11 @@
           eleven types, the same ones as the <code>ypea</code> package. This chapter goes through them in four families.
         </p>
         <figure class="drawing">
-          <img src="./docs-img/add-variable.png" alt="The dialog What are you deciding? with eleven cards: A number in a range, A whole number, Yes or no for each item, An order of items, Which items to pick as a list, Which items to pick as yes or no, Items in ordered groups, Items in groups without order, Amounts that add up to a total, A table whose rows add up to a total, and A table whose columns add up to a total. Each card has a short example and the name of its class in ypea." />
-          <figcaption>"Add a variable" asks what you are deciding. Each card gives an everyday example and, in code letters, the name of the type in the <code>ypea</code> package.</figcaption>
+          <img src="./docs-img/add-variable.png" alt="The dialog What are you deciding? with eleven cards in three groups. Numbers: Real, Integer and Binary. Orders, selections and groups: Permutation, Selection, Binary Selection, Partition and Binary Partition. Amounts with a fixed total: Fixed Sum, Fixed Row Sum and Fixed Column Sum. Each card has the name of the type in ypea, a plain description such as A number in a range, and an everyday example." />
+          <figcaption>"Add Variable" asks what you are deciding. Each card gives the name of the type in the <code>ypea</code> package, a plain description and an everyday example.</figcaption>
         </figure>
 
-        <h3 id="why">Why the type matters</h3>
+        <h3 id="why">Why the Type Matters</h3>
         <p>
           Think of a route through 30 cities. You could describe it with 30 whole numbers from 0 to 29, one for each stop. But then most
           candidates are nonsense: a city appears twice and another is missing. You would need constraints to forbid them, and the
@@ -32,7 +32,7 @@
           left.
         </p>
 
-        <h3 id="numbers">Numbers within limits</h3>
+        <h3 id="numbers">Numbers Within Limits</h3>
         <p>Three types hold plain numbers. Each can be one number, a list, or a table, which the form calls the "Shape".</p>
         <div class="table-box">
           <table class="table">
@@ -54,7 +54,7 @@
         </p>
         <math display="block" tabindex="0"><mrow><mi>x</mi><mo>=</mo><mo stretchy="false">(</mo><msub><mi>x</mi><mn>0</mn></msub><mo>,</mo><mo>…</mo><mo>,</mo><msub><mi>x</mi><mrow><mi>n</mi><mo>−</mo><mn>1</mn></mrow></msub><mo stretchy="false">)</mo><mo>,</mo><mspace width="1.5em"/><msub><mi>l</mi><mi>i</mi></msub><mo>≤</mo><msub><mi>x</mi><mi>i</mi></msub><mo>≤</mo><msub><mi>h</mi><mi>i</mi></msub></mrow></math>
 
-        <h3 id="orderings">Orderings and selections</h3>
+        <h3 id="orderings">Orderings and Selections</h3>
         <p>These types arrange or pick items. The items are known by their positions, 0 to <math><mrow><mi>n</mi><mo>−</mo><mn>1</mn></mrow></math>.</p>
         <div class="table-box">
           <table class="table">
@@ -100,7 +100,7 @@
           <figcaption>A value of "Items in ordered groups" drawn as four routes from one depot, in the example "Vehicle routing". <a href="./#/example/vrp">Open this example in Studio</a>.</figcaption>
         </figure>
 
-        <h3 id="shares">Shares of a fixed total</h3>
+        <h3 id="shares">Shares of a Fixed Total</h3>
         <p>Three types hold amounts that are not negative and add up to a total you give.</p>
         <div class="table-box">
           <table class="table">
@@ -119,7 +119,7 @@
           holds by construction. In a table with row totals or column totals, each row or column can have its own total.
         </p>
 
-        <h3 id="choosing">Choosing a type</h3>
+        <h3 id="choosing">Choosing a Type</h3>
         <ul>
           <li><strong>A measure that can take any value in a range:</strong> a number in a range. Examples: "Calibration line fit", "PID tuning", "Economic dispatch".</li>
           <li><strong>A count, or one of a few numbered options:</strong> a whole number. In "Graph coloring" each of 36 squares gets one of 7 colors, numbered 0 to 6.</li>
@@ -133,7 +133,7 @@
           has three single decimal numbers. A candidate is then one value for each variable.
         </p>
 
-        <h3 id="learned">What you learned</h3>
+        <h3 id="learned">What You Learned</h3>
         <ul>
           <li>The type of a variable fixes which values are possible, and a good type removes impossible candidates from the search space.</li>
           <li>Studio has eleven types in four families: numbers within limits, orderings and selections, groups, and shares of a total.</li>

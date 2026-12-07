@@ -3,37 +3,47 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Data and variables in YPEA Studio: importing tables and matrices from CSV files, names and units, adding a variable, its shape, its limits and the order of variables." />
+    <meta name="description" content="Data and variables in YPEA Studio: tables, matrices, vectors and numbers, typed or imported from CSV files, names and units, adding a variable, its shape, its limits and the order of variables." />
     %DOCS_HEAD%
   </head>
   <body>
     <!-- A chapter of the documentation. The build puts the shared frame around it (docs-frame.ts). -->
     %DOCS_TOP%
         <p>
-          A problem in Studio is defined on one page, in parts. This chapter covers the two parts that hold the nouns of the problem:
-          the data, which are the numbers that are given, and the variables, which are the numbers the solver may change. The
-          objective and the constraints of the next chapter are written with their names.
+          A problem in Studio is defined in parts, each on its own page of the Project Explorer. This chapter covers the two parts
+          that hold the nouns of the problem: the data, which are the numbers that are given, and the variables, which are the
+          numbers the solver may change. The objective and the constraints of the next chapter are written with their names.
         </p>
 
-        <h3 id="project">The Project part</h3>
+        <h3 id="project">The Overview</h3>
         <p>
-          The first part holds the name of the project and a description. Both are for people and change nothing in a run. Write
-          in the description what the problem is and where its data come from, as the worked examples do.
+          The Overview holds the name of the project and a description. Both are for people and change nothing in a run. Write
+          in the description what the problem is and where its data come from, as the worked examples do. Under them, a table lists
+          the parts of the project, and "Latest Results" shows the newest run of each solver.
         </p>
 
-        <h3 id="data">Data: tables and matrices</h3>
-        <p>
-          Data are tables of numbers that you import from CSV files, which every spreadsheet program can save. There are two buttons,
-          because a header row changes what a file means.
-        </p>
+        <h3 id="data">Data: Tables, Matrices, Vectors and Numbers</h3>
+        <p>The page "Data" lists the data of the project and offers four kinds:</p>
         <ul>
-          <li><strong>"Import a table"</strong> reads a file whose first row holds the names of the columns. Each column becomes a list, and an expression uses it by the name of the column. The knapsack example has such a table, with the columns <code>weight</code> and <code>value</code>.</li>
-          <li><strong>"Import a matrix"</strong> reads a file of numbers only, without a header row, such as a table of distances between cities. An expression uses it by the name of the table, and reads one element as <code>distance[i, j]</code>.</li>
+          <li><strong>A table</strong> ("New Table") has named columns of the same length. Each column becomes a list, and an expression uses it by the name of the column. The knapsack example has such a table, with the columns <code>weight</code> and <code>value</code>.</li>
+          <li><strong>A matrix</strong> ("New Matrix") is a grid of numbers without names, such as a table of distances between cities. An expression uses it by the name of the table, and reads one element as <code>distance[i, j]</code>. A distance matrix can also be computed from two columns of positions instead of being typed: choose "Distances between positions" under "Values".</li>
+          <li><strong>A vector</strong> ("Add Vector") is one named list of numbers.</li>
+          <li><strong>A number</strong> ("Add Number") is one named constant, such as a capacity, with a unit.</li>
         </ul>
+        <p>
+          Each table has its own page, with its name, the names and units of its columns, and a grid of its values. Select a cell and
+          type a number to replace it. Enter and Tab store it and move on, F2 edits the value, and Escape cancels. Cells copied from a
+          spreadsheet can be pasted, and the table grows to hold them. Buttons add and remove rows and columns, "Download as CSV" saves
+          the values, and "Replace Values from CSV" loads a changed file into the same table.
+        </p>
         <figure class="drawing">
-          <img src="./docs-img/data-matrix.png" alt="The Data part of the example Traveling salesman. Table 0 is named cities and has the columns x and y in km, with a preview of the first 5 of 30 rows. Table 1 is a matrix named distance in km, with a preview of its first rows and columns." />
-          <figcaption>The two kinds of data in the example "Traveling salesman": a table with the named columns <code>x</code> and <code>y</code>, and the matrix <code>distance</code>.</figcaption>
+          <img src="./docs-img/data-matrix.png" alt="The page of the matrix distance of the example Traveling salesman: a matrix of 30 by 30 with the unit km, the choice Values set to Typed, pasted or imported, and a grid of its first rows and columns, with 0 on the diagonal. Below are buttons to add and remove rows and columns, Download as CSV, Previous columns and Next columns, and Replace Values from CSV." />
+          <figcaption>The matrix <code>distance</code> of the example "Traveling salesman". A wide matrix is shown 20 columns at a time.</figcaption>
         </figure>
+        <p>
+          Data also come from CSV files, which every spreadsheet program can save. "Import a table" reads a file whose first row
+          holds the names of the columns, and "Import a matrix" reads a file of numbers only, without a header row.
+        </p>
         <p>What the import accepts:</p>
         <ul>
           <li>The values of a file may be separated by commas, semicolons or tabs.</li>
@@ -42,7 +52,7 @@
           <li>A file imported as a table must start with names. If its first line holds only numbers, the app says so and suggests importing it as a matrix.</li>
         </ul>
         <p>
-          The table takes its name from the file, and names are tidied so that expressions can use them: letters, digits and
+          An imported table takes its name from the file, and names are tidied so that expressions can use them: letters, digits and
           underscores. You can change the names, give each column a unit, and remove a column you do not need. A project holds at most
           200,000 data values.
         </p>
@@ -56,18 +66,25 @@
           first and the last.
         </p>
 
-        <h3 id="add">Adding a variable</h3>
+        <h3 id="add">Adding a Variable</h3>
         <p>
-          "Add a variable" asks "What are you deciding?" and offers the eleven types of <a href="./docs/variable-types/">chapter 2</a>
-          as cards, each with an example and the name of its class in ypea. Choosing a card adds the variable as one compact row.
-          The "Type" list of a row changes the type later, and keeps the name and every field that the new type also has.
+          "Add Variable", on the page "Variables" or in the Project menu, asks "What are you deciding?" and offers the eleven types of
+          <a href="./docs/variable-types/">chapter 2</a> as cards in three groups: numbers, orders, selections and groups, and amounts
+          with a fixed total. Each card shows the name of the type in ypea, such as Real or Permutation, with a plain description and an
+          example. The page "Variables" then lists the variable as one row with its name, type, size, limits and unit, and the row opens
+          the page of the variable. There, "Type" with "Browse Types" changes the type later and keeps the name and every field that
+          the new type also has.
         </p>
         <figure class="drawing">
-          <img src="./docs-img/variables-linefit.png" alt="The Variables part of the example Calibration line fit, with two rows. Variable offset: type A number in a range, shape One number, lowest value minus 10, highest value 10, unit kPa. Variable gain: type A number in a range, shape One number, lowest value 0, highest value 100, unit kPa/V. Below is the button Add a variable." />
+          <img src="./docs-img/add-variable.png" alt="The dialog What are you deciding? Numbers: Real, a number in a range; Integer, a whole number; Binary, yes or no for each item. Orders, selections and groups: Permutation, Selection, Binary Selection, Partition and Binary Partition. Amounts with a fixed total: Fixed Sum, Fixed Row Sum and Fixed Column Sum. Each card has a description and an example." />
+          <figcaption>The eleven types, as "Add Variable" offers them.</figcaption>
+        </figure>
+        <figure class="drawing">
+          <img src="./docs-img/variables-linefit.png" alt="The page Variables of the example Calibration line fit, with two rows. offset: type Real, one number, limits minus 10 to 10, unit kPa. gain: type Real, one number, limits 0 to 100, unit kPa/V. Each row has a grip at its start and two arrow buttons at its end. Below is the button Add Variable." />
           <figcaption>Two variables of the example "Calibration line fit", each a single decimal number with its limits and its unit.</figcaption>
         </figure>
 
-        <h3 id="fields">The fields of a variable</h3>
+        <h3 id="fields">The Fields of a Variable</h3>
         <p>The fields that follow the type depend on it.</p>
         <div class="table-box">
           <table class="table">
@@ -94,7 +111,7 @@
           new rows.
         </p>
 
-        <h3 id="use">Using variables and data in expressions</h3>
+        <h3 id="use">Using Variables and Data in Expressions</h3>
         <p>An expression uses a variable or a column by its name, and a matrix by the name of its table.</p>
         <div class="table-box">
           <table class="table">
@@ -114,18 +131,18 @@
           built-in names. <a href="./docs/functions/">Chapter 11</a> gives the whole language.
         </p>
 
-        <h3 id="order">The order of the variables</h3>
+        <h3 id="order">The Order of the Variables</h3>
         <p>
-          Each item of the list has two arrow buttons that move it up or down. The order matters for one thing only: it is the order
+          Each row of the list has a grip to drag it and two arrow buttons that move it up or down. The order matters for one thing only: it is the order
           of the solver's codes (<a href="./docs/codes/#count">chapter 5</a>). The problem stays the same after a move, but a run
           with the same seed takes another path, so its result can differ.
         </p>
 
-        <h3 id="learned">What you learned</h3>
+        <h3 id="learned">What You Learned</h3>
         <ul>
-          <li>Data come from CSV files, as a table with named columns or as a matrix without a header row. Every cell is a number.</li>
+          <li>Data are tables with named columns, matrices, vectors and numbers. They are typed in a grid, pasted, or imported from CSV files, and every cell is a number.</li>
           <li>Units are labels, and positions start at 0.</li>
-          <li>"Add a variable" offers the eleven types as plain choices, and a variable is one row with a name, a shape or a size, and its limits.</li>
+          <li>"Add Variable" offers the eleven types by their names in ypea, and a variable is one row with a name, a shape or a size, and its limits.</li>
           <li>Expressions use variables and data by their names.</li>
         </ul>
         <p>Next, <a href="./docs/objective-constraints/">chapter 10</a> writes the objective and the constraints with these names.</p>

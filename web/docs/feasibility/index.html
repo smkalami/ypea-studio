@@ -14,7 +14,7 @@
           "better" means in Studio, first without constraints and then with them. The rules here are the ones the app computes with.
         </p>
 
-        <h3 id="objective">The objective</h3>
+        <h3 id="objective">The Objective</h3>
         <p>
           The objective is one number computed from a candidate, with a direction: minimize it (a cost, an error, a distance) or
           maximize it (a profit, a value). Computing the objective of one candidate is one <em>evaluation</em>. Evaluations are the unit
@@ -26,11 +26,12 @@
           and the run goes on.
         </p>
         <p>
-          A project has exactly one objective. When you care about two things, such as cost and delay, you either add them with weights
-          into one number or turn one of them into a constraint ("the delay is at most 2 hours").
+          Most projects have one objective. When you care about two things, such as cost and delay, you can add them with weights
+          into one number, or turn one of them into a constraint ("the delay is at most 2 hours"). You can also keep both as separate
+          objectives and let the solver find the trade-offs between them (<a href="./docs/objectives/">chapter 16</a>).
         </p>
 
-        <h3 id="constraints">Constraints and feasibility</h3>
+        <h3 id="constraints">Constraints and Feasibility</h3>
         <p>
           A constraint compares two expressions: a left side <math><mi>L</mi></math>, a comparison, and a right side <math><mi>R</mi></math>,
           which is usually the limit. There are three comparisons: "at most" (<math><mrow><mi>L</mi><mo>≤</mo><mi>R</mi></mrow></math>), "at least"
@@ -49,7 +50,7 @@
           </figcaption>
         </figure>
 
-        <h3 id="violation">How far a candidate is from feasible</h3>
+        <h3 id="violation">How Far a Candidate Is From Feasible</h3>
         <p>
           "Infeasible" alone does not help a search. A candidate that is over the limit by 1 kg is closer to a solution than one that is
           over by 100 kg, and the solver should know. So each constraint gets a <em>violation</em> <math><mi>v</mi></math>: the amount by
@@ -66,7 +67,7 @@
           <figcaption>One candidate of the bag, tested by hand in Studio. Its value is high, but it is infeasible, and the breach says by how much.</figcaption>
         </figure>
 
-        <h3 id="tolerance">Equalities and their tolerance</h3>
+        <h3 id="tolerance">Equalities and Their Tolerance</h3>
         <p>
           In the third line above, <math><mi>a</mi></math> and <math><mi>r</mi></math> are the two parts of a <em>tolerance</em>. Only "equal to" has
           one, and the reason is practical. Two decimal numbers that come out of different calculations almost never agree in every
@@ -84,7 +85,7 @@
           <a href="./#/example/dispatch">Open this example in Studio</a>.
         </p>
 
-        <h3 id="total">One number for all constraints</h3>
+        <h3 id="total">One Number for All Constraints</h3>
         <p>
           A problem can have several constraints in different units: kilograms, hours, megawatts. To compare two infeasible candidates,
           the solver needs one number. Adding 22 kg to 0.5 hours makes no sense, and the constraint with the larger numbers would
@@ -103,7 +104,7 @@
           only steer the search.
         </p>
 
-        <h3 id="better">Which of two candidates is better</h3>
+        <h3 id="better">Which of Two Candidates Is Better</h3>
         <p>
           With <math><mrow><mi>V</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo></mrow></math> in hand, the rule is short. For a problem that is minimized, candidate
           <math><mi>x</mi></math> is better than candidate <math><mi>y</mi></math> when
@@ -126,7 +127,7 @@
           improves.
         </p>
 
-        <h3 id="result">What a result says about constraints</h3>
+        <h3 id="result">What a Result Says About Constraints</h3>
         <p>
           A run ends with one of two statements. "Best feasible solution found" means that the best candidate keeps every constraint,
           each in its own unit. "No feasible solution found" means that no candidate of the run did. The app then shows the candidate
@@ -141,7 +142,7 @@
           <figcaption>A feasible result: the total weight is exactly at its limit of 50 kg, so the constraint holds and the breach is "None".</figcaption>
         </figure>
 
-        <h3 id="learned">What you learned</h3>
+        <h3 id="learned">What You Learned</h3>
         <ul>
           <li>The objective is one number with a direction, and one evaluation computes it for one candidate. A value that is not finite counts as the worst.</li>
           <li>The violation of a constraint is the amount by which a candidate breaks it, and 0 when it holds.</li>

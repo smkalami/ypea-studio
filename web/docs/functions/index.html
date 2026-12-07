@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Functions and the language of YPEA Studio: a part of Python for objectives and constraints, with loops, conditions, lists and the ops helpers, and what is not supported." />
+    <meta name="description" content="Functions and the language of YPEA Studio: a part of Python for objectives and constraints, with loops, conditions, lists and the ops helpers, snippets, Try It, the details of a solution, and what is not supported." />
     %DOCS_HEAD%
   </head>
   <body>
@@ -12,12 +12,13 @@
         <p>
           One expression goes a long way, but not all the way. The length of several routes, a simulation over time, or a cost that
           depends on cases needs a few lines with a loop or a condition. For this a project has functions, written in a part of
-          Python. This chapter shows how functions are used and what the language allows.
+          Python. This chapter shows how functions are used, what the language allows, and three helpers around it: snippets, Try
+          It, and the details of a solution.
         </p>
 
-        <h3 id="first">A first function</h3>
+        <h3 id="first">A First Function</h3>
         <p>
-          The Functions part is one code editor. While it is empty, "Insert an example" writes a small function that works as it is:
+          The page Functions is one code editor. While it is empty, "Insert an example" writes a small function that works as it is:
         </p>
         <pre class="sample" tabindex="0">def excess(values, limit):
     # Adds up how far each value of a list is above the limit.
@@ -34,14 +35,14 @@
           penalty.
         </p>
 
-        <h3 id="example">Functions at work: vehicle routing</h3>
+        <h3 id="example">Functions at Work: Vehicle Routing</h3>
         <p>
           The example "Vehicle routing" plans the routes of 4 vehicles that serve 15 customers from one depot. Its variable
           <code>routes</code> holds 4 ordered groups of customers. Its three functions are the whole model.
           <a href="./#/example/vrp">Open this example in Studio</a>.
         </p>
         <figure class="drawing">
-          <img src="./docs-img/functions.png" alt="The Functions part of the example Vehicle routing, a code editor with line numbers and colors. It holds three functions. route_length(g) returns 0 for an empty group and otherwise the distance from the depot to the first customer, between the customers, and back. total_length(groups) adds route_length over all groups. heaviest_load(groups) returns the largest sum of demand over the groups." />
+          <img src="./docs-img/functions.png" alt="The page Functions of the example Vehicle routing, a code editor with line numbers and colors. It holds three functions. route_length(g) returns 0 for an empty group and otherwise the distance from the depot to the first customer, between the customers, and back. total_length(groups) adds route_length over all groups. heaviest_load(groups) returns the largest sum of demand over the groups." />
           <figcaption>The functions of "Vehicle routing". The objective is <code>total_length(routes)</code>, and the constraint is <code>heaviest_load(routes) &lt;= 60</code>.</figcaption>
         </figure>
         <ul>
@@ -50,7 +51,7 @@
           <li><code>heaviest_load(groups)</code> finds the largest total demand of a vehicle. <code>demand[g]</code> picks the demands of the customers of one group.</li>
         </ul>
 
-        <h3 id="where">Where code goes and what it can see</h3>
+        <h3 id="where">Where Code Goes and What It Can See</h3>
         <ul>
           <li>The objective and each side of a constraint take one expression. An expression can use the variables, the data, your functions, the built-in functions and <code>ops</code>.</li>
           <li>A function does not see the variables. It gets them as its arguments, as <code>excess(load, 10)</code> passes <code>load</code>. It can use the data by name.</li>
@@ -79,10 +80,10 @@
         <p>
           Arithmetic and comparisons work between two numbers, a number and a list or table, two lists of the same length, two tables
           of the same shape, and a table with a list that has one element for each column. There are no strings, dictionaries, tuples
-          or sets.
+          or sets, except the dictionary that <code>details</code> returns (<a href="#details">below</a>).
         </p>
 
-        <h3 id="statements">What a function can hold</h3>
+        <h3 id="statements">What a Function Can Hold</h3>
         <ul>
           <li><strong>Names:</strong> <code>name = value</code>, and <code>+=</code>, <code>-=</code>, <code>*=</code>, <code>/=</code> on single numbers. Several at once: <code>a, b = b, a</code>.</li>
           <li><strong>Conditions:</strong> <code>if</code>, <code>elif</code> and <code>else</code>, with <code>and</code>, <code>or</code>, <code>not</code>, and chains such as <code>0 &lt;= v &lt; 10</code>. In one line: <code>a if condition else b</code>.</li>
@@ -118,7 +119,7 @@ def first_above(a, limit):
         j -= 1
     return p</pre>
 
-        <h3 id="indexing">Reading lists and tables</h3>
+        <h3 id="indexing">Reading Lists and Tables</h3>
         <div class="table-box">
           <table class="table">
             <thead><tr><th>Form</th><th>Meaning</th></tr></thead>
@@ -138,8 +139,8 @@ def first_above(a, limit):
           position. Data count as decimal numbers, so a data column cannot be used as a position.
         </p>
 
-        <h3 id="builtins">Built-in functions and ops</h3>
-        <p>Six names keep their Python meaning: <code>sum</code>, <code>min</code>, <code>max</code>, <code>abs</code>, <code>len</code> and <code>range</code>. Everything else lives in <code>ops</code>, and each name means what the NumPy function of the same name means.</p>
+        <h3 id="builtins">Built-in Functions and ops</h3>
+        <p>Six names keep their Python meaning: <code>sum</code>, <code>min</code>, <code>max</code>, <code>abs</code>, <code>len</code> and <code>range</code>. Everything else lives in <code>ops</code>, and each name means what the NumPy function of the same name means. <code>np.</code> is another name for <code>ops.</code>, so <code>np.sum(x)</code> is <code>ops.sum(x)</code>.</p>
         <div class="table-box">
           <table class="table">
             <thead><tr><th>Group</th><th>Names after <code>ops.</code></th></tr></thead>
@@ -153,14 +154,11 @@ def first_above(a, limit):
             </tbody>
           </table>
         </div>
-        <figure class="drawing">
-          <img src="./docs-img/language.png" alt="The dialog What you can write. Its sections open and close: Where code goes and what it can use, Numbers lists and tables, Conditions, Loops, Comprehensions, Names and changing a list, Built-in functions and ops, and What is not supported. The sections Where code goes and Loops are open and show short rules with colored code examples." />
-          <figcaption>"What can I write?" opens this guide beside your code. Every example in it is checked by the tests of the app.</figcaption>
-        </figure>
+        <p>"What can I write?", beside every place for code, opens this chapter in a new tab.</p>
 
-        <h3 id="not">What is not supported</h3>
+        <h3 id="not">What Is Not Supported</h3>
         <ul>
-          <li><code>import</code>, <code>class</code>, <code>lambda</code>, <code>try</code>, and text in quotes.</li>
+          <li><code>import</code>, <code>class</code>, <code>lambda</code>, <code>try</code>, and text in quotes outside the return of <code>details</code>.</li>
           <li>Dictionaries, tuples, sets, and methods such as <code>a.append(v)</code> or <code>a.sum()</code>. Use the <code>ops</code> functions instead.</li>
           <li>Default values and names for arguments.</li>
           <li>Assigning a slice or a whole row (<code>a[i:j] = v</code>, <code>t[i] = row</code>), and taking a list apart (<code>a, b = pair</code>).</li>
@@ -178,6 +176,10 @@ def first_above(a, limit):
           selection, and general helpers. Each card shows what the function does, its code and how to call it, and the search field
           finds a snippet by any word of its name, its description or its code.
         </p>
+        <figure class="drawing">
+          <img src="./docs-img/snippets.png" alt="The dialog Insert Snippet, opened from the objective: a search field, and under Distances and Routes the cards Tour Length and Path Length, each with one sentence, its code with colors, and a line that says how to call it, such as tour_length(route, distance)." />
+          <figcaption>The first snippets of the picker. On the objective, the call goes in at the cursor and the function goes to Functions.</figcaption>
+        </figure>
         <ul>
           <li>In Functions, the function goes in at the cursor.</li>
           <li>On the objective and the constraints, the call goes in at the cursor and the function is added to Functions, before the function the field is written as. A function of the same name that is there already is kept as it is.</li>
@@ -200,10 +202,47 @@ def first_above(a, limit):
           candidate is kept for the next expressions until you press <strong>Draw Another</strong>. Nothing you type in Try It is saved in
           the project. There is no debugger: to see a value inside a function, return it, or try the expression that computes it.
         </p>
+        <figure class="drawing">
+          <img src="./docs-img/try-it.png" alt="Try It on the page Functions of the example Traveling salesman. The expression distance[route, ops.roll(route, -1)], the candidate Baseline: Nearest-neighbor tour, and the button Evaluate. Below: the route of the baseline, and a line chart of the 30 legs of the tour against their positions, from 4.12 to 128.72 km, with a closed fold Values (30)." />
+          <figcaption>The length of each leg of the nearest-neighbor tour, as Try It shows a list. The long leg near the end is the way back to the start.</figcaption>
+        </figure>
 
-        <h3 id="python">The same text runs in Python</h3>
+        <h3 id="details">The Details of a Solution</h3>
         <p>
-          The language is a part of Python, not a look-alike. The exported script (<a href="./docs/export/">chapter 16</a>) carries
+          The objective gives one number, but a solution often has more to say. A controller has an overshoot and a settling time, a
+          schedule has the finishing time of each machine. A project may have one function named <code>details</code>, written on the
+          page Functions like any other. Studio calls it once for a solution, never during the search: for the best solution of a run,
+          for a tested candidate, and in the report. Its numbers are shown as a table, and each list as a chart against its positions.
+          The exported Python script prints them too.
+        </p>
+        <pre class="sample" tabindex="0">def details(kp, ki, kd):
+    # ... a simulation that fills the list output ...
+    return {
+        "Overshoot (%)": max(max(output) - 1, 0) * 100,
+        "Rise time to 90% (s)": rise,
+        "Settling time to within 2% (s)": settle,
+        "ITAE": simulate(kp, ki, kd, 0),
+        "Step response, one value every 0.01 s": output,
+    }</pre>
+        <ul>
+          <li>It gets the variables as its arguments, as any function does.</li>
+          <li>Every <code>return</code> is a dictionary written right after the word <code>return</code>: names in quotes, each followed by <code>:</code> and a number or a list. The names may hold spaces and units, up to 80 characters.</li>
+          <li>Every return gives the same names in the same order.</li>
+          <li>A dictionary or text in quotes anywhere else is refused, and no code can call <code>details</code>.</li>
+          <li>An error inside <code>details</code> is shown in the place of the results, with its line. It never stops a run or a test.</li>
+        </ul>
+        <figure class="drawing">
+          <img src="./docs-img/details.png" alt="The Details of a run of the example PID tuning: a table with Overshoot 1.34283 percent, Rise time to 90% 1.41 s, Settling time to within 2% 3.45 s and ITAE 0.805132, and a chart of the step response that rises from 0 to 1, overshoots a little and settles." />
+          <figcaption>The details of the best solution of a run of "PID tuning" with seed 1. <a href="./#/example/pid">Open this example in Studio</a>.</figcaption>
+        </figure>
+        <p>
+          All seven application examples, every type of the problem library and every known instance have a <code>details</code>
+          function, so they are also examples to copy from.
+        </p>
+
+        <h3 id="python">The Same Text Runs in Python</h3>
+        <p>
+          The language is a part of Python, not a look-alike. The exported script (<a href="./docs/export/">chapter 17</a>) carries
           your objective, constraints and functions unchanged and runs them in real Python with NumPy. The two sides agree as
           follows.
         </p>
@@ -221,11 +260,12 @@ def first_above(a, limit):
           <a href="https://github.com/smkalami/ypea-studio/blob/main/spec/language.md">the language rules in the repository of the app on GitHub</a>.
         </p>
 
-        <h3 id="learned">What you learned</h3>
+        <h3 id="learned">What You Learned</h3>
         <ul>
           <li>Functions hold the logic that one expression cannot, and the objective and the constraints call them by name.</li>
           <li>A function gets the variables as arguments and can use the data and the functions above it.</li>
           <li>The language has conditions, loops, comprehensions, lists and tables, six built-in functions and the helpers of <code>ops</code>.</li>
+          <li>Snippets write ready functions, Try It evaluates an expression for one candidate, and <code>details</code> adds named numbers and lists to every result.</li>
           <li>The same text runs unchanged in Python, and what Studio cannot run the same way, it refuses.</li>
         </ul>
         <p>Next, <a href="./docs/candidate/">chapter 12</a> shows a solution as a picture and tests one by hand.</p>

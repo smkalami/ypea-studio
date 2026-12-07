@@ -27,34 +27,35 @@ export interface DocPage {
 
 export const DOC_PARTS = [
   { id: "basics", title: "Part 1: Foundations", about: "Optimization from the start: what a problem is made of, how a metaheuristic searches, and how results are compared fairly. No software is needed to read it." },
-  { id: "using-studio", title: "Part 2: Using Studio", about: "The app from a first project to a comparison and an exported Python script, in the order of the work." },
-  { id: "reference", title: "Part 3: Examples and reference", about: "The thirteen worked examples, the limits, the other tools of YPEA, and how to cite." },
+  { id: "using-studio", title: "Part 2: Using Studio", about: "The app from a first project to an experiment and an exported Python script, in the order of the work." },
+  { id: "reference", title: "Part 3: Examples and Reference", about: "The twelve worked examples, the problem library, the known instances, the limits, the other tools of YPEA, and how to cite." },
 ];
 
 /** The chapters, in the order they are read. The position in this list is the number of the chapter. */
 export const DOC_PAGES: DocPage[] = [
-  { slug: "", title: "Start here", about: "What YPEA Studio is, and the contents of this book.", related: ["basics", "first-project", "examples"] },
-  { part: 0, slug: "basics", title: "What an optimization problem is", short: "Optimization problems", about: "Variables, an objective and constraints, in words and in symbols.", related: ["variable-types", "feasibility", "first-project"] },
-  { part: 0, slug: "variable-types", title: "Variables and their types", about: "The eleven kinds of decision that Studio knows, and how to pick one.", related: ["codes", "data-variables"] },
-  { part: 0, slug: "feasibility", title: "Objective, constraints and feasibility", short: "Feasibility", about: "What \"better\" means when a solution must also keep limits.", related: ["objective-constraints", "candidate"] },
-  { part: 0, slug: "search", title: "How metaheuristics search", short: "Metaheuristic search", about: "Populations, exploring and exploiting, the budget and the seed.", related: ["solvers", "randomness"] },
-  { part: 0, slug: "codes", title: "Codes and decoding", about: "How one solver can work on numbers, orderings and groups alike.", related: ["variable-types", "solvers"] },
-  { part: 0, slug: "randomness", title: "Randomness and fair comparison", short: "Fair comparison", about: "Why one run is one sample, and how to compare solvers honestly.", related: ["compare", "run"] },
-  { part: 1, slug: "first-project", title: "A first project", about: "The knapsack example from the start page to a result, step by step.", related: ["workspace", "run"] },
-  { part: 1, slug: "workspace", title: "The workspace", about: "The screen of a project, saving, undo, removing and renaming.", related: ["first-project", "limits"] },
-  { part: 1, slug: "data-variables", title: "Data and variables", about: "Importing tables of numbers and saying what the solver may change.", related: ["variable-types", "objective-constraints"] },
-  { part: 1, slug: "objective-constraints", title: "The objective and the constraints", short: "Objective and constraints", about: "Expressions, presets, tolerances, and how a breach reads.", related: ["feasibility", "functions"] },
-  { part: 1, slug: "functions", title: "Functions and the language", short: "Functions and language", about: "Python code for what one expression cannot hold, and what the language allows.", related: ["objective-constraints", "export"] },
-  { part: 1, slug: "candidate", title: "The drawing and the candidate test", short: "Visualize and test", about: "See a solution as a picture, and test one by hand before any run.", related: ["feasibility", "run"] },
-  { part: 1, slug: "solvers", title: "Solvers and their settings", about: "The twenty-nine solvers, when each fits, and what the settings do.", related: ["search", "codes", "run"] },
-  { part: 1, slug: "run", title: "Run and read a result", about: "The run bar, the result of a run, and one table of all solvers.", related: ["randomness", "compare"] },
-  { part: 1, slug: "compare", title: "Compare over many runs", about: "Repeated runs with their own seeds, described side by side.", related: ["randomness", "export"] },
-  { part: 1, slug: "export", title: "Export and continue in Python", short: "Export", about: "Project files, the report, data, pictures, and the script for ypea.", related: ["ecosystem", "limits"] },
-  { part: 2, slug: "examples", title: "The worked examples", about: "Thirteen projects to open, each with what it teaches.", related: ["first-project", "solvers", "instances"] },
-  { part: 2, slug: "instances", title: "Known instances and imported files", short: "Known instances", about: "The instances from the literature that ship with the app, with their sources, citations and licenses, and the TSPLIB and CVRPLIB files it imports.", related: ["examples", "limits"] },
-  { part: 2, slug: "limits", title: "Limits and privacy", about: "What the app does not do, and what stays on your computer.", related: ["workspace", "about"] },
-  { part: 2, slug: "ecosystem", title: "The YPEA ecosystem", about: "YPEA in Python, YPEA for MATLAB and YPEA Studio: where the code and the documentation of each are.", related: ["", "about"] },
-  { part: 2, slug: "about", title: "About, citing and roadmap", short: "About and citing", about: "Who made it, how to cite it, and what is planned.", related: ["", "ecosystem"] },
+  { slug: "", title: "Start Here", about: "What YPEA Studio is, and the contents of this book.", related: ["basics", "first-project", "examples"] },
+  { part: 0, slug: "basics", title: "What an Optimization Problem Is", short: "Optimization Problems", about: "Variables, an objective and constraints, in words and in symbols.", related: ["variable-types", "feasibility", "first-project"] },
+  { part: 0, slug: "variable-types", title: "Variables and Their Types", about: "The eleven kinds of decision that Studio knows, and how to pick one.", related: ["codes", "data-variables"] },
+  { part: 0, slug: "feasibility", title: "Objective, Constraints and Feasibility", short: "Feasibility", about: "What \"better\" means when a solution must also keep limits.", related: ["objective-constraints", "candidate"] },
+  { part: 0, slug: "search", title: "How Metaheuristics Search", short: "Metaheuristic Search", about: "Populations, exploring and exploiting, the budget and the seed.", related: ["solvers", "randomness"] },
+  { part: 0, slug: "codes", title: "Codes and Decoding", about: "How one solver can work on numbers, orderings and groups alike.", related: ["variable-types", "solvers"] },
+  { part: 0, slug: "randomness", title: "Randomness and Fair Comparison", short: "Fair Comparison", about: "Why one run is one sample, and how to compare solvers honestly.", related: ["compare", "run"] },
+  { part: 1, slug: "first-project", title: "A First Project", about: "The knapsack example from the start page to a result, step by step.", related: ["workspace", "run"] },
+  { part: 1, slug: "workspace", title: "The Workspace", about: "The project explorer, the menu bar, saving, undo, removing and renaming.", related: ["first-project", "limits"] },
+  { part: 1, slug: "data-variables", title: "Data and Variables", about: "Tables, matrices, vectors and numbers, and saying what the solver may change.", related: ["variable-types", "objective-constraints"] },
+  { part: 1, slug: "objective-constraints", title: "The Objective and the Constraints", short: "Objective and Constraints", about: "Expressions, presets, tolerances, and how a breach reads.", related: ["feasibility", "functions"] },
+  { part: 1, slug: "functions", title: "Functions and the Language", short: "Functions and Language", about: "Python code for what one expression cannot hold, snippets, Try It, details of a solution, and what the language allows.", related: ["objective-constraints", "export"] },
+  { part: 1, slug: "candidate", title: "Solution Visualization and the Candidate Test", short: "Visualize and Test", about: "See a solution as a picture, and test one by hand before any run.", related: ["feasibility", "run"] },
+  { part: 1, slug: "solvers", title: "Solvers and Their Settings", about: "The twenty-nine solvers of one objective and the five of several, when each fits, and what the settings do.", related: ["search", "codes", "run"] },
+  { part: 1, slug: "run", title: "Run and Read a Result", about: "The run bar, the page of a run, its population, and the list of all runs.", related: ["randomness", "compare"] },
+  { part: 1, slug: "compare", title: "Experiments Over Many Runs", short: "Experiments", about: "Repeated runs with their own seeds, described side by side, with optional statistical tests.", related: ["randomness", "objectives", "export"] },
+  { part: 1, slug: "objectives", title: "Several Objectives", about: "Pareto fronts, the five solvers that find them, and the indicators that measure them.", related: ["feasibility", "solvers", "compare"] },
+  { part: 1, slug: "export", title: "Export and Continue in Python", short: "Export", about: "Project files, the report, data, pictures, and the script for ypea.", related: ["ecosystem", "limits"] },
+  { part: 2, slug: "examples", title: "The Worked Examples and the Problem Library", short: "Examples and Library", about: "Twelve projects to open, each with what it teaches, and the generators, benchmark functions and design problems of the start page.", related: ["first-project", "solvers", "instances"] },
+  { part: 2, slug: "instances", title: "Known Instances and Imported Files", short: "Known Instances", about: "The instances from the literature that ship with the app, with their sources, citations and licenses, and the TSPLIB and CVRPLIB files it imports.", related: ["examples", "limits"] },
+  { part: 2, slug: "limits", title: "Limits and Privacy", about: "What the app does not do, and what stays on your computer.", related: ["workspace", "about"] },
+  { part: 2, slug: "ecosystem", title: "The YPEA Ecosystem", about: "YPEA in Python, YPEA for MATLAB and YPEA Studio: where the code and the documentation of each are.", related: ["", "about"] },
+  { part: 2, slug: "about", title: "About, Citing and Roadmap", short: "About and Citing", about: "Who made it, how to cite it, and what is planned.", related: ["", "ecosystem"] },
 ];
 
 /** The owner's profile on the Yarpiz site: the one address his name links to (owner decision 44). */
@@ -243,6 +244,8 @@ ${inPart(n).map(entry).join("\n")}
     </div>
     <script type="module" src="/src/guide.tsx"></script>`,
   };
+  // a link that names a chapter by its number gets the number from the list, so that a new chapter never leaves a wrong one behind
+  html = html.replace(/(<a href="\.\/docs\/([a-z0-9-]+)\/[^"]*">[Cc]hapter )\d+(<\/a>)/g, (_link, start, slug, end) => `${start}${DOC_PAGES.indexOf(page(slug))}${end}`);
   // every "./" is the root of the site: from here it is one or two folders up
   return html.replace(/%(DOCS_[A-Z]+|CREATED_BY)%/g, (name) => parts[name] ?? name).replace(/\b(href|src)="\.\//g,`$1="${root}`);
 }

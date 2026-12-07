@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Compare over many runs in YPEA Studio: choosing experiments, the number of runs, seeds, Random Search as a reference, the summary table and the charts of the median and the middle half." />
+    <meta name="description" content="Experiments over many runs in YPEA Studio: choosing solvers, the number of runs, seeds, Random Search as a reference, the descriptive statistics, the optional Wilcoxon rank-sum test and the charts." />
     %DOCS_HEAD%
   </head>
   <body>
@@ -11,134 +11,157 @@
     %DOCS_TOP%
         <p>
           <a href="./docs/randomness/">Chapter 6</a> argued that one run is one sample, and that solvers are compared over several
-          runs with different seeds and the same budget. "Compare over many runs", under "3. Read the results", does exactly this. A
-          first result does not need it. A claim such as "solver A is better on my problem" does.
+          runs with different seeds and the same budget. An experiment, under "Experiments" in the Project Explorer, does exactly this.
+          A first result does not need it. A claim such as "solver A is better on my problem" does.
         </p>
         <p>
           This chapter continues the project of <a href="./docs/first-project/">chapter 7</a>: the knapsack example with two
-          setups, "Quick run" with the Genetic Algorithm and "Annealing" with Simulated Annealing.
+          solvers, "GA 1" with the Genetic Algorithm and "SA 1" with Simulated Annealing.
         </p>
 
-        <h3 id="setup">Setting up a comparison</h3>
+        <h3 id="setup">Setting Up an Experiment</h3>
         <figure class="drawing">
-          <img src="./docs-img/compare-setup.png" alt="The form of a comparison, headed Compare over many runs. Experiments to compare: Quick run (Genetic Algorithm) and Annealing (Simulated Annealing), both checked. Runs of each experiment: 10, with the hint From 1 to 100, Run 0 has the seed of the experiment's own run, and the buttons 10 runs, 20 runs and 30 runs. A line says every run gets 20,000 evaluations. Below are the check box Add Random Search as a reference and the button Run the comparison." />
-          <figcaption>The form of a comparison, on the page "Compare over many runs".</figcaption>
+          <img src="./docs-img/compare-setup.png" alt="The page Experiments. Solvers to run: the cards GA 1 (Genetic Algorithm) and SA 1 (Simulated Annealing), both checked, with Select All and Select None. Runs of each solver: 10, with the buttons 10 runs, 20 runs and 30 runs. Budget of every run (evaluations): 20,000. The check box Add Random Search as a reference, and the line The runs go on in the background." />
+          <figcaption>The form of an experiment, on the page "Experiments". The button "Run Experiment" is in the run bar above it.</figcaption>
         </figure>
         <ul>
           <li>
-            <strong>"Experiments to compare."</strong> Check the setups that take part. One is enough: its runs are then compared with
-            each other, which shows how much a single solver scatters.
+            <strong>"Solvers to run."</strong> Check the solvers that take part, each shown as a card with its icon. One is enough: its
+            runs are then compared with each other, which shows how much a single solver scatters.
           </li>
           <li>
             <strong>"Runs of each solver."</strong> An experiment starts with 10. "20 runs" and "30 runs" are one click away, because
             papers in this field usually report 20 to 30. Any number from 1 to 100 can be typed.
           </li>
           <li>
-            <strong>The budget.</strong> Every run gets the same number of evaluations, the budget of the chosen experiments. When their
-            budgets differ, a field appears and you set one budget for all of them. The experiments keep their own.
+            <strong>"Budget of every run."</strong> Every run gets the same number of evaluations. The solvers keep their own budgets.
           </li>
           <li>
             <strong>"Add Random Search as a reference"</strong> adds runs that only try random candidates, with the same budget and the
-            same number of runs. It needs no experiment of its own.
+            same number of runs. It needs no solver of its own.
           </li>
         </ul>
-        <p>
-          Under the button, a line says what will happen, for example "This will do 20 runs of 20,000 evaluations each, in the
-          background."
-        </p>
+        <p>Press "Run Experiment" in the run bar, or choose Project, Run Experiment.</p>
 
-        <h3 id="running">While it runs</h3>
+        <h3 id="running">While It Runs</h3>
         <ul>
-          <li>A comparison runs in the background, from a copy of the project as it was when you pressed the button. You can keep working, and you can still press "Run".</li>
-          <li>The run bar shows its progress from every part of the project, as the number of runs that are done.</li>
-          <li>It can be canceled. Nothing is kept from a canceled comparison.</li>
+          <li>An experiment runs in the background, from a copy of the project as it was when you pressed the button. You can keep working, and you can still run a solver.</li>
+          <li>The run bar shows its progress from every page of the project, as the number of runs that are done.</li>
+          <li>It can be canceled. Nothing is kept from a canceled experiment.</li>
           <li>Leaving the project or closing the page stops it.</li>
         </ul>
         <p>
-          The work is the number of experiments times the number of runs times the budget. Two experiments with 30 runs of 100,000
-          evaluations are 6 million evaluations, so start with 10 runs to see how long your problem takes.
+          The work is the number of solvers times the number of runs times the budget. Two solvers with 30 runs of 100,000
+          evaluations are 6 million evaluations, so start with 10 runs to see how long your problem takes. When it ends, the
+          experiment is kept as "Experiment 1", "Experiment 2" and so on, each with its own page.
         </p>
 
-        <h3 id="seeds">The seeds</h3>
-        <p>
-          Each run has its own seed, derived from the seed of the experiment and the number of the run, 0 to 9 for ten runs. Run 0
-          has the seed of the experiment's own run, so the result you already saw is one of the ten. Under the summary, "What ran: the
-          setups and the seeds" lists every setting and every seed.
-        </p>
+        <h3 id="summary">Descriptive Statistics</h3>
         <figure class="drawing">
-          <img src="./docs-img/compare-seeds.png" alt="The opened section What ran: the setups and the seeds. A table with the columns Experiment, Solver and settings, Base seed and Seeds of runs 0 to 9. Quick run: Genetic Algorithm with all its settings, base seed 1, and ten seeds starting with 832506358. Annealing: Simulated Annealing with all its settings, base seed 1, and the same ten seeds." />
-          <figcaption>What ran. Both experiments have the base seed 1, so their runs use the same ten seeds.</figcaption>
+          <img src="./docs-img/compare.png" alt="Descriptive Statistics of Experiment 1. Every solver was run 10 times, each run with its own seed and with 20,000 evaluations. The objective is maximized, in dollars. Table: GA 1, GA, feasible runs 10 of 10, evaluations used 20,000, best 617, median 610.5, mean 604, standard deviation 14.8324, worst 583. SA 1, SA, 10 of 10, 20,000, best 605, median 585, mean 564.7, standard deviation 43.9951, worst 478. The quartile and gap columns continue to the right of the scrolling table. Below are the closed folds How these numbers are found and Statistical Tests, and the Convergence chart: the median best value of GA 1 rises above 600 dollars and that of SA 1 to 585 dollars over 20,000 evaluations." />
+          <figcaption>Ten runs of each of the two solvers on the knapsack example. The wide table scrolls sideways to its last columns: the quartiles and the gap to the reference.</figcaption>
         </figure>
-        <p>
-          Nothing here is chosen after the fact. Anyone with the project file can run the same comparison and get the same runs.
-        </p>
-
-        <h3 id="summary">The summary table</h3>
-        <figure class="drawing">
-          <img src="./docs-img/compare.png" alt="Summary of the comparison. Every experiment was run 10 times, each run with its own seed and with 20,000 evaluations. The objective is maximized, in dollars. Table: Quick run, Genetic Algorithm, feasible runs 10 of 10, evaluations used 20,000 of 20,000, median 610.5 dollars, first to third quartile 589 to 617 dollars, best value 617 dollars. Annealing, Simulated Annealing, 10 of 10, 20,000 of 20,000, median 585 dollars, quartiles 538.75 to 591.5 dollars, best value 605 dollars. Below, two charts of the best value during the runs with a thick median line and a shaded band." />
-          <figcaption>The summary of ten runs of each of the two setups on the knapsack example.</figcaption>
-        </figure>
-        <p>One row for each experiment:</p>
+        <p>One row for each solver:</p>
         <ul>
           <li><strong>"Feasible runs":</strong> how many runs ended with a feasible solution, for example "10 of 10". Read this first.</li>
-          <li><strong>"Evaluations used":</strong> of the budget. A range appears when the runs used different numbers.</li>
-          <li><strong>"Median":</strong> the typical run. Half of the feasible runs ended better and half worse.</li>
-          <li><strong>"First to third quartile":</strong> the middle half of the feasible runs.</li>
-          <li><strong>"Best value":</strong> the best run.</li>
+          <li><strong>"Evaluations used":</strong> a range appears when the runs used different numbers.</li>
+          <li><strong>"Best", "Median", "Mean", "Standard deviation" and "Worst":</strong> the median is the typical run, half of the counted runs ended better and half worse.</li>
+          <li><strong>"First to third quartile":</strong> the middle half of the counted runs.</li>
+          <li><strong>"Gap to reference":</strong> when the project has a reference value, how far the median is from it, in the direction of the goal. A gap of 0 or less reaches the reference.</li>
         </ul>
         <p>
-          The median, the quartiles and the best value are over the feasible runs only. An experiment with no feasible run gets no
+          The numbers are over the counted runs only: feasible, with a finite objective value. A solver with no such run gets no
           numbers at all. The quartiles are found by linear interpolation between the sorted values
-          (<a href="./docs/randomness/#describe">chapter 6</a> has the formula), and with few feasible runs they say little.
+          (<a href="./docs/randomness/#describe">chapter 6</a> has the formula), and with few runs they say little. "More digits" shows
+          every digit, and "How these numbers are found" gives each rule.
         </p>
         <p>
-          In the picture, the Genetic Algorithm has a median of 610.5 $ and a middle half from 589 to 617 $. Simulated Annealing has a
-          median of 585 $ and a middle half from 538.75 to 591.5 $. The two middle halves barely touch, at 589 to 591.5 $, and the
-          best run of Simulated Annealing, 605 $, is below the median of the Genetic Algorithm. For these two setups, on this problem
-          and with this budget, the runs of the Genetic Algorithm ended higher. Remember what the setups are, though: the Genetic
-          Algorithm has the settings of the example, and Simulated Annealing has its defaults, whose temperature of 1000 down to 1
-          is probably too high for an objective whose candidates differ by tens of dollars. A fair next step is to give Simulated Annealing a
-          temperature that fits the objective and to compare again.
+          Here the Genetic Algorithm has a median of 610.5 $ and a middle half from 589 to 617 $. Simulated Annealing has a median of
+          585 $ and a middle half from 538.75 to 591.5 $. The two middle halves barely touch, at 589 to 591.5 $, and the best run of
+          Simulated Annealing, 605 $, is below the median of the Genetic Algorithm. For these two solvers, on this problem and with
+          this budget, the runs of the Genetic Algorithm ended higher. Remember what the solvers are, though: the Genetic Algorithm
+          has the settings of the example, and Simulated Annealing has its defaults, whose temperature of 1000 down to 1 is probably
+          too high for an objective whose candidates differ by tens of dollars. A fair next step is to give Simulated Annealing a
+          temperature that fits the objective and to run the experiment again.
         </p>
 
-        <h3 id="charts">The charts</h3>
+        <h3 id="tests">Statistical Tests</h3>
         <p>
-          Under the table, "Best value during the runs" has one chart for each experiment. The thick line is the median of the best
-          value so far, and the shaded band between the two thin lines holds the middle half of the feasible runs. All charts share
-          the same scales, so they can be compared at a glance.
+          The closed fold "Statistical Tests" holds an optional test for readers who want one. Each solver is compared with the
+          solver that has the best median by the Wilcoxon rank-sum test (also called the Mann-Whitney U test), two-sided, over the
+          counted runs. The table gives the number of counted runs, the statistic U, the p-value, and the method: exact for small
+          samples without ties (one solver with at most 8 runs), otherwise the normal approximation with a correction for ties. The
+          numbers agree with SciPy's <code>mannwhitneyu</code>.
         </p>
+        <figure class="drawing">
+          <img src="./docs-img/statistical-tests.png" alt="The opened fold Statistical Tests: Wilcoxon rank-sum test (Mann-Whitney U), two-sided, over the counted runs, each solver against GA 1, the solver with the best median. GA 1, 10 counted runs, the solver every other is tested against. SA 1, 10 counted runs, U 17.5, p-value 0.0147, Normal approximation with tie correction. A paragraph explains what a p-value says and what it does not." />
+          <figcaption>Simulated Annealing against the Genetic Algorithm, ten runs each.</figcaption>
+        </figure>
+        <p>
+          A p-value of 0.0147 says that a difference this large would be unlikely if both solvers gave values from the same
+          distribution. It does not say how large or how useful the difference is. The fold also says why these p-values come out
+          too small: the best solver was picked from these same runs, and the tests are not corrected for being several. The tests
+          are off until you open them, and the runs as CSV let you apply the test your field expects.
+        </p>
+
+        <h3 id="charts">The Charts</h3>
+        <p>"Charts" shows one chart at a time, chosen by its tab:</p>
         <ul>
-          <li>A narrow band means that the runs agree, and the solver is dependable on this problem.</li>
-          <li>A wide band means that the result depends a lot on the seed.</li>
-          <li>A median that rises (or, when minimizing, falls) until the end says that a larger budget would help.</li>
+          <li><strong>Convergence:</strong> the median of the best value so far of each solver, against evaluations.</li>
+          <li><strong>Box Plot:</strong> the spread of the final values, with the quartiles, the median, the mean and every run.</li>
+          <li><strong>Mean and Deviation:</strong> the mean of the final values with one standard deviation on each side.</li>
+          <li><strong>Distribution:</strong> the share of runs that ended at or below each final value (the empirical cumulative distribution).</li>
         </ul>
         <p>
-          Only runs that end feasible are counted, and each one counts from the evaluation at which it first had a feasible
-          candidate. So on a problem with constraints, the median line starts where more than half of the feasible runs have found a
-          feasible candidate.
+          Each solver keeps its own color, line and mark in every chart, and the legend names it. "Log scale" changes the value axis,
+          here and in the downloads. In the convergence chart, a run counts from the evaluation at which it first had a feasible
+          candidate, so on a problem with constraints a line starts where more than half of its runs have one. A median that still
+          rises (or, when minimizing, falls) at the end says that a larger budget would help.
         </p>
 
-        <h3 id="conclusion">The conclusion is yours</h3>
+        <h3 id="seeds">The Seeds</h3>
+        <p>
+          Each run has its own seed, derived from the seed of the solver and the number of the run, 0 to 9 for ten runs. Run 0 has
+          the seed of the solver's own run, so the result you already saw is one of the ten. "What ran: the solvers and the seeds"
+          lists every setting and every seed.
+        </p>
+        <figure class="drawing">
+          <img src="./docs-img/compare-seeds.png" alt="The opened fold What ran: the solvers and the seeds. A table with the columns Solver, Algorithm and settings, Base seed and Seeds of runs 0 to 9. GA 1: Genetic Algorithm with all its settings, base seed 1, and ten seeds starting with 832506358. SA 1: Simulated Annealing with all its settings, base seed 1, and the same ten seeds." />
+          <figcaption>What ran. Both solvers have the base seed 1, so their runs use the same ten seeds.</figcaption>
+        </figure>
+        <p>
+          Nothing here is chosen after the fact. Anyone with the project file can run the same experiment and get the same runs.
+        </p>
+
+        <h3 id="several">Several Objectives</h3>
+        <p>
+          In a project with several objectives, an experiment compares the final fronts of the runs on their quality indicators: the
+          hypervolume and the spacing, IGD and GD+ when the true front is known, and the size of the front. A choice above the table
+          picks the indicator in view, and the table, the tests and the charts follow it. All runs are measured against one reference
+          point. <a href="./docs/objectives/">Chapter 16</a> explains the indicators.
+        </p>
+
+        <h3 id="conclusion">The Conclusion Is Yours</h3>
         <p>
           The summary says so itself: "These numbers only describe the runs, and the conclusion is the reader's." Studio names no
-          winner, ranks nothing and prints no significance test. The reason is care, not modesty. A test against the best solver,
-          picked from the same runs, would overstate the evidence. If your paper needs a statistical test, the project file with results carries every
-          run of the comparison, and you can apply the test that your field expects to them.
+          winner and ranks nothing. The optional tests add evidence, with their limits stated beside them, and the decision stays
+          with you.
         </p>
         <p>
-          A stored comparison belongs to the definition it ran. If you change the project or one of the experiments afterward, a note
-          says that the numbers belong to the definition as it was then. "Download the summary and the charts" leads to the export:
-          the summary as CSV and the charts as SVG and PNG pictures.
+          A kept experiment belongs to the definition it ran. If you change the project or one of its solvers afterward, a note says
+          that the numbers belong to the definition as it was then. "Downloads of Experiment" saves the report of the experiment, a
+          Python script that repeats every run, the summary and the runs as CSV, and all the charts as SVG and PNG pictures.
+          "Delete This Experiment" removes it at once, and this cannot be undone.
         </p>
 
-        <h3 id="learned">What you learned</h3>
+        <h3 id="learned">What You Learned</h3>
         <ul>
-          <li>A comparison runs each chosen experiment several times, every run with its own derived seed and all with the same budget.</li>
+          <li>An experiment runs each chosen solver several times, every run with its own derived seed and all with the same budget.</li>
           <li>It runs in the background, starts with 10 runs, and can include Random Search as a reference.</li>
-          <li>The summary gives the feasible runs, the median, the quartiles and the best value, and the charts show the median and the middle half over time.</li>
-          <li>Studio describes the runs and leaves the conclusion to you.</li>
+          <li>The statistics give the feasible runs, the best, median, mean, deviation, worst and quartiles, and four charts show the runs.</li>
+          <li>An optional Wilcoxon rank-sum test compares each solver with the best, and the conclusion stays with you.</li>
         </ul>
-        <p>Next, <a href="./docs/export/">chapter 16</a> takes the work out of the browser: as files, as a report, and as a Python script.</p>
+        <p>Next, <a href="./docs/objectives/">chapter 16</a> turns to problems with several objectives.</p>
 
           %DOCS_BOTTOM%
   </body>

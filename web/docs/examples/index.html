@@ -3,35 +3,35 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="The thirteen worked examples of YPEA Studio: what each problem is, which variable type and solver it uses, what it teaches, and a link that opens it in the app." />
+    <meta name="description" content="The twelve worked examples of YPEA Studio and its problem library: what each problem is, which variable type and solver it uses, what it teaches, the generators of New Problem, and the gallery of benchmark functions and engineering design problems." />
     %DOCS_HEAD%
   </head>
   <body>
     <!-- A chapter of the documentation. The build puts the shared frame around it (docs-frame.ts). -->
     %DOCS_TOP%
         <p>
-          Studio comes with thirteen worked examples. Each is a complete project: data, variables, objective, constraints where the
-          problem has them, and a solver setup that is ready to run. Opening one makes a copy in your browser, so you can change
-          anything. This chapter says what each example is and what it is good for learning.
+          Studio comes with twelve worked examples. Each is a complete project: data, variables, objective, constraints where the
+          problem has them, and a solver that is ready to run. Opening one makes a copy in your browser, so you can change
+          anything. This chapter says what each example is and what it is good for learning. Its last sections describe the rest of
+          the start page: the generators of "New Problem" and the gallery of benchmark functions.
         </p>
 
-        <h3 id="how">How to use the examples</h3>
+        <h3 id="how">How to Use the Examples</h3>
         <ul>
-          <li><strong>Run first.</strong> Open an example and press "Run". Every example has the seed 1, so you get the result that everyone gets.</li>
-          <li><strong>Then read.</strong> Go down the problem page: which type has the variable, how short is the objective, what do the functions do?</li>
+          <li><strong>Run first.</strong> Open an example, choose its solver under "Solvers" and press "Run". Every example has the seed 1, so you get the result that everyone gets.</li>
+          <li><strong>Then read.</strong> Go through the parts of the problem in the Project Explorer: which type has the variable, how short is the objective, what do the functions do?</li>
           <li><strong>Then change one thing.</strong> Add a solver, tighten a limit, or change a setting, and compare the results.</li>
           <li><strong>Or start from one.</strong> The quickest way to your own problem is often an example of the same kind with your own data.</li>
         </ul>
         <div class="table-box">
           <table class="table">
-            <thead><tr><th>Example</th><th>Variables</th><th>Constraints</th><th>Solver of its setup</th><th>Budget</th></tr></thead>
+            <thead><tr><th>Example</th><th>Variables</th><th>Constraints</th><th>Its solver</th><th>Budget</th></tr></thead>
             <tbody>
               <tr><th><a href="#linefit">Calibration line fit</a></th><td>2 decimal numbers</td><td>None</td><td>Nelder-Mead Simplex</td><td>2,000</td></tr>
               <tr><th><a href="#knapsack">0/1 knapsack</a></th><td>Yes or no values</td><td>1</td><td>Genetic Algorithm</td><td>20,000</td></tr>
               <tr><th><a href="#tsp">Traveling salesman</a></th><td>An ordering of 30</td><td>None</td><td>Simulated Annealing</td><td>50,000</td></tr>
               <tr><th><a href="#vrp">Vehicle routing</a></th><td>15 items in 4 ordered groups</td><td>1</td><td>Simulated Annealing</td><td>50,000</td></tr>
               <tr><th><a href="#assignment">Assignment</a></th><td>An ordering of 8</td><td>None</td><td>Simulated Annealing</td><td>20,000</td></tr>
-              <tr><th><a href="#benchmark">Benchmark functions</a></th><td>10 decimal numbers</td><td>None</td><td>Particle Swarm Optimization</td><td>20,000</td></tr>
               <tr><th><a href="#dispatch">Economic dispatch</a></th><td>6 decimal numbers</td><td>2</td><td>L-SHADE</td><td>30,000</td></tr>
               <tr><th><a href="#cities51">Traveling salesman, 51 cities</a></th><td>An ordering of 51</td><td>None</td><td>Iterated Local Search</td><td>100,000</td></tr>
               <tr><th><a href="#coloring">Graph coloring</a></th><td>36 whole numbers</td><td>None</td><td>Tabu Search</td><td>100,000</td></tr>
@@ -43,8 +43,9 @@
           </table>
         </div>
         <p>
-          The first six have synthetic data and are made for learning the tool. The last seven are the application examples of the
-          documentation of ypea, with published data, and show what a real model looks like.
+          The first five, under "Try an Example", have synthetic data and are made for learning the tool. The last seven, under "Try
+          an Application", are the application examples of the documentation of ypea and show what a real model looks like. Six of
+          them have its published data. The traveling salesman has 51 cities from Studio's own generator instead.
         </p>
 
         <h3 id="linefit">Calibration line fit</h3>
@@ -81,7 +82,7 @@
         </figure>
         <ul>
           <li><strong>What it teaches:</strong> an ordering, a table of distances as data, a solver that works on the values themselves, and a baseline from a simple rule (the nearest neighbor tour, 630.84 km).</li>
-          <li><strong>Try:</strong> add a second setup with Simulated Annealing on "Codes between 0 and 1" and compare. This shows what moves made for orderings are worth.</li>
+          <li><strong>Try:</strong> add a second solver with Simulated Annealing on "Codes between 0 and 1" and compare. This shows what moves made for orderings are worth.</li>
         </ul>
         <p><a href="./#/example/tsp">Open this example in Studio</a>.</p>
         <figure class="drawing">
@@ -119,61 +120,6 @@
         </ul>
         <p><a href="./#/example/assignment">Open this example in Studio</a>.</p>
 
-        <h3 id="benchmark">Benchmark functions</h3>
-        <p>
-          The sphere function, <code>sum(x ** 2)</code>, of 10 decimal numbers between −10 and 10. Its best value is 0, with every
-          variable at 0, and the project stores that as its reference.
-        </p>
-        <math display="block" tabindex="0"><mrow><mi>f</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo>=</mo><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>0</mn></mrow><mn>9</mn></munderover><msubsup><mi>x</mi><mi>i</mi><mn>2</mn></msubsup></mrow></math>
-        <ul>
-          <li><strong>What it teaches:</strong> the place to try solvers for decimal numbers, since the answer is known and a run takes a moment.</li>
-          <li><strong>Try:</strong> replace the objective by another test function, such as Rastrigin's <code>10 * len(x) + sum(x * x - 10 * ops.cos(2 * ops.pi * x))</code>, which has many local optima, and compare Particle Swarm Optimization, CMA-ES and Hill Climbing.</li>
-        </ul>
-        <p><a href="./#/example/benchmark">Open this example in Studio</a>.</p>
-        <figure class="drawing">
-          <img src="./figures/benchmarks.png" alt="Twelve standard test functions of two variables as colored maps, dark for lower and bright for higher values: Sphere, Rosenbrock, Rastrigin, Ackley, Griewank, Schwefel 2.26, Levy, Michalewicz, Styblinski-Tang, Alpine 1, Salomon and Expanded Schaffer F6. The sphere is one smooth bowl. Most of the others are covered with many small hills and valleys." />
-          <figcaption>Standard test functions, from the documentation of ypea. Only the sphere is in the example. The others can be typed as an objective.</figcaption>
-        </figure>
-        <p>
-          The gallery of benchmark functions on the start page opens each of these functions as a project. Under Engineering Design it also holds
-          the six engineering design problems of ypea: the pressure vessel (in its mixed and continuous forms), the welded beam, the
-          tension/compression spring, the speed reducer, the three-bar truss and the gear train. Each opens with its constraints (the gear train has bounds only), its units, and the
-          best known solution from the literature as its reference.
-        </p>
-        <p>
-          With "Shift" or "Rotate" checked, a function opens moved, turned, or both, as ypea's
-          <code>problem(name, n, shift=True, rotate=True, seed=s)</code> gives it. The project holds ypea's shift vector and rotation
-          matrix as data, and its objective is f(z) with z = R (x − shift), plus the optimum of the function where that is not zero.
-          A rotated function no longer splits into one problem per variable, which tests a solver much harder. The seeds 0, 1 and 2
-          are offered, and a rotation for 2, 5, 10, 20, 30 or 50 variables. The values agree with ypea's to about 10<sup>−12</sup>,
-          not exactly, because NumPy multiplies by the matrix in its own order. Michalewicz cannot be moved, because its optimum
-          holds only inside the box.
-        </p>
-
-        <h3 id="generators">New problems from a generator</h3>
-        <p>
-          Under New Problem, the start page holds ten classic problem types. A card asks for the size of the instance and a seed,
-          and builds a random instance as a new project with its data, variables and objective, its constraints and a baseline where the
-          problem has them, and the suggested solver. The same size and seed always give the same project, in every browser, and the project's description
-          says how it was made. Edit it like any other project.
-        </p>
-        <ul>
-          <li><strong>Traveling Salesman:</strong> cities on a 100 km square, a route as an ordering, the nearest-neighbor tour as the baseline.</li>
-          <li><strong>Vehicle Routing:</strong> customers, vehicles and a capacity. Demands fill about 80 percent of the fleet, so a plan that keeps the limit exists.</li>
-          <li><strong>Knapsack:</strong> the strongly correlated items of Pisinger (2005), with the best value by dynamic programming as the reference.</li>
-          <li><strong>Assignment:</strong> workers and tasks with random costs, and an ordering that gives each worker one task.</li>
-          <li><strong>Graph Coloring:</strong> a graph that hides a coloring without conflicts, which is stored as the reference.</li>
-          <li><strong>Curve Fitting:</strong> noisy readings of Newton's law of cooling, and the three parameters to fit.</li>
-          <li><strong>Bin Packing:</strong> items of Falkenauer's uniform class as ordered groups, one group for each bin, with first fit decreasing as the baseline.</li>
-          <li><strong>Facility Location:</strong> a yes or no for each candidate site, and each customer served by its nearest open site.</li>
-          <li><strong>Portfolio:</strong> weights that add up to 1, the least risk for a target return, and a covariance from a factor model.</li>
-          <li><strong>Job Shop Scheduling:</strong> jobs that visit every machine once, as in Taillard (1993), and an ordering of the operations that a function turns into a schedule and its makespan.</li>
-        </ul>
-        <p>
-          The instances follow the usual generators of the literature, but they are drawn with Studio's own random generator, so
-          none of them is a published instance.
-        </p>
-
         <h3 id="dispatch">Economic dispatch</h3>
         <p>
           Six generating units share a demand of 1263 MW at the lowest fuel cost. The power they deliver must equal the demand plus
@@ -192,10 +138,10 @@
 
         <h3 id="cities51">Traveling salesman, 51 cities</h3>
         <p>
-          51 cities on a 100 by 100 km square, drawn by Studio's Traveling Salesman generator with seed 51. The setup uses Iterated
+          51 cities on a 100 by 100 km square, drawn by Studio's Traveling Salesman generator with seed 51. Its solver uses Iterated
           Local Search with the perturbation "double_bridge". The application example of ypea solves the TSPLIB instance eil51,
           which Studio does not ship because TSPLIB states no license for its files. The original eil51 can be imported from
-          TSPLIB through File &gt; Open (<a href="./docs/instances/#import">chapter 18</a>).
+          TSPLIB through File, Open Project File (<a href="./docs/instances/#import">chapter 19</a>).
         </p>
         <ul>
           <li><strong>What it teaches:</strong> how far a metaheuristic improves on the nearest-neighbor tour, and what a larger budget buys.</li>
@@ -291,13 +237,90 @@
         </ul>
         <p><a href="./#/example/vrptw">Open this example in Studio</a>.</p>
 
-        <h3 id="learned">What you learned</h3>
+        <h3 id="library">The Problem Library</h3>
+        <p>
+          Beside the twelve examples, the start page offers three ways to get a new problem without typing its data: the generators
+          of "New Problem", the known instances from the literature, and the gallery of "Benchmark Functions". Every project they
+          make is an ordinary project of your own, and every one comes with a <code>details</code> function
+          (<a href="./docs/functions/#details">chapter 11</a>) that describes its solutions.
+        </p>
+
+        <h3 id="generators">New Problems From a Generator</h3>
+        <p>
+          Under New Problem, the start page holds ten classic problem types. A card asks for the size of the instance and a seed,
+          and builds a random instance as a new project with its data, variables and objective, its constraints and a baseline where the
+          problem has them, and the suggested solver. The same size and seed always give the same project, in every browser, and the project's description
+          says how it was made. Edit it like any other project.
+        </p>
         <ul>
-          <li>Thirteen examples cover every kind of variable in use: decimal numbers, whole numbers, yes or no values, orderings and ordered groups.</li>
-          <li>Six teach the tool on small synthetic data, and seven show published problems from the documentation of ypea.</li>
+          <li><strong>Traveling Salesman:</strong> cities on a 100 km square, a route as an ordering, the nearest-neighbor tour as the baseline.</li>
+          <li><strong>Vehicle Routing:</strong> customers, vehicles and a capacity. Demands fill about 80 percent of the fleet, so a plan that keeps the limit exists.</li>
+          <li><strong>Knapsack:</strong> the strongly correlated items of Pisinger (2005), with the best value by dynamic programming as the reference.</li>
+          <li><strong>Assignment:</strong> workers and tasks with random costs, and an ordering that gives each worker one task.</li>
+          <li><strong>Graph Coloring:</strong> a graph that hides a coloring without conflicts, which is stored as the reference.</li>
+          <li><strong>Curve Fitting:</strong> noisy readings of Newton's law of cooling, and the three parameters to fit.</li>
+          <li><strong>Bin Packing:</strong> items of Falkenauer's uniform class as ordered groups, one group for each bin, with first fit decreasing as the baseline.</li>
+          <li><strong>Facility Location:</strong> a yes or no for each candidate site, and each customer served by its nearest open site.</li>
+          <li><strong>Portfolio:</strong> weights that add up to 1, the least risk for a target return, and a covariance from a factor model.</li>
+          <li><strong>Job Shop Scheduling:</strong> jobs that visit every machine once, as in Taillard (1993), and an ordering of the operations that a function turns into a schedule and its makespan.</li>
+        </ul>
+        <figure class="drawing">
+          <img src="./docs-img/new-problem.png" alt="The dialog New Traveling Salesman Problem: The order in which to visit cities on one round trip. The same sizes and seed always give the same instance. The fields Number of cities, 30, and Seed, 1, the button Import a TSPLIB File with the formats it reads, and the buttons Cancel and Create Project." />
+          <figcaption>The card Traveling Salesman of "New Problem". "Import a TSPLIB File" reads a known instance instead.</figcaption>
+        </figure>
+        <p>
+          The instances follow the usual generators of the literature, but they are drawn with Studio's own random generator, so
+          none of them is a published instance.
+        </p>
+
+        <p>
+          Each card also lists the known instances of its type that ship with the app, and the traveling salesman and vehicle routing
+          cards import files of TSPLIB and CVRPLIB. <a href="./docs/instances/">Chapter 19</a> lists them with their sources.
+        </p>
+
+        <h3 id="benchmark">Benchmark Functions</h3>
+        <p>
+          "Benchmark Functions" on the start page holds every benchmark of the pinned release of ypea, with its own definitions,
+          bounds and optima. A search field, the choice between one and several objectives, and a choice of property (such as
+          unimodal or multimodal) narrow the list. A card opens its function as a new project with the number of variables you set.
+        </p>
+        <figure class="drawing">
+          <img src="./docs-img/benchmarks.png" alt="The top of the gallery Benchmark Functions: a search field, the buttons All, Single Objective and Multiple Objectives, the choice Property, the field Number of variables set to 10, and the check boxes Shift and Rotate. Under Single Objective, the first 6 of 26 functions as cards, each with a colored map of two variables and a ring at the minimum: Sphere, High Conditioned Elliptic, Sum of Squares, Schwefel 1.2, Schwefel 2.21 and Schwefel 2.22, each marked Unimodal, minimum 0, with a closed Formula. The button Show All 26 Functions follows." />
+          <figcaption>The gallery on the start page. Each picture shows the function of two variables, from low to high values.</figcaption>
+        </figure>
+        <ul>
+          <li><strong>Single Objective:</strong> 26 classic test functions, such as Sphere, Rosenbrock, Rastrigin and Ackley, each with its formula, its optimum and a picture.</li>
+          <li><strong>Multiple Objectives:</strong> the 22 functions of the ZDT, DTLZ and WFG suites, each with its true Pareto front. "View Front" draws the front in two or three dimensions, and a card opens a project for the solvers of <a href="./docs/objectives/">chapter 16</a>.</li>
+          <li>
+            <strong>Engineering Design:</strong> seven problems of ypea: the pressure vessel (in its mixed and continuous forms), the
+            welded beam, the tension/compression spring, the speed reducer, the three-bar truss and the gear train. Each opens with its
+            constraints (the gear train has bounds only), its units, and the best known solution from the literature as its reference.
+          </li>
+        </ul>
+        <p>
+          With "Shift" or "Rotate" checked, a function opens moved, turned, or both, as ypea's
+          <code>problem(name, n, shift=True, rotate=True, seed=s)</code> gives it. The project holds ypea's shift vector and rotation
+          matrix as data, and its objective is f(z) with z = R (x − shift), plus the optimum of the function where that is not zero.
+          A rotated function no longer splits into one problem per variable, which tests a solver much harder. The seeds 0, 1 and 2
+          are offered, and a rotation for 2, 5, 10, 20, 30 or 50 variables. The values agree with ypea's to about 10<sup>−12</sup>,
+          not exactly, because NumPy multiplies by the matrix in its own order. Michalewicz cannot be moved, because its optimum
+          holds only inside the box.
+        </p>
+
+        <p>
+          The function of two variables that every picture shows is the same one that the project uses with more variables, so the
+          picture says what a solver faces: one smooth bowl for Sphere, many small hills and valleys for Rastrigin. The sphere of 10
+          variables is also at <a href="./#/example/benchmark">its own address</a>, a quick place to try solvers for decimal numbers.
+        </p>
+
+        <h3 id="learned">What You Learned</h3>
+        <ul>
+          <li>Twelve examples cover every kind of variable in use: decimal numbers, whole numbers, yes or no values, orderings and ordered groups.</li>
+          <li>Five teach the tool on small synthetic data, and seven show the application examples of the documentation of ypea.</li>
+          <li>"New Problem" builds ten classic types from a size and a seed, and "Benchmark Functions" opens every benchmark of ypea, with one objective or several, and its engineering design problems.</li>
           <li>Each one is a starting point: run it, read it, change one thing, or replace its data with your own.</li>
         </ul>
-        <p>Next, <a href="./docs/instances/">chapter 18</a> lists the known instances from the literature that the app ships, and the files of TSPLIB and CVRPLIB that it imports.</p>
+        <p>Next, <a href="./docs/instances/">chapter 19</a> lists the known instances from the literature that the app ships, and the files of TSPLIB and CVRPLIB that it imports.</p>
 
           %DOCS_BOTTOM%
   </body>

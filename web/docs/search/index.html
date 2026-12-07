@@ -15,7 +15,7 @@
           explains the recipe that all solvers of Studio share, and the words you meet in their settings.
         </p>
 
-        <h3 id="loop">The loop of every solver</h3>
+        <h3 id="loop">The Loop of Every Solver</h3>
         <p>Whatever its name, a solver repeats four steps.</p>
         <ul>
           <li><strong>Start.</strong> Make one or more candidates at random and evaluate them.</li>
@@ -28,7 +28,7 @@
           one. Solvers differ only in the second and the fourth step: how they propose, and what they keep.
         </p>
 
-        <h3 id="population">Populations and single solutions</h3>
+        <h3 id="population">Populations and Single Solutions</h3>
         <p>
           Many solvers keep a whole set of candidates at a time, called a <em>population</em>. Its size is the setting
           <code>pop_size</code>. One round of the loop over the whole population is an <em>iteration</em>, or a generation. A population
@@ -65,7 +65,7 @@
           recent moves, and Iterated Local Search disturbs the solution and improves it again.
         </p>
 
-        <h3 id="explore-exploit">Exploring and exploiting</h3>
+        <h3 id="explore-exploit">Exploring and Exploiting</h3>
         <p>Every solver balances two needs.</p>
         <ul>
           <li><strong>Exploring</strong> means trying regions that have not been seen, with large and random steps. Without it the search gets stuck in the first good region it finds.</li>
@@ -82,11 +82,11 @@
           <figcaption>
             Why the balance matters: twelve test functions from the documentation of ypea, seen from above, with dark for low values.
             On one smooth bowl such as Sphere, exploiting is enough. A surface with many local optima, such as Rastrigin, punishes a
-            search that settles too early. Of these functions, Studio's example "Benchmark functions" holds Sphere.
+            search that settles too early. All of them open as projects from "Benchmark Functions" on the start page of the app.
           </figcaption>
         </figure>
 
-        <h3 id="budget">The budget</h3>
+        <h3 id="budget">The Budget</h3>
         <p>
           The <em>budget</em> is the number of evaluations a run may spend. Studio counts effort in evaluations and not in seconds, for
           two reasons. An evaluation is the expensive part of real problems, and a count does not depend on the speed of your computer.
@@ -98,19 +98,19 @@
           balance between exploring and exploiting.
         </p>
 
-        <h3 id="seed">The seed</h3>
+        <h3 id="seed">The Seed</h3>
         <p>
           The random numbers of a run are not truly random. They come from a generator that starts from one number, the <em>seed</em>.
           The same project with the same solver, settings, budget and seed gives exactly the same run again. Another
           seed gives another run with another result. <a href="./docs/randomness/">Chapter 6</a> is about what follows from that.
         </p>
 
-        <h3 id="convergence">Reading a convergence chart</h3>
+        <h3 id="convergence">Reading a Convergence Chart</h3>
         <p>
           The usual picture of a run is the best value found so far against the evaluations spent. Studio draws it under every result.
         </p>
         <figure class="drawing">
-          <img src="./docs-img/history.png" alt="A chart from Studio. The horizontal axis is Evaluations from 0 to 20,000, the vertical axis is Best value in dollars from 450 to 650. A line rises in steps from about 470 to 617 within the first 6,000 evaluations and stays flat after that." />
+          <img src="./docs-img/history.png" alt="A chart from Studio. The horizontal axis is Evaluations from 0 to 20,000, the vertical axis is Best value in dollars from 480 to 620. A line rises in steps from 471 to 617 within the first 6,000 evaluations and stays flat after that." />
           <figcaption>The run of the knapsack example with the Genetic Algorithm and seed 1. The objective is maximized, so the line rises.</figcaption>
         </figure>
         <ul>
@@ -129,12 +129,12 @@
         <figure class="drawing">
           <img src="./figures/convergence-many.svg" alt="A chart of the best error found against the number of evaluations, for six solvers on one test function. Every line falls, at a different speed and to a different level." />
           <figcaption>
-            Six solvers of ypea on the Rastrigin function in 10 dimensions, each in one run with seed 1. Five of them are in Studio, and TLBO is not yet. No solver is best on every
+            Six solvers of ypea on the Rastrigin function in 10 dimensions, each in one run with seed 1. All six are in Studio. No solver is best on every
             problem, which is why Studio lets one problem be solved by many.
           </figcaption>
         </figure>
 
-        <h3 id="learned">What you learned</h3>
+        <h3 id="learned">What You Learned</h3>
         <ul>
           <li>Every solver repeats four steps: start, propose, evaluate, select. Its answer is the best candidate it ever evaluated.</li>
           <li>Some solvers keep a population, and others move one solution through its neighbors and must escape local optima.</li>

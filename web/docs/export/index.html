@@ -3,46 +3,44 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Export from YPEA Studio: the project file, the report, the Python script that repeats a run with the ypea package, results as CSV and JSON, and charts as pictures." />
+    <meta name="description" content="Export from YPEA Studio: the project file and the project as a folder, the report, the Python script that repeats a run with the ypea package, results as CSV and JSON, charts as pictures, and the downloads of an experiment." />
     %DOCS_HEAD%
   </head>
   <body>
     <!-- A chapter of the documentation. The build puts the shared frame around it (docs-frame.ts). -->
     %DOCS_TOP%
         <p>
-          Work that stays inside one browser is fragile and hard to share. "Export and share", the last entry under "3. Read the results", turns
+          Work that stays inside one browser is fragile and hard to share. "Export and Share", the last entry of the Project Explorer, turns
           a project and its results into files: to keep, to give to a colleague, to put into a paper, and to run again in Python.
           Every file is made in your browser and saved to your computer. Nothing is sent anywhere.
         </p>
 
-        <h3 id="project">The project file</h3>
+        <h3 id="project">The Project File</h3>
         <figure class="drawing">
-          <img src="./docs-img/export-project.png" alt="The top of the page Export and share. The line Every file is made in this browser and saved to this computer. Nothing is sent anywhere. The group The project explains that a project file holds the whole definition and every experiment, and that with results it also carries the stored result of each experiment and the comparison. Two buttons: Download the project, and Download the project with results." />
-          <figcaption>The first group of the export: the project as one file.</figcaption>
+          <img src="./docs-img/export.png" alt="The page Export and Share. The project: Project (.ypea.json), Project as Folder (.ypea.zip, 2 runs) and Project with Results (.ypea.json, 2 runs, 1 experiment). The result of one solver: Result to share, SA 1 (current definition). Report, with the check box Include the experiment in the report and in the result file, Report (.html) and Open the report to print. Python script, with Python Script (.py). Results as data: Result (JSON), Solution (CSV), History of the run (CSV). Charts as pictures: History chart and Solution visualization, each as SVG and PNG. Experiment 1, the Newest: Report of This Experiment (HTML), Python Script, Summary (CSV), Runs (CSV), All Charts (SVG) and All Charts (PNG)." />
+          <figcaption>The page "Export and Share" of the knapsack project after two runs and one experiment.</figcaption>
         </figure>
         <ul>
-          <li><strong>"Download the project"</strong> saves one JSON file with the whole definition: data, variables, functions, objective, constraints, drawing, comparison values, and every solver setup.</li>
-          <li><strong>"Download the project with results"</strong> adds the stored result of each experiment and the comparison, each with the definition that produced it.</li>
+          <li><strong>"Project (.ypea.json)"</strong> saves one JSON file with the whole definition: data, variables, functions, objectives, constraints, visualization, comparison values, and every solver. File, Download Project (<kbd>Ctrl+S</kbd>) does the same.</li>
+          <li><strong>"Project with Results"</strong> adds every run of its solvers kept in this browser and the newest experiment, each with the definition that produced it.</li>
+          <li><strong>"Project as Folder (.ypea.zip)"</strong> saves a zip file with the project file, each data table as CSV and every kept run as a result file. It is for reading in other tools. Studio does not open the zip file itself: open the project file inside it.</li>
         </ul>
         <p>
-          "Open a project" on the start page reads either file. This is how a project moves to another browser or another computer,
-          and how you give it to a colleague, who can run it again. It is also your backup: projects are stored in the browser, and
-          clearing the data of the browser removes them (<a href="./docs/limits/">chapter 19</a>).
+          "Open a Project" on the start page reads the project file, with or without results. A file named plain <code>.json</code>
+          opens too, because the app recognizes a project by its content. This is how a project moves to another browser or another
+          computer, and how you give it to a colleague, who can run it again. It is also your backup: projects are stored in the
+          browser, and clearing the data of the browser removes them (<a href="./docs/limits/">chapter 20</a>).
         </p>
         <p>
           The file is plain, readable JSON. Its format is described in
           <a href="https://github.com/smkalami/ypea-studio/blob/main/spec/project-format.md">the project format in the repository of the app on GitHub</a>.
         </p>
 
-        <h3 id="result">The files of one result</h3>
+        <h3 id="result">The Files of One Result</h3>
         <p>
-          Everything else on the page belongs to one result. "Result to share" chooses the experiment, and a line says whether the
-          result is of the current definition or of an earlier one.
+          "The result of one solver" belongs to one run. "Result to share" chooses the solver, whose newest run is used, and a line
+          says whether the run is of the current definition or of an earlier one.
         </p>
-        <figure class="drawing">
-          <img src="./docs-img/export-files.png" alt="The lower groups of the page Export and share. Report: One page with the result, its drawings and the definition that produced it, with a check box to include the comparison and the buttons Download the report and Open the report to print. Python script: one file that repeats this run with the ypea package, with the button Download the Python script. Results as data: Result (JSON), Solution (CSV), History of the run (CSV). Charts as pictures: History chart and Solution visualization, each as SVG and PNG. The comparison: Summary (CSV) and Comparison charts as SVG and PNG." />
-          <figcaption>The groups of files for one result, and for the comparison.</figcaption>
-        </figure>
         <div class="table-box">
           <table class="table">
             <thead><tr><th>Group</th><th>Files</th><th>Use it to</th></tr></thead>
@@ -51,17 +49,18 @@
               <tr><th>Python script</th><td>One <code>.py</code> file</td><td>Repeat the run with the <code>ypea</code> package</td></tr>
               <tr><th>Results as data</th><td>"Result (JSON)", "Solution (CSV)", "History of the run (CSV)"</td><td>Analyze the numbers in a spreadsheet or in your own code</td></tr>
               <tr><th>Charts as pictures</th><td>The history chart and the solution visualization, each as SVG and PNG</td><td>Put a figure into a document or a slide</td></tr>
-              <tr><th>The comparison</th><td>"Summary (CSV)" and the comparison charts as SVG and PNG</td><td>Report a comparison over many runs</td></tr>
+              <tr><th>The newest experiment</th><td>Its report, its Python script, "Summary (CSV)", "Runs (CSV)" and all its charts as SVG and PNG</td><td>Report an experiment over many runs</td></tr>
             </tbody>
           </table>
         </div>
         <ul>
-          <li>With "Include the experiment in the report and in the result file", the report and the JSON file also carry the experiment. When the experiment ran on another state of the project than the result, the report leaves it out and says so.</li>
+          <li>With "Include the experiment in the report and in the result file", the report and the JSON file also carry the newest experiment. When the experiment ran on another state of the project than the result, the report leaves it out and says so.</li>
           <li>"Open the report to print" opens the report in a new tab. Print it from there with the print command of the browser.</li>
+          <li>The page of each run has "Download the report" and "Download the Python script" for that run, and the page of each experiment has the same downloads as the newest one here.</li>
           <li>Pictures are saved in the light theme, whatever theme the app has, so that they read well in a document.</li>
         </ul>
 
-        <h3 id="python">The Python script</h3>
+        <h3 id="python">The Python Script</h3>
         <p>
           "Download the Python script" writes one file that repeats the run with the <code>ypea</code> package: the same problem, the
           same solver with the same settings, the same budget and the same seed. Your data are written into the file, and your
@@ -72,8 +71,9 @@
 python the-downloaded-script.py</pre>
         <p>
           The script prints what the app shows: whether a feasible solution
-          was found, the objective, the solution, every constraint with its breach, the evaluations used, and the comparison with
-          the baseline or the reference when the project has them. With another release of ypea, it prints a note that it was tested
+          was found, the objective, the solution, every constraint with its breach, the evaluations used, the comparison with
+          the baseline or the reference when the project has them, and the details of the solution when the project has a
+          <code>details</code> function. With several objectives it prints the front and its indicators. With another release of ypea, it prints a note that it was tested
           with this one.
         </p>
         <p>The script has four sections that follow the order of this book:</p>
@@ -84,13 +84,14 @@ python the-downloaded-script.py</pre>
           <li><strong>The run:</strong> the solver with its settings, the budget and the seed.</li>
         </ul>
 
-        <h3 id="closeness">How closely Python follows the app</h3>
+        <h3 id="closeness">How Closely Python Follows the App</h3>
         <p>The start of every script says exactly how its run relates to the run of the app:</p>
         <ul>
-          <li><strong>With every solver but CMA-ES, IPOP-CMA-ES and FA,</strong> the two runs are the same, number for number.</li>
+          <li><strong>With every solver not named below,</strong> the two runs are the same, number for number.</li>
           <li><strong>With CMA-ES,</strong> the two runs agree within a small tolerance, which grows with the length of the run: about 10<sup>−11</sup> of the best value after 1000 evaluations.</li>
           <li><strong>With IPOP-CMA-ES,</strong> the same holds, since each of its runs is CMA-ES. Its restarts came at the same evaluations as in the app in all 40 measured runs.</li>
           <li><strong>With FA,</strong> the two runs agree to the last digits, not exactly: about 3 × 10<sup>−14</sup> of the best value after 3000 evaluations, because its attraction uses <code>exp</code>.</li>
+          <li><strong>With NSGA-II, NSGA-III, SPEA2 and MOEA/D,</strong> the same solutions enter and leave the front at the same evaluations, and their values agree to the last digits, because simulated binary crossover and polynomial mutation raise numbers to real powers. <strong>MOPSO</strong> is the same, because of a power in its mutation.</li>
           <li><strong>Functions such as <code>exp</code>, <code>log</code>, <code>sin</code>, <code>cos</code> and <code>tan</code>, a power other than 2, and the square of a single number</strong> can differ in the last digit between the two languages. A run that uses them can then take a slightly different path. Write <code>x * x</code> for a square that must be exact.</li>
         </ul>
         <p>
@@ -100,22 +101,22 @@ python the-downloaded-script.py</pre>
           as the app did.
         </p>
 
-        <h3 id="why">Why a script matters</h3>
+        <h3 id="why">Why a Script Matters</h3>
         <ul>
           <li><strong>Trust.</strong> A result that anyone can reproduce with open code is easier to believe, in a report to a manager as much as in a paper.</li>
           <li><strong>Growth.</strong> When a problem outgrows the app, with more data, a longer run or a step that the language does not have, the script is a working start in Python and not a rewrite.</li>
           <li><strong>Learning.</strong> The script is a complete, correct example of the ypea package for your own problem.</li>
         </ul>
-        <p><a href="./docs/ecosystem/">Chapter 19</a> says more about ypea and the other members of the family.</p>
+        <p><a href="./docs/ecosystem/">Chapter 21</a> says more about ypea and the other members of the family.</p>
 
-        <h3 id="learned">What you learned</h3>
+        <h3 id="learned">What You Learned</h3>
         <ul>
           <li>The project file carries a whole project, with or without its results, to another browser, another computer or a colleague.</li>
-          <li>One result gives a report, a Python script, data files and pictures. A comparison gives a summary and its charts.</li>
+          <li>One result gives a report, a Python script, data files and pictures. An experiment gives a report, a script, its statistics and runs as CSV, and its charts.</li>
           <li>The Python script repeats a run with ypea: number for number with most solvers, and it states its own limits at its start.</li>
           <li>All files are made in the browser. Nothing is sent anywhere.</li>
         </ul>
-        <p>This ends the second part. Next, <a href="./docs/examples/">chapter 17</a> walks through the thirteen worked examples.</p>
+        <p>This ends the second part. Next, <a href="./docs/examples/">chapter 18</a> walks through the twelve worked examples and the problem library.</p>
 
           %DOCS_BOTTOM%
   </body>

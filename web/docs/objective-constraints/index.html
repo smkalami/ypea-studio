@@ -15,9 +15,9 @@
           <a href="./docs/feasibility/">Chapter 3</a> gave the ideas. This chapter shows the forms.
         </p>
 
-        <h3 id="objective">The objective</h3>
+        <h3 id="objective">The Objective</h3>
         <figure class="drawing">
-          <img src="./docs-img/objective.png" alt="The Objective part of the knapsack project: the goal Maximize, the unit dollar, the switch between Expression and Python code set to Expression, the expression sum(value * take) in a code editor, the link What can I write?, the message Checked: this gives one number, and the closed part Write the expression from a preset." />
+          <img src="./docs-img/objective.png" alt="The page Objective of the knapsack project: the goal Maximize, the unit dollar, the switch between Expression and Python code set to Expression, the expression sum(value * take) in a code editor, the button Insert Snippet, the button Add Objective, the link What can I write?, the message Checked: this gives one number, and the closed part Write the expression from a preset." />
           <figcaption>The objective of the knapsack example.</figcaption>
         </figure>
         <ul>
@@ -40,18 +40,20 @@ sum(distance[route, ops.roll(route, -1)])           # Traveling salesman: length
         </p>
         <math display="block" tabindex="0"><mrow><mi>f</mi><mo stretchy="false">(</mo><mi>r</mi><mo stretchy="false">)</mo><mo>=</mo><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>0</mn></mrow><mrow><mi>n</mi><mo>−</mo><mn>1</mn></mrow></munderover><msub><mi>D</mi><mrow><msub><mi>r</mi><mi>i</mi></msub><mo>,</mo><mspace width="0.2em"/><msub><mi>r</mi><mrow><mo stretchy="false">(</mo><mi>i</mi><mo>+</mo><mn>1</mn><mo stretchy="false">)</mo><mspace width="0.3em"/><mi>mod</mi><mspace width="0.3em"/><mi>n</mi></mrow></msub></mrow></msub></mrow></math>
         <p>
-          Under the field the app reports what it found. "Checked: this gives one number." means the objective is sound. Otherwise a
+          "Add Objective" adds a second objective, and the project then has several. <a href="./docs/objectives/">Chapter 16</a>
+          explains what changes then. Under the field the app reports what it found. "Checked: this gives one number." means the objective is sound. Otherwise a
           message says what is wrong, for example a name that does not exist or an expression that gives a list where one number is
           needed.
         </p>
 
-        <h3 id="editor">The code editor</h3>
+        <h3 id="editor">The Code Editor</h3>
         <p>
           Every place for code is a real code editor: the objective, both sides of a constraint, and the functions. It has line
           numbers, colors for the parts of the code, matching brackets and automatic indentation. Start a name and the editor offers
           the ones the text may use, which are your variables, data and functions, the built-in names, and the helpers after
           <code>ops.</code>. Press Enter to take the marked one, or Ctrl+Space to see the list at any time. A problem that names a line
-          is also marked on that line. "What can I write?" opens a short guide to the language in a dialog.
+          is also marked on that line. "What can I write?" opens the chapter of this book on the language in a new tab, and "Insert
+          Snippet" writes a ready function for a common task (<a href="./docs/functions/#snippets">chapter 11</a>).
         </p>
 
         <h3 id="presets">Presets</h3>
@@ -72,29 +74,30 @@ sum(distance[route, ops.roll(route, -1)])           # Traveling salesman: length
           written.
         </p>
 
-        <h3 id="code">Expression or Python code</h3>
+        <h3 id="code">Expression or Python Code</h3>
         <p>
           The objective and the left side of each constraint have a switch between "Expression" and "Python code". With "Python
-          code", the field holds a whole function that returns one number. It gets the variables as its arguments.
+          code", the field holds a whole function that returns one number. It gets the variables as its arguments. A constraint can also be written as code, for its left side.
         </p>
         <figure class="drawing">
-          <img src="./docs-img/objective-code.png" alt="The Objective part with the switch set to Python code. The editor holds a function: def objective(take): return sum(value * take). A hint says that the function returns one number, gets the variables as its arguments, and is one of the functions of the project." />
+          <img src="./docs-img/objective-code.png" alt="The page Objective with the switch set to Python code. The editor holds a function: def objective(take): return sum(value * take). A hint says that the function returns one number, gets the variables as its arguments, and is one of the functions of the project." />
           <figcaption>The same objective as Python code. The switch wrote the function from the expression.</figcaption>
         </figure>
         <p>
           Nothing special happens behind the switch. The code is stored as one of the functions of the project, and the objective is a
-          call of it, here <code>objective(take)</code>. You see the same function in the Functions part. Use code when the objective
+          call of it, here <code>objective(take)</code>. You see the same function on the page Functions. Use code when the objective
           needs steps: a loop over time, a running total, or a decision by cases.
         </p>
 
         <h3 id="constraints">Constraints</h3>
         <p>
-          A constraint has a name, an optional unit, a left side, a comparison and a right side. The comparison is "at most (&lt;=)",
+          The page "Constraints" lists the constraints of the project, one row each, and "Add Constraint" adds one. A row opens the
+          page of its constraint. A constraint has a name, an optional unit, a left side, a comparison and a right side. The comparison is "at most (&lt;=)",
           "at least (&gt;=)" or "equal to (==)". Both sides are expressions, so the limit can be a number or can depend on the
           variables and the data. A project without constraints allows every candidate.
         </p>
         <figure class="drawing">
-          <img src="./docs-img/tolerance.png" alt="Constraint 0 of the example Economic dispatch: name Power balance, unit MW, left side sum(power), comparison equal to, right side 1263 + losses(power). Below: Tolerance set to Within a fixed amount, Fixed amount (MW) 0.000101, and the sentence The two sides may differ by 0.000101 MW (tolerance 0.000101, relative tolerance 0)." />
+          <img src="./docs-img/tolerance.png" alt="The page of the constraint Power balance of the example Economic dispatch: unit MW, left side sum(power), comparison equal to, right side 1263 + losses(power). Below: Tolerance set to Within a fixed amount, Fixed amount (MW) 0.000101, the sentence The two sides may differ by 0.000101 MW (tolerance 0.000101, relative tolerance 0), and the box Enabled, checked." />
           <figcaption>An "equal to" constraint with a tolerance, in the example "Economic dispatch". The right side calls a function of the project.</figcaption>
         </figure>
         <ul>
@@ -108,12 +111,12 @@ sum(distance[route, ops.roll(route, -1)])           # Traveling salesman: length
             has no percentage.
           </li>
           <li>
-            <strong>Presets.</strong> "Add a constraint from a preset" writes a "Capacity limit" (the total size of the chosen items is at
+            <strong>Presets.</strong> "Add a constraint from a preset", on the page "Constraints", writes a "Capacity limit" (the total size of the chosen items is at
             most a limit) or a "Largest load of a group at most a limit" (for ordered groups, such as vehicles).
           </li>
         </ul>
 
-        <h3 id="tolerance">The tolerance of "equal to"</h3>
+        <h3 id="tolerance">The Tolerance of "equal to"</h3>
         <p>Only an "equal to" constraint has a tolerance. The list "Tolerance" offers:</p>
         <ul>
           <li>"Exact", which a new constraint starts with.</li>
@@ -127,14 +130,14 @@ sum(distance[route, ops.roll(route, -1)])           # Traveling salesman: length
           constraint. A percentage of a right side of 0 allows nothing, and the form says so.
         </p>
 
-        <h3 id="off">Turning a constraint off</h3>
+        <h3 id="off">Turning a Constraint Off</h3>
         <p>
           Clear "Enabled" to turn a constraint off without removing it. Runs and the candidate test then skip it. The
-          sidebar counts it as off, and every result says which constraints were not checked. This is the quick way to answer "what
+          Project Explorer counts it as off, and every result says which constraints were not checked. This is the quick way to answer "what
           would I gain without this limit?": turn it off, run, and compare the two results.
         </p>
 
-        <h3 id="breach">How a breach reads</h3>
+        <h3 id="breach">How a Breach Reads</h3>
         <p>
           Results show each constraint with both sides in its own unit, whether it holds, and its breach: the difference between the
           two sides, and that difference as a percentage of the limit.
@@ -151,9 +154,9 @@ sum(distance[route, ops.roll(route, -1)])           # Traveling salesman: length
         </div>
         <p>The percentage is left out when the limit is 0. A constraint that holds has the breach "None".</p>
 
-        <h3 id="learned">What you learned</h3>
+        <h3 id="learned">What You Learned</h3>
         <ul>
-          <li>The objective is a goal, a unit and one expression that gives one number. Presets write the common ones.</li>
+          <li>The objective is a goal, a unit and one expression that gives one number. Presets write the common ones, and "Add Objective" makes a project with several.</li>
           <li>The objective and the left side of a constraint can be Python code instead, which is stored as a function of the project.</li>
           <li>A constraint is a named comparison of two expressions. Only "equal to" has a tolerance, chosen from a list.</li>
           <li>A constraint can be turned off without removing it, and a breach reads in the unit of the constraint and as a percentage of the limit.</li>

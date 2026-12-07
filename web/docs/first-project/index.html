@@ -16,39 +16,36 @@
           open in another tab and follow along.
         </p>
 
-        <h3 id="open">Step 1: open the example</h3>
+        <h3 id="open">Step 1: Open the Example</h3>
         <p>
           <a href="./#/example/knapsack">Open the example 0/1 knapsack in Studio</a>, or go to the start page of the app and choose
-          "0/1 knapsack" under "Try an example". The example becomes a project of your own, stored in this browser, so you can change
+          "0/1 knapsack" under "Try an Example". The example becomes a project of your own, stored in this browser, so you can change
           anything in it without harm. Opening the example again makes a fresh copy.
         </p>
         <figure class="drawing">
-          <img src="./docs-img/start.png" alt="The start page of YPEA Studio. Under Try an example are six cards: Calibration line fit, 0/1 knapsack, Traveling salesman, Vehicle routing, Assignment and Benchmark functions. Under Try an application are more cards, starting with Economic dispatch, Traveling salesman, 51 cities and Graph coloring." />
-          <figcaption>The start page: six starter examples, seven applications, and below them "New blank project" and "Open a project".</figcaption>
+          <img src="./docs-img/start.png" alt="The start page of YPEA Studio. The sidebar lists Try an Example, Try an Application, New Problem, Benchmark Functions with Single Objective, Multiple Objectives and Engineering Design, and Start Your Own. The main area shows the cards Calibration line fit, 0/1 knapsack, Traveling salesman, Vehicle routing and Assignment under Try an Example, and below them the first applications: Economic dispatch, Traveling salesman, 51 cities, and Graph coloring." />
+          <figcaption>The start page: five starter examples, seven applications, the problem library, and "Start Your Own".</figcaption>
         </figure>
         <p>
-          The project opens on its solver, an experiment called "Quick run". The sidebar on the left has three numbered groups, in the
-          order of the work: "1. Define the problem", "2. Solve it" and "3. Read the results".
+          The project opens on its Overview. On the left is the Project Explorer, a tree of the parts of the project in the order of
+          the work: first the problem (variables, data, functions, objective, constraints, the visualization and the candidate test),
+          then the solvers, the runs, the experiments, and the export.
         </p>
         <figure class="drawing">
-          <img src="./docs-img/solver-page.png" alt="The knapsack project just after opening. The sidebar lists the three groups. In the main area the Run button stands at the top, with the line Quick run: Genetic Algorithm, 20,000 evaluations, seed 1. Below it is the experiment with its name, the solver Genetic Algorithm, the budget 20000, the seed 1 and the settings of the solver." />
-          <figcaption>The project after opening. The line beside "Run" says what a run will do: which solver, how many evaluations, and which seed.</figcaption>
+          <img src="./docs-img/workspace.png" alt="The knapsack project just after opening. The Project Explorer on the left lists Overview, Variables with take, Data with items, Functions, Objective, Constraints with Total weight, Solution Visualization, Test a Candidate, Solvers with GA 1, Add Solver, Runs, Experiments, and Export and Share. The main area shows the Overview: the name and the description of the project, and a table of its parts." />
+          <figcaption>The project after opening. The line at the top of the main area names the solver that will run: GA 1, the Genetic Algorithm, with 20,000 evaluations and seed 1.</figcaption>
         </figure>
 
-        <h3 id="read">Step 2: read the problem</h3>
-        <p>
-          Choose "Variables" in the sidebar. The whole problem is one page, with its parts under each other: Project, Variables, Data,
-          Functions, Objective, Constraints and Solution visualization. The entries of the sidebar under "1. Define the problem" jump to these parts.
-        </p>
+        <h3 id="read">Step 2: Read the Problem</h3>
+        <p>Each entry of the tree opens its own page. Go through them from the top.</p>
         <ul>
           <li>
-            <strong>Variables.</strong> There is one, <code>take</code>. Its type is "Yes or no for each item", its shape is "A list", and
-            it has 20 values, one for each item: 1 means that the item is taken and 0 that it is left.
+            <strong>Variables.</strong> There is one, <code>take</code>. Its type is Binary, "yes or no for each item", and it is a
+            list of 20 values, one for each item: 1 means that the item is taken and 0 that it is left.
           </li>
           <li>
             <strong>Data.</strong> There is one table, <code>items</code>, with the columns <code>weight</code> in kg and
-            <code>value</code> in $. The first 5 of its 20 rows are shown. Positions start at 0, so the first item is item 0 and the
-            last is item 19.
+            <code>value</code> in $. Positions start at 0, so the first item is item 0 and the last is item 19.
           </li>
           <li><strong>Functions.</strong> Empty. This problem needs none.</li>
           <li>
@@ -59,23 +56,23 @@
             <strong>Constraints.</strong> There is one, "Total weight". Its left side is <code>sum(weight * take)</code>, its comparison is
             "at most (&lt;=)", its right side is <code>50</code> and its unit is kg.
           </li>
-          <li><strong>Solution visualization.</strong> "Which items are chosen", which shows a solution as a bar chart of the items.</li>
+          <li><strong>Solution Visualization.</strong> "Which items are chosen", which shows a solution as a bar chart of the items.</li>
         </ul>
         <figure class="drawing">
-          <img src="./docs-img/data.png" alt="The Data part of the knapsack project: Table 0 with the name items, column 0 named weight with the unit kg, column 1 named value with the unit dollar. A preview shows positions 0 to 4 with the weights 10, 15, 6, 5, 2 and the values 89, 46, 56, 33, 86. Below are the buttons Import a table and Import a matrix." />
+          <img src="./docs-img/data.png" alt="The page of the table items: its name, column 0 named weight with the unit kg, column 1 named value with the unit dollar, and a grid of its 20 rows, which starts with the weights 10, 15, 6, 5, 2 and the values 89, 46, 56, 33, 86. Below are a hint on editing the grid and the buttons Add a row below row 0, Remove row 0 and Add a column after weight." />
           <figcaption>The data of the example. An expression uses a column by its name, so <code>weight</code> and <code>value</code> are lists of 20 numbers.</figcaption>
         </figure>
         <figure class="drawing">
-          <img src="./docs-img/constraints.png" alt="The Constraints part of the knapsack project: Constraint 0 with the name Total weight, the unit kg, the left side sum(weight * take), the comparison at most, and the right side 50. The box Enabled is checked." />
+          <img src="./docs-img/constraints.png" alt="The page of the constraint Total weight: the name Total weight, the unit kg, the switch between Expression and Python code, the left side sum(weight * take), the comparison at most, and the right side 50, each side with Insert Snippet. The box Enabled is checked." />
           <figcaption>The one constraint of the example: the left side, the comparison and the right side.</figcaption>
         </figure>
 
-        <h3 id="test">Step 3: test a candidate by hand</h3>
+        <h3 id="test">Step 3: Test a Candidate by Hand</h3>
         <p>
-          Before any run, check that the problem says what you mean. Choose "Test a candidate" in the sidebar. Check the boxes of the
-          positions 0, 2 and 4, and press "Test this candidate". The preview of the data shows these three items: they weigh
-          10 + 6 + 2 = 18 kg and are worth 89 + 56 + 86 = 231 $. The app answers with the same numbers: an objective of 231 $ and a
-          total weight of 18 kg, which is at most 50 kg, so the constraint holds.
+          Before any run, check that the problem says what you mean. Choose "Test a Candidate" in the tree. The boxes start with the
+          baseline of the example, so clear them first. Then check the positions 0, 2 and 4, and press "Test This Candidate". The table
+          of the data shows these three items: they weigh 10 + 6 + 2 = 18 kg and are worth 89 + 56 + 86 = 231 $. The app answers with
+          the same numbers: an objective of 231 $ and a total weight of 18 kg, which is at most 50 kg, so the constraint holds.
         </p>
         <p>
           Now also check the positions 1, 8, 11 and 17 and test again. The objective rises to 558 $, but the total weight is 72 kg.
@@ -83,77 +80,78 @@
           not a solution.
         </p>
         <figure class="drawing">
-          <img src="./docs-img/candidate.png" alt="The part Test a candidate with the positions 0, 1, 2, 4, 8, 11 and 17 checked. The answer: objective to maximize 558 dollars, 1 of 1 constraints broken. Total weight: value 72 kg, limit at most 50 kg, holds: No, broken, breach: Over by 22 kg (44% of the limit). A bar chart shows the seven chosen items." />
+          <img src="./docs-img/candidate.png" alt="The page Test a Candidate with the positions 0, 1, 2, 4, 8, 11 and 17 checked. The answer: objective to maximize 558 dollars, 1 of 1 constraints broken. Total weight: value 72 kg, limit at most 50 kg, holds: No, broken, breach: Over by 22 kg (44% of the limit). A bar chart shows the seven chosen items." />
           <figcaption>The second candidate. A wrong column or a wrong sign in the problem would show up here, in numbers you can check by hand.</figcaption>
         </figure>
 
-        <h3 id="run">Step 4: run the solver</h3>
+        <h3 id="run">Step 4: Run the Solver</h3>
         <p>
-          Choose "Quick run" in the sidebar, under "2. Solve it", and press "Run". The solver is the Genetic Algorithm, with a budget of
-          20,000 evaluations and the seed 1. While the run goes on, the run bar counts the evaluations and shows the best objective so
-          far, and the button reads "Cancel". A canceled run stores no result. This run is over in a moment.
+          Choose "GA 1" under "Solvers" and press "Run". The solver is the Genetic Algorithm, with a budget of 20,000 evaluations and
+          the seed 1. While the run goes on, the run bar counts the evaluations and shows the best objective so far, and the button
+          reads "Cancel". A canceled run keeps no result. This run is over in a moment, and the app then opens its page.
         </p>
         <figure class="drawing">
-          <img src="./docs-img/runbar.png" alt="The run bar after the run: the Run button, the line Quick run: Genetic Algorithm, 20,000 evaluations, seed 1, and the message Run finished. Best feasible solution found." />
+          <img src="./docs-img/runbar.png" alt="The run bar on the page of the solver: the Run button, the line GA 1: Genetic Algorithm, 20,000 evaluations, seed 1, and the message Run finished. Best feasible solution found. Objective 617 dollars." />
           <figcaption>The run bar after the run.</figcaption>
         </figure>
 
-        <h3 id="result">Step 5: read the result</h3>
-        <p>The result stands under the setup of the solver, as "Result of "Quick run"". Read it from the top.</p>
+        <h3 id="result">Step 5: Read the Result</h3>
+        <p>The run has a page of its own, "Run 1 · GA 1", listed under "Runs" in the tree. Read it from the top.</p>
         <ul>
           <li><strong>The status:</strong> "Best feasible solution found." Feasible means that every constraint holds.</li>
           <li><strong>The objective:</strong> 617 $. Because the seed is fixed, you get the same number.</li>
+          <li><strong>The comparison values:</strong> the example stores a baseline, "Greedy by value per kg" with 605 $, and a reference solution, "Dynamic programming" with 617 $, the best value this problem has. The run is 12 $ (1.98%) better than the baseline and reaches the reference.</li>
           <li><strong>The evaluations:</strong> 20,000 of 20,000, and the time the run took on your computer.</li>
           <li><strong>The constraints:</strong> the total weight is 50 kg, the limit is at most 50 kg, it holds, and the breach is "None". The bag is exactly full.</li>
           <li><strong>The solution:</strong> the 0 or 1 of every item, and the drawing: 8 of 20 items are chosen, at the positions 0, 2, 4, 7, 9, 11, 15 and 18.</li>
-          <li><strong>The chart:</strong> the best value against the evaluations used. It rises in steps and is flat for the last two thirds of the run.</li>
+          <li><strong>The chart:</strong> the best value against the evaluations used. It rises in steps and is flat for the last three quarters of the run.</li>
         </ul>
         <figure class="drawing">
-          <img src="./docs-img/result.png" alt="The result of Quick run: Best feasible solution found. Objective, maximized: 617 dollars. Evaluations: 20,000 of 20,000. Total weight: 50 kg, at most 50 kg, holds: Yes, breach: None. The solution take as a list of twenty zeros and ones. A bar chart with eight filled bars for the chosen items, and a chart of the best value rising in steps from about 470 to 617 dollars." />
-          <figcaption>The result of the first run.</figcaption>
+          <img src="./docs-img/result.png" alt="The page Run 1 · GA 1: Best feasible solution found. Objective, maximized: 617 dollars. Baseline, Greedy by value per kg: 605 dollars, a difference of 12 dollars, 1.98% higher, which is better. Reference solution, Dynamic programming: 617 dollars, the two values agree. Evaluations: 20,000 of 20,000. Total weight: 50 kg, at most 50 kg, holds: Yes, breach: None. The solution take as a list of twenty zeros and ones. A bar chart with eight filled bars for the chosen items, and a chart of the best value rising in steps from 471 to 617 dollars." />
+          <figcaption>The page of the first run.</figcaption>
         </figure>
         <p>
           Under the charts, a note says that this is one run of a randomized solver with a recorded seed. "Run again with a new seed"
-          shows how much the answer moves from run to run, and the first result stays: "Run" above the result moves between the runs
-          of the solver. At the end, "Download the report" and "Download the Python script" save the two files that are asked
-          for most, and "All downloads" leads to the rest.
+          shows how much the answer moves from run to run, and the first run stays. At the end, "Download the report" and "Download
+          the Python script" save the two files that are asked for most, and "All downloads" leads to the rest.
         </p>
 
-        <h3 id="second">Step 6: solve it with a second solver</h3>
+        <h3 id="second">Step 6: Solve It With a Second Solver</h3>
         <p>
-          The problem is defined once, so a second solver needs no second project. Choose "Add a solver" in the sidebar. A new
-          experiment appears under "2. Solve it". Press "Browse the solvers", choose "Simulated Annealing", give the experiment
-          the name "Annealing", and press "Run".
+          The problem is defined once, so a second solver needs no second project. Choose "Add Solver" in the tree. A new solver
+          appears under "Solvers". Press "Browse Algorithms", choose "Simulated Annealing", and press "Run". The new solver is
+          named "SA 1" after its algorithm.
         </p>
         <p>
-          Now choose "All results" under "3. Read the results". It is one table of every solver's last run: the Genetic Algorithm with
-          617 $ and Simulated Annealing, with its default settings and seed 1, with 605 $.
+          Now choose "Runs" in the tree. It lists every kept run of the project, newest first: "Run 2 · SA 1" with 605 $ and
+          "Run 1 · GA 1" with 617 $.
         </p>
         <figure class="drawing">
-          <img src="./docs-img/all-results.png" alt="The part All results: a table with the columns Name, Solver, Result, Objective, Evaluations and Open. Row one: Quick run, Genetic Algorithm, Best feasible solution found, 617 dollars, 20,000. Row two: Annealing, Simulated Annealing, Best feasible solution found, 605 dollars, 20,000." />
-          <figcaption>One problem, two solvers, one table. Each row is one run, so read the difference with the caution of chapter 6.</figcaption>
+          <img src="./docs-img/runs.png" alt="The page Runs: a table with the columns Run, Algorithm, Finished, Objective and Since the run. Row one: Run 2 · SA 1, Simulated Annealing, 605 dollars, no change. Row two: Run 1 · GA 1, Genetic Algorithm, 617 dollars, no change." />
+          <figcaption>One problem, two solvers, one list. Each row is one run, so read the difference with the caution of chapter 6.</figcaption>
         </figure>
         <p>
-          Is the Genetic Algorithm better on this problem? One run each cannot say. "Compare over many runs" repeats both with several
-          seeds, and <a href="./docs/compare/">chapter 15</a> walks through it with this same project.
+          Is the Genetic Algorithm better on this problem? One run each cannot say. "Experiments" repeats both with several seeds,
+          and <a href="./docs/compare/">chapter 15</a> walks through it with this same project.
         </p>
 
-        <h3 id="saved">Where your work is</h3>
+        <h3 id="saved">Where Your Work Is</h3>
         <p>
           Everything you did is saved as you go, in the storage of this browser. The header says "Saved in this browser" when the last
-          change is stored. "All projects" in the header leads back to the start page, where the project now stands under "Your
-          projects". "Download project" saves it as a file, which is the way to keep it safe or to move it to another computer.
+          change is stored. The arrow before the name of the project leads back to the start page, where the project now stands under
+          "Your Projects". The download button beside the name, or File, Download Project, saves it as a file, which is the way to
+          keep it safe or to move it to another computer.
         </p>
 
-        <h3 id="learned">What you learned</h3>
+        <h3 id="learned">What You Learned</h3>
         <ul>
-          <li>An example opens as a project of your own, and the sidebar follows the work: define the problem, solve it, read the results.</li>
-          <li>The problem is one page of parts: variables, data, functions, objective, constraints and solution visualization.</li>
-          <li>"Test a candidate" checks the problem by hand before any run.</li>
-          <li>A result gives the status, the objective, every constraint in its own unit, the solution and the history of the run.</li>
-          <li>A second solver is one more entry under "2. Solve it", and "All results" shows them side by side.</li>
+          <li>An example opens as a project of your own, and the Project Explorer follows the work: the problem, the solvers, the runs, the experiments and the export.</li>
+          <li>Each part of the problem has its own page: variables, data, functions, objective, constraints and solution visualization.</li>
+          <li>"Test a Candidate" checks the problem by hand before any run.</li>
+          <li>A run has its own page with the status, the objective, the comparison values, every constraint in its own unit, the solution and the history of the run.</li>
+          <li>A second solver is one more entry under "Solvers", and "Runs" lists every run of the project.</li>
         </ul>
-        <p>Next, <a href="./docs/workspace/">chapter 8</a> looks at the screen itself: the header, the sidebar, saving, undo, removing and renaming.</p>
+        <p>Next, <a href="./docs/workspace/">chapter 8</a> looks at the screen itself: the header, the menu bar, the Project Explorer, saving, undo, removing and renaming.</p>
 
           %DOCS_BOTTOM%
   </body>

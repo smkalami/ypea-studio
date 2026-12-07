@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Several objectives in YPEA Studio: Pareto dominance and fronts, adding objectives, the five solvers that find a front, the page of a front, and the quality indicators hypervolume, spacing, GD, IGD, GD+ and IGD+ with their formulas and reference point." />
+    %DOCS_HEAD%
+  </head>
+  <body>
+    <!-- A chapter of the documentation. The build puts the shared frame around it (docs-frame.ts). -->
+    %DOCS_TOP%
+        <p>
+          Many real problems have more than one goal: a cheaper design that is also lighter, a faster plan that also uses less fuel.
+          The goals usually pull against each other, so there is no single best solution. This chapter explains what a solver
+          returns instead, how to set up such a project in Studio, and how the result is measured.
+        </p>
+
+        <h3 id="dominance">Dominance and the Front</h3>
+        <p>
+          Take two solutions <math><mi>a</mi></math> and <math><mi>b</mi></math> of a problem with <math><mi>m</mi></math> objectives,
+          all to be minimized. The solution <math><mi>a</mi></math> <em>dominates</em> <math><mi>b</mi></math> when it is at least as
+          good in every objective and better in at least one:
+        </p>
+        <math display="block" tabindex="0"><mrow><msub><mi>f</mi><mi>k</mi></msub><mo stretchy="false">(</mo><mi>a</mi><mo stretchy="false">)</mo><mo>≤</mo><msub><mi>f</mi><mi>k</mi></msub><mo stretchy="false">(</mo><mi>b</mi><mo stretchy="false">)</mo><mtext>&#xA0;for every&#xA0;</mtext><mi>k</mi><mo>,</mo><mspace width="1.5em"/><msub><mi>f</mi><mi>k</mi></msub><mo stretchy="false">(</mo><mi>a</mi><mo stretchy="false">)</mo><mo>&lt;</mo><msub><mi>f</mi><mi>k</mi></msub><mo stretchy="false">(</mo><mi>b</mi><mo stretchy="false">)</mo><mtext>&#xA0;for some&#xA0;</mtext><mi>k</mi></mrow></math>
+        <p>
+          A solution that no feasible solution dominates is <em>Pareto optimal</em>, and the set of their objective values is the
+          <em>Pareto front</em>: the curve, or surface, of the best possible trade-offs. Moving along it, one objective can only get
+          better if another gets worse. A solver with several objectives returns a <em>front</em> of its own: the solutions of the
+          run that no other solution of the run dominates. A good front lies close to the true front and is spread evenly along it.
+          Choosing one solution from it is a decision for a person, who knows how much of one goal is worth how much of another.
+        </p>
+        <p>
+          An objective to be maximized is multiplied by −1 first, so the same rule holds. As with one objective
+          (<a href="./docs/feasibility/">chapter 3</a>), a feasible solution is always preferred to one that breaks a constraint,
+          and only feasible solutions enter the measures below.
+        </p>
+
+        <h3 id="setup">A Project With Several Objectives</h3>
+        <ul>
+          <li>
+            <strong>Your own problem.</strong> On the page Objective, "Add Objective" adds a second objective. The page is then called
+            "Objectives", and each objective has a name, such as <code>f1</code>, a goal, a unit, and an expression or Python code.
+            "Remove" takes one away, and with one left the project is a project of one objective again.
+          </li>
+          <li>
+            <strong>A benchmark.</strong> On the start page, "Benchmark Functions", "Multiple Objectives" holds the 22 test problems of
+            ypea: ZDT, DTLZ and WFG. Each card shows the true Pareto front, and "View Front" draws it in two or three dimensions. A card
+            opens as a project with its true front stored, so the measures below can compare a run with it.
+          </li>
+        </ul>
+        <p>
+          A stored reference keeps its solution but not its objective value, because one value means nothing with several
+          objectives. The solution visualization, Test a Candidate and the constraints work as before.
+        </p>
+
+        <h3 id="solvers">The Five Solvers</h3>
+        <p>
+          NSGA-II, NSGA-III, SPEA2, MOEA/D and MOPSO take such a project, and only such a project. NSGA-II is the usual first choice
+          for two or three objectives, and NSGA-III for more. <a href="./docs/solvers/#multiple-objectives">Chapter 13</a> describes
+          each of them and their settings. They agree with ypea to the last digits: the same solutions enter and leave the front at
+          the same evaluations, and a value may differ in its last digit, because their operators raise numbers to real powers.
+        </p>
+
+        <h3 id="front">The Page of a Front</h3>
+        <figure class="drawing">
+          <img src="./docs-img/front.png" alt="A run of NSGA-II on the benchmark ZDT1. Front: a chart of f2 against f1 with 200 round marks for the front of this run on a dashed line for the true front, from (0, 1) down to (1, 0). The caption says 200 solutions, f1 from 4.67e-8 to 1, f2 from 0.00116 to 1, and the true front drawn with 100 points. Quality Indicators: solutions measured 200, hypervolume 0.87132, spacing 0.00172467, GD 0.00573183, IGD 0.00300256, GD+ 0.00394592, IGD+ 0.00280211. Below, the empty optional field Reference point of the hypervolume, whose hint says that empty uses (1.1, 1.1)." />
+          <figcaption>NSGA-II on ZDT1, with 20,000 evaluations and seed 1. The front of the run lies on the true front.</figcaption>
+        </figure>
+        <p>The page of such a run differs from the page of chapter 14 in these parts:</p>
+        <ul>
+          <li><strong>Front:</strong> the objective values of the front as a chart of two objectives, with a choice of the pair when there are more, and a 3-D picture with three. The true front is drawn as well when it is known.</li>
+          <li><strong>Quality Indicators:</strong> the measures below, and the reference point of the hypervolume, which you can type.</li>
+          <li><strong>The history</strong> of the hypervolume and of IGD against the evaluations, where they can be measured.</li>
+          <li><strong>Solutions of the Front:</strong> a table of every solution, sorted by the first objective. "Test" opens one in Test a Candidate, to see its constraints, its drawing and its details.</li>
+        </ul>
+        <p>
+          The front of a project from the gallery keeps at most 200 solutions (ypea's <code>max_archive</code>), so that a stored run
+          stays small. Your own projects keep every solution that is not dominated.
+        </p>
+
+        <h3 id="indicators">Quality Indicators</h3>
+        <p>
+          Studio measures a front as ypea does: only feasible solutions with finite values count, and every objective is minimized.
+          Below, <math><mi>A</mi></math> is the front of the run, <math><mi>Z</mi></math> a sample of the true front, and
+          <math><mrow><mo stretchy="false">‖</mo><mo>·</mo><mo stretchy="false">‖</mo></mrow></math> the Euclidean distance, in the
+          objectives' own units. Smaller is better for every indicator except the hypervolume.
+        </p>
+        <ul>
+          <li>
+            <strong>GD</strong> (generational distance) is the mean distance from each solution of the run to the nearest point of
+            the true front. It says how close the front came.
+          </li>
+          <li>
+            <strong>IGD</strong> (inverted generational distance) is the mean distance from each point of the true front to the
+            nearest solution of the run. It is small only when the run is both close and spread along the whole front.
+          </li>
+        </ul>
+        <math display="block" tabindex="0"><mrow><mi>GD</mi><mo stretchy="false">(</mo><mi>A</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><mrow><mo stretchy="false">|</mo><mi>A</mi><mo stretchy="false">|</mo></mrow></mfrac><munder><mo>∑</mo><mrow><mi>a</mi><mo>∈</mo><mi>A</mi></mrow></munder><munder><mi>min</mi><mrow><mi>z</mi><mo>∈</mo><mi>Z</mi></mrow></munder><mo stretchy="false">‖</mo><mi>a</mi><mo>−</mo><mi>z</mi><mo stretchy="false">‖</mo><mo>,</mo><mspace width="2em"/><mi>IGD</mi><mo stretchy="false">(</mo><mi>A</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mn>1</mn><mrow><mo stretchy="false">|</mo><mi>Z</mi><mo stretchy="false">|</mo></mrow></mfrac><munder><mo>∑</mo><mrow><mi>z</mi><mo>∈</mo><mi>Z</mi></mrow></munder><munder><mi>min</mi><mrow><mi>a</mi><mo>∈</mo><mi>A</mi></mrow></munder><mo stretchy="false">‖</mo><mi>a</mi><mo>−</mo><mi>z</mi><mo stretchy="false">‖</mo></mrow></math>
+        <ul>
+          <li>
+            <strong>GD+ and IGD+</strong> are the same means with a distance that counts only where the solution of the run is worse
+            than the point of the true front. A solution that lies beyond the sample of the true front is then not punished.
+          </li>
+        </ul>
+        <math display="block" tabindex="0"><mrow><msup><mi>d</mi><mo>+</mo></msup><mo stretchy="false">(</mo><mi>a</mi><mo>,</mo><mi>z</mi><mo stretchy="false">)</mo><mo>=</mo><msqrt><mrow><munderover><mo>∑</mo><mrow><mi>k</mi><mo>=</mo><mn>1</mn></mrow><mi>m</mi></munderover><mi>max</mi><msup><mrow><mo stretchy="false">(</mo><msub><mi>a</mi><mi>k</mi></msub><mo>−</mo><msub><mi>z</mi><mi>k</mi></msub><mo>,</mo><mn>0</mn><mo stretchy="false">)</mo></mrow><mn>2</mn></msup></mrow></msqrt></mrow></math>
+        <ul>
+          <li>
+            <strong>Spacing</strong> (Schott's) measures how evenly the solutions are spread, and needs no true front. For each
+            solution <math><mi>i</mi></math> of the <math><mi>n</mi></math> solutions, <math><msub><mi>d</mi><mi>i</mi></msub></math>
+            is the distance to its nearest neighbor, summed over the objectives without squares. Spacing is 0 when all these
+            distances are equal, and it needs at least two solutions.
+          </li>
+        </ul>
+        <math display="block" tabindex="0"><mrow><msub><mi>d</mi><mi>i</mi></msub><mo>=</mo><munder><mi>min</mi><mrow><mi>j</mi><mo>≠</mo><mi>i</mi></mrow></munder><munderover><mo>∑</mo><mrow><mi>k</mi><mo>=</mo><mn>1</mn></mrow><mi>m</mi></munderover><mo stretchy="false">|</mo><msub><mi>f</mi><mi>k</mi></msub><mo stretchy="false">(</mo><mi>i</mi><mo stretchy="false">)</mo><mo>−</mo><msub><mi>f</mi><mi>k</mi></msub><mo stretchy="false">(</mo><mi>j</mi><mo stretchy="false">)</mo><mo stretchy="false">|</mo><mo>,</mo><mspace width="2em"/><mi>S</mi><mo>=</mo><msqrt><mrow><mfrac><mn>1</mn><mrow><mi>n</mi><mo>−</mo><mn>1</mn></mrow></mfrac><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover><msup><mrow><mo stretchy="false">(</mo><mover><mi>d</mi><mo>¯</mo></mover><mo>−</mo><msub><mi>d</mi><mi>i</mi></msub><mo stretchy="false">)</mo></mrow><mn>2</mn></msup></mrow></msqrt></mrow></math>
+        <ul>
+          <li>
+            <strong>Hypervolume</strong> is the size of the region that the front dominates, bounded by a reference point
+            <math><mi>r</mi></math> that is worse than every solution: an area with two objectives and a volume with three. Larger is
+            better, and it rewards both closeness and spread. Studio computes it exactly for two and three objectives. With four or
+            more it gives none and says why, because ypea then estimates it from random samples that Studio cannot repeat.
+          </li>
+        </ul>
+
+        <h3 id="reference-point">The Reference Point</h3>
+        <p>
+          The hypervolume depends on the reference point, so two values can only be compared when they use the same one. Studio
+          chooses it in this order:
+        </p>
+        <ul>
+          <li><strong>The point you give.</strong> "Reference point of the hypervolume" takes one value per objective, in the objectives' own units.</li>
+          <li>
+            <strong>With a true front,</strong> ypea's rule: each objective is scaled by the range of the true front, from its ideal
+            (best) to its nadir (worst) value, and the reference point is 1.1 in each scaled objective. That is the worst point of the
+            true front plus a tenth of its range. On ZDT1 it is (1.1, 1.1), and the hypervolume is of the scaled values.
+          </li>
+          <li>
+            <strong>Without either,</strong> a point derived from the front of the run, and the hypervolume then says "against a derived reference point": in each objective, the worst value
+            plus 10% of the range of the values. An objective whose values do not vary adds 10% of the size of its worst value, or 0.1
+            when that is 0. An experiment derives one point from the fronts of all its runs together, so that the runs stay
+            comparable.
+          </li>
+        </ul>
+        <math display="block" tabindex="0"><mrow><msub><mi>r</mi><mi>k</mi></msub><mo>=</mo><msubsup><mi>f</mi><mi>k</mi><mtext>worst</mtext></msubsup><mo>+</mo><mn>0.1</mn><mo stretchy="false">(</mo><msubsup><mi>f</mi><mi>k</mi><mtext>worst</mtext></msubsup><mo>−</mo><msubsup><mi>f</mi><mi>k</mi><mtext>best</mtext></msubsup><mo stretchy="false">)</mo></mrow></math>
+
+        <h3 id="experiments">Experiments With Several Objectives</h3>
+        <p>
+          An experiment (<a href="./docs/compare/">chapter 15</a>) runs each solver many times and compares the final fronts on their
+          indicators: the hypervolume and the spacing, IGD and GD+ when the true front is known, and the size of the front. A choice
+          above the table picks the indicator in view, and the statistics, the tests and the charts follow it. Its downloads hold every
+          indicator.
+        </p>
+
+        <h3 id="learned">What You Learned</h3>
+        <ul>
+          <li>With several objectives there is no single best value. A solver returns a front of solutions that no other solution dominates.</li>
+          <li>"Add Objective" makes a project with several objectives, and the gallery holds 22 benchmarks with their true fronts.</li>
+          <li>Five solvers find fronts: NSGA-II, NSGA-III, SPEA2, MOEA/D and MOPSO.</li>
+          <li>GD, IGD, GD+ and IGD+ measure the distance to the true front, spacing the evenness, and the hypervolume both, against a reference point.</li>
+        </ul>
+        <p>Next, <a href="./docs/export/">chapter 17</a> takes the work out of the browser: as files, as a report, and as a Python script.</p>
+
+          %DOCS_BOTTOM%
+  </body>
+</html>

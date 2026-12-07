@@ -34,7 +34,7 @@ try {
   assert.match(text, /Reference solution: Least-squares line/);
   // the documentation is its own set of pages, at /docs/
   await page.goto(new URL("docs/", address).href, { waitUntil: "networkidle" });
-  await page.getByRole("heading", { name: "Start here" }).first().waitFor();
+  await page.getByRole("heading", { name: "Start Here" }).first().waitFor();
   assert.deepEqual(problems, []);
   console.log(`${address}: the line fit ran, and the guide opens. ${text.split("\n").slice(1, 5).join(" | ")}`);
 } finally {

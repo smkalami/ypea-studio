@@ -3,54 +3,58 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="The twenty-nine solvers of YPEA Studio and their settings: how to set up a solver, what the app suggests, a short description of each solver and when it fits." />
+    <meta name="description" content="The solvers of YPEA Studio and their settings: twenty-nine for one objective and five for several, how to set up a solver, what the app suggests, a short description of each and when it fits." />
     %DOCS_HEAD%
   </head>
   <body>
     <!-- A chapter of the documentation. The build puts the shared frame around it (docs-frame.ts). -->
     %DOCS_TOP%
         <p>
-          Studio has twenty-nine solvers, each written to follow its counterpart in the <code>ypea</code> package step by step. You do not
-          have to know them to get a first answer, because the app suggests one. This chapter explains the setup of a solver,
-          describes each of the twenty-nine in a few sentences, and gives advice on choosing.
+          Studio has twenty-nine solvers for problems with one objective and five for problems with several, each written to follow
+          its counterpart in the <code>ypea</code> package step by step. You do not have to know them to get a first answer, because
+          the app suggests one. This chapter explains the setup of a solver, describes each one in a few sentences, and gives advice
+          on choosing.
         </p>
 
-        <h3 id="setup">The setup of a solver</h3>
+        <h3 id="setup">The Setup of a Solver</h3>
         <p>
-          Each entry under "2. Solve it" is one setup, which its page calls an experiment: one solver with a budget and a seed. It
-          keeps its last 10 runs, and you move between them on its page.
+          Each entry under "Solvers" in the Project Explorer is one solver: one algorithm with its settings, a budget and a seed.
+          You can change it at any time, its algorithm included, because each run keeps a copy of the settings it used. A solver keeps
+          its last 10 runs, and a run you pin is kept beyond them. Its page lists its runs as links.
         </p>
         <figure class="drawing">
-          <img src="./docs-img/solver.png" alt="The setup of the experiment Quick run of the knapsack project. Name of the experiment: Quick run. Solver: GA, Genetic Algorithm, with the button Browse the solvers. Budget (evaluations): 20000. Seed: 1. Under Settings of Genetic Algorithm are eleven fields, among them pop_size 100, crossover_prob 0.7, crossover_inflation 0.1 marked Changed: the default is 0.5, mutation_prob 0.3, mutation_rate 0.1, selection roulettewheel, and Work on: Codes between 0 and 1. The last line is the button Reset to the defaults of the solver." />
-          <figcaption>The setup of a solver: its name, the solver, the budget, the seed, and the settings of the chosen solver.</figcaption>
+          <img src="./docs-img/solver.png" alt="The page of the solver GA 1 of the knapsack project. Name of the solver: GA 1. Algorithm: GA, Genetic Algorithm, with the button Browse Algorithms. Budget (evaluations): 20,000. Seed: 1. The box Start from the baseline. Under Settings of Genetic Algorithm, with the button Reset to Defaults, a table of eleven settings, each with its readable name, its key in ypea, its value and a description: Population size pop_size 100, Share made by crossover crossover_prob 0.7, Blend range crossover_inflation 0.1 marked Changed: the default is 0.5, and so on down to Work on space, Codes between 0 and 1." />
+          <figcaption>The page of a solver: its name, the algorithm, the budget, the seed, and the settings of the algorithm.</figcaption>
         </figure>
         <ul>
-          <li><strong>"Name of the solver."</strong> Your name for the solver, shown in the sidebar and in every table of results.</li>
-          <li><strong>"Solver."</strong> The list shows each solver with its name in ypea, such as GA or PSO, and its full name. "Browse the solvers" opens all twenty-nine as cards, grouped by family.</li>
+          <li><strong>"Name of the solver."</strong> Your name for the solver, shown in the tree and in every table of results. A new one is named after its algorithm, such as "GA 1".</li>
+          <li><strong>"Algorithm."</strong> The list shows each algorithm with its short name, such as GA or PSO, and its full name. "Browse Algorithms" opens all of them as cards, grouped by family.</li>
           <li><strong>"Budget (evaluations)."</strong> How many candidates the solver may try (<a href="./docs/search/#budget">chapter 4</a>).</li>
           <li><strong>"Seed."</strong> The number that starts the random choices of the run. The same seed gives the same run again.</li>
-          <li><strong>"Duplicate"</strong> copies the setup without its result, and <strong>"Delete"</strong> removes it with its result, after asking.</li>
+          <li><strong>"Start from the baseline."</strong> Each run puts the stored baseline first in its first population, as <code>x0</code> does in ypea. The rest, and any restart, is random.</li>
+          <li><strong>"Duplicate"</strong> copies the solver without its runs, and <strong>"Delete"</strong> removes it, after asking. Its runs stay under "Runs" with the settings they used.</li>
         </ul>
 
         <h3 id="settings">Settings</h3>
         <p>
-          Under "Settings of" and the name of the solver, every setting of the solver is a field. The names, the defaults and the
+          Under "Settings of" and the name of the algorithm, every setting is a row of a table: a readable name such as "Population
+          size", the key in ypea beside it, such as <code>pop_size</code>, its value and a description. The keys, the defaults and the
           ranges are those of the constructor of the solver in ypea, so <code>pop_size</code> here is <code>pop_size</code> in Python.
         </p>
         <ul>
           <li>Each setting starts at the default of the solver and has a line that says what it does and which values it takes.</li>
-          <li>A setting you change says so under its field, for example "Changed: the default is 0.5".</li>
+          <li>A setting you change says so in its description, for example "Changed: the default is 0.5". A setting that the current choices do not use says so too, such as "Used only by tournament selection".</li>
           <li>A setting that may be empty says what empty means. In CMA-ES, an empty <code>pop_size</code> gives 4 + ⌊3 ln n⌋ candidates for n codes.</li>
-          <li>"Reset to the defaults of the solver" brings all of them back.</li>
+          <li>"Reset to Defaults" brings all of them back.</li>
         </ul>
         <p>
           Steps and velocities are given in code units. The search space of every code is the range from 0 to 1
           (<a href="./docs/codes/">chapter 5</a>), so a step of 0.1 is 10% of the range of a variable, whatever its unit.
         </p>
 
-        <h3 id="suggestion">What the app suggests</h3>
+        <h3 id="suggestion">What the App Suggests</h3>
         <p>
-          A new experiment in a project starts with a suggested solver, a budget of 20,000 evaluations, and one sentence that says
+          A new project starts with a suggested solver, a budget of 20,000 evaluations, and one sentence that says
           why. The suggestion follows your variables:
         </p>
         <div class="table-box">
@@ -65,14 +69,14 @@
           </table>
         </div>
         <p>
-          The app only suggests. While you have not touched the experiment, the suggestion follows the variables as you add them. Once
-          you change the solver, a setting or the budget, the experiment is yours and the app no longer touches it.
+          The app only suggests. While you have not touched the solver, the suggestion follows the variables as you add them. Once
+          you change the algorithm, a setting or the budget, the solver is yours and the app no longer touches it.
         </p>
 
-        <h3 id="browse">The twenty-nine solvers at a glance</h3>
+        <h3 id="browse">The Solvers at a Glance</h3>
         <figure class="drawing">
-          <img src="./docs-img/choose-solver.png" alt="The dialog Choose a solver with four groups of cards. Populations: Genetic Algorithm, Particle Swarm Optimization, Covariance Matrix Adaptation Evolution Strategy, Imperialist Competitive Algorithm. Differential evolution: Differential Evolution, Adaptive Differential Evolution with Optional External Archive, Success History based Adaptive Differential Evolution, and the same with Linear Population Size Reduction. One solution at a time: Simulated Annealing, Hill Climbing, Tabu Search, Variable Neighborhood Search, Iterated Local Search, Nelder-Mead Simplex. Reference: Random Search. Each card has one or two sentences, the name of the class in ypea, and for some the note Not designed for yes or no values." />
-          <figcaption>"Browse the solvers" in the knapsack project. A card says "Not designed for" when the solver was made for other kinds of values than the project has.</figcaption>
+          <img src="./docs-img/choose-solver.png" alt="The top of the dialog Choose an Algorithm. Evolutionary: Genetic Algorithm, marked Common first choice, Biogeography-based Optimization, Invasive Weed Optimization and Cultural Algorithm. Differential evolution: Differential Evolution, marked Common first choice, JADE, SHADE and L-SHADE. Swarm intelligence starts with Particle Swarm Optimization, marked Common first choice, and the Firefly Algorithm. Each card has one or two sentences, the name of the class in ypea, and for some the note Not designed for yes or no values." />
+          <figcaption>"Browse Algorithms" in the knapsack project. The families go on below: swarm intelligence, model-based, inspired by people and music, local search, direct search, multiple objectives and the reference. A card says "Not designed for" when the solver was made for other kinds of values than the project has.</figcaption>
         </figure>
         <div class="table-box">
           <table class="table">
@@ -86,7 +90,7 @@
               <tr><th>Adaptive Differential Evolution with Optional External Archive</th><td><code>JADE</code></td><td>Decimal numbers</td><td></td></tr>
               <tr><th>Success History based Adaptive Differential Evolution</th><td><code>SHADE</code></td><td>Decimal numbers</td><td><a href="./#/example/inventory">Inventory control</a></td></tr>
               <tr><th>Success History based Adaptive Differential Evolution with Linear Population Size Reduction</th><td><code>LSHADE</code></td><td>Decimal numbers</td><td><a href="./#/example/dispatch">Economic dispatch</a>, <a href="./#/example/pid">PID tuning</a></td></tr>
-              <tr><th>Particle Swarm Optimization</th><td><code>PSO</code></td><td>Decimal numbers</td><td><a href="./#/example/benchmark">Benchmark functions</a></td></tr>
+              <tr><th>Particle Swarm Optimization</th><td><code>PSO</code></td><td>Decimal numbers</td><td><a href="./#/example/benchmark">Sphere function</a></td></tr>
               <tr><th>Firefly Algorithm</th><td><code>FA</code></td><td>Decimal numbers</td><td></td></tr>
               <tr><th>Ant Colony Optimization for Continuous Domains</th><td><code>ACOR</code></td><td>Decimal numbers</td><td></td></tr>
               <tr><th>Artificial Bee Colony</th><td><code>ABC</code></td><td>Decimal numbers</td><td></td></tr>
@@ -116,15 +120,17 @@
           </table>
         </div>
         <p>
-          "Designed for decimal numbers" does not forbid other variables. Through the codes of chapter 5 every solver but GRASP and the ant colony solvers runs on
-          every project. The app then shows a note, not an error, because such a solver may still work well: "Inventory control" has
-          whole numbers and runs SHADE. These four build discrete solutions, so they refuse decimal numbers and shares of a total, and the
-          app says so before a run.
+          "Designed for decimal numbers" does not forbid other variables. Through the codes of <a href="./docs/codes/">chapter 5</a>,
+          every solver of one objective except GRASP and the three ant colony solvers runs on every project. The app then shows a note,
+          not an error, because such a solver may still work well: "Inventory control" has whole numbers and runs SHADE. GRASP and
+          the ant colony solvers build discrete solutions, so they refuse decimal numbers and shares of a total, and the app says so
+          before a run. The five solvers of several objectives take only projects with two or more objectives.
         </p>
 
         <h3 id="families">Families</h3>
         <p>
-          The solvers are grouped in families, named as the literature names them. Genetic Algorithm, Particle Swarm Optimization,
+          The solvers are grouped in families, named as the literature names them. The ant colony solvers for discrete values stand
+          with swarm intelligence, and the five of several objectives form a family of their own. Genetic Algorithm, Particle Swarm Optimization,
           Differential Evolution and CMA-ES carry the mark "Common first choice" on their cards: they are well studied, and each is a
           sound start in its family.
         </p>
@@ -158,7 +164,7 @@
           </li>
         </ul>
 
-        <h3 id="de">Differential evolution</h3>
+        <h3 id="de">Differential Evolution</h3>
         <p>New candidates are built from the differences between members of the population (the formula is in chapter 4).</p>
         <ul>
           <li>
@@ -184,7 +190,7 @@
         </ul>
         <p>The three adaptive forms need less tuning by hand than plain Differential Evolution, which is their purpose.</p>
 
-        <h3 id="swarm">Swarm intelligence</h3>
+        <h3 id="swarm">Swarm Intelligence</h3>
         <p>Simple members share what they find and move together.</p>
         <ul>
           <li>
@@ -266,7 +272,7 @@
           1 / (1 + rank) among the colony and the best so far, as in ypea.
         </p>
 
-        <h3 id="model">Model-based</h3>
+        <h3 id="model">Model-Based</h3>
         <p>A probability model of good solutions is learned and sampled.</p>
         <ul>
           <li>
@@ -284,7 +290,7 @@
           </li>
         </ul>
 
-        <h3 id="people">Inspired by people and music</h3>
+        <h3 id="people">Inspired by People and Music</h3>
         <p>The search imitates how people compete, learn or improvise.</p>
         <ul>
           <li>
@@ -305,7 +311,7 @@
           </li>
         </ul>
 
-        <h3 id="single">Local search, one solution at a time</h3>
+        <h3 id="single">Local Search, One Solution at a Time</h3>
         <p>
           A candidate is changed step by step. Hill Climbing, Tabu Search, Variable Neighborhood Search, Iterated Local Search and GRASP
           always work on the values themselves, with moves made for each type: an ordering swaps two items, moves one item or
@@ -356,7 +362,7 @@
           </li>
         </ul>
 
-        <h3 id="direct">Direct search</h3>
+        <h3 id="direct">Direct Search</h3>
         <p>A few points move by fixed geometric rules.</p>
         <ul>
           <li>
@@ -367,15 +373,15 @@
           </li>
         </ul>
 
-        <h3 id="reference">The reference: Random Search</h3>
+        <h3 id="reference">The Reference: Random Search</h3>
         <p>
           Random Search draws candidates at random and remembers the best. It learns nothing, and that is its use: it is what every
           other solver should beat with the same budget. If a solver is no better than Random Search on your problem, either the
-          problem gives the search nothing to learn from or the settings are wrong. "Compare over many runs" can add it to any
-          comparison with one check box.
+          problem gives the search nothing to learn from or the settings are wrong. An experiment (<a href="./docs/compare/">chapter 15</a>) can add
+          it with one check box.
         </p>
 
-        <h3 id="multiple-objectives">Several objectives</h3>
+        <h3 id="multiple-objectives">Several Objectives</h3>
         <p>
           A project with two or more objectives has no single best value. Its result is a front: the solutions that no other solution
           beats in every objective. Every solution that was not dominated during the run is kept in the result, whichever solver ran.
@@ -400,10 +406,11 @@
           final fronts: the hypervolume and the spacing, IGD and GD+ when the true front is known, and the size of the front. All runs
           are measured against one reference point: the project's own, or the worst point of the true front plus a tenth of its range,
           or else one derived from the fronts of all the runs together (the worst value of each objective plus 10% of its range).
-          Studio gives the hypervolume for 2 and 3 objectives only.
+          Studio gives the hypervolume for 2 and 3 objectives only. <a href="./docs/objectives/">Chapter 16</a> explains fronts and
+          these indicators with their formulas.
         </p>
 
-        <h3 id="local-search">A local search inside a population solver</h3>
+        <h3 id="local-search">A Local Search Inside a Population Solver</h3>
         <p>
           Every solver that keeps a population can improve its new solutions with a local search, as the setting
           <code>local_search</code> does in ypea. It is off by default. Turned on under "Local Search" on the solver's page, each new
@@ -414,7 +421,7 @@
           move one solution at a time, and Sequence, take no local search.
         </p>
 
-        <h3 id="sequence">Solvers in turn: Sequence</h3>
+        <h3 id="sequence">Solvers in Turn: Sequence</h3>
         <p>
           A Sequence runs several solvers one after another as one run, on one budget, as <code>ypea.Sequence</code> does. It is not a
           solver of its own, so it is not counted with the twenty-nine. A common use is a broad search first and a local one after it,
@@ -432,13 +439,13 @@
           stage that schedule reaches its end early.
         </p>
 
-        <h3 id="advice">Advice on choosing</h3>
+        <h3 id="advice">Advice on Choosing</h3>
         <ul>
           <li><strong>Start with the suggestion</strong> and its defaults. Look at the result and at the history chart before you change anything.</li>
-          <li><strong>Then add a second and a third solver</strong> from another family. That is what "Add a solver" is for, and the problem needs no change.</li>
+          <li><strong>Then add a second and a third solver</strong> from another family. That is what "Add Solver" is for, and the problem needs no change.</li>
           <li><strong>For routes and other orderings,</strong> prefer solvers that work on the values: Simulated Annealing or the Genetic Algorithm with "The values themselves", Tabu Search, Iterated Local Search.</li>
           <li><strong>For decimal numbers,</strong> try CMA-ES, L-SHADE and Particle Swarm Optimization. For two or three decimal numbers, Nelder-Mead Simplex is worth a try.</li>
-          <li><strong>Change one setting at a time,</strong> in a duplicate of the experiment, so that the two results stand side by side.</li>
+          <li><strong>Change one setting at a time,</strong> in a duplicate of the solver, so that the two results stand side by side.</li>
           <li><strong>Judge by several runs.</strong> A setting that wins one run with seed 1 may lose over ten seeds (<a href="./docs/compare/">chapter 15</a>).</li>
         </ul>
         <p>
@@ -446,12 +453,12 @@
           <a href="https://smkalami.github.io/ypea-docs/">documentation of YPEA</a>.
         </p>
 
-        <h3 id="learned">What you learned</h3>
+        <h3 id="learned">What You Learned</h3>
         <ul>
-          <li>A setup is one solver with a budget, a seed and its settings, which carry the names and defaults of ypea.</li>
-          <li>The app suggests a solver from the kinds of your variables and stops suggesting once you change the setup.</li>
+          <li>A solver is one algorithm with a budget, a seed and its settings, which carry the names and defaults of ypea.</li>
+          <li>The app suggests a solver from the kinds of your variables and stops suggesting once you change it.</li>
           <li>The twenty-nine solvers of one objective form eight families: evolutionary, differential evolution, swarm intelligence, model-based, inspired by people and music, local search, direct search, and Random Search as the reference.</li>
-          <li>Seven solvers are designed for every kind of variable and fourteen for decimal numbers, and all of them run on every project through the codes.</li>
+          <li>Of the twenty-nine, seven are designed for every kind of variable and eighteen for decimal numbers, and all of these run on every project through the codes. GRASP and the three ant colony solvers build discrete solutions only.</li>
           <li>NSGA-II, NSGA-III, SPEA2, MOEA/D and MOPSO solve problems with several objectives, and their result is a front.</li>
           <li>A population solver can take a local search, and a Sequence runs several solvers in turn on one budget. Neither is a solver of its own.</li>
         </ul>

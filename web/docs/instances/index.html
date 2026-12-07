@@ -15,7 +15,7 @@
           two libraries of routing problems. This chapter lists them with their sources and terms.
         </p>
 
-        <h3 id="open">Opening a known instance</h3>
+        <h3 id="open">Opening a Known Instance</h3>
         <p>
           On the start page, choose a card under "New Problem". When the type has known instances, the dialog offers them under
           "Instance", beside "Random Instance". A known instance shows its size, its best known value with the page that publishes
@@ -28,7 +28,7 @@
           value. A gap of 0 reaches the best known value.
         </p>
 
-        <h3 id="shipped">The instances that ship with the app</h3>
+        <h3 id="shipped">The Instances That Ship With the App</h3>
         <p>
           The data of these instances are copied, unchanged, from OR-Library, which J. E. Beasley distributes under the MIT license.
           The two graphs of Mycielski are not copied: Studio builds them from their definition. Each best known value comes from
@@ -36,7 +36,7 @@
           was shipped, with an exact method where one exists.
         </p>
         %INSTANCES%
-        <h3 id="notes">Notes on the values</h3>
+        <h3 id="notes">Notes on the Values</h3>
         <ul>
           <li>OR-Library publishes no makespans for its job shop instances, so the optimal makespans of ft06 and la01 are those that JSPLIB lists.</li>
           <li>OR-Library publishes no values for its vehicle routing instances. The optimum of vrpnc1 is that of CVRPLIB, which knows it as CMT1, measured with straight lines at full precision and rounded to two decimals.</li>
@@ -44,17 +44,17 @@
           <li>A graph of Mycielski has no triangle but needs many colors: myciel3 needs 4 and myciel4 needs 5. With that many colors, a coloring without a conflict exists, so the best value is 0.</li>
         </ul>
 
-        <h3 id="left-out">What is not shipped, and why</h3>
+        <h3 id="left-out">What Is Not Shipped, and Why</h3>
         <p>
           An instance is copied only when its source says that it may be. TSPLIB, CVRPLIB and the DIMACS coloring files state no
           license, so they are not copied. NIST's Statistical Reference Datasets, which would suit curve fitting, are Standard
           Reference Database 140, whose copyright NIST holds. The traveling salesman and curve fitting types therefore have no
-          shipped instance. The worked example "Traveling salesman, 51 cities" (<a href="./docs/examples/">chapter 17</a>) therefore
+          shipped instance. The worked example "Traveling salesman, 51 cities" (<a href="./docs/examples/">chapter 18</a>) therefore
           has cities from Studio's own generator, not those of eil51. The original eil51 can be imported from TSPLIB through File &gt; Open
           (<a href="#import">below</a>).
         </p>
 
-        <h3 id="import">Importing TSPLIB and CVRPLIB files</h3>
+        <h3 id="import">Importing TSPLIB and CVRPLIB Files</h3>
         <p>
           Download a file from <a href="http://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/">TSPLIB</a> or
           <a href="https://galgos.inf.puc-rio.br/cvrplib/">CVRPLIB</a>, unpack it if it ends in <code>.gz</code>, and open it with
@@ -68,7 +68,7 @@
           <li>Node i of a file is position i - 1 in Studio, as positions start at 0. In a CVRP, the depot is node 0 and customer i is node i + 1.</li>
         </ul>
 
-        <h3 id="distances">How distances are measured</h3>
+        <h3 id="distances">How Distances Are Measured</h3>
         <p>
           A tour's length must match the library's own, or a gap to its best value would mean nothing. Studio follows TSPLIB's rules,
           and writes the rules that need only arithmetic and square roots in its own language, as the function <code>leg(a, b)</code>
@@ -86,7 +86,7 @@
           ulysses16 (GEO) 6859 and gr24 (EXPLICIT) 1272, each TSPLIB's optimum. The optimal routes of CVRPLIB's A-n32-k5 give 784.
         </p>
 
-        <h3 id="import-limits">Limits of an imported file</h3>
+        <h3 id="import-limits">Limits of an Imported File</h3>
         <p>
           A file from another site is checked before anything of it is used, and a file that is malformed is refused with a message
           that names the line or the keyword. A file may have up to 5,000,000 characters and 10,000 nodes. A GEO or EXPLICIT file
@@ -94,7 +94,7 @@
           not listed above, asymmetric problems, three coordinates, fixed edges and several depots are refused by name.
         </p>
 
-        <p>Next, <a href="./docs/limits/">chapter 19</a> lists the limits of the app and says where your data stay.</p>
+        <p>Next, <a href="./docs/limits/">chapter 20</a> lists the limits of the app and says where your data stay.</p>
           %DOCS_BOTTOM%
   </body>
 </html>
