@@ -92,10 +92,21 @@ export const GUIDE: GuideSection[] = [
     call: "sum(reversed_part(route, 1, 3)) + sum(counts(take, 2))",
   },
   {
+    title: "Named results of a solution: details",
+    points: [
+      "A function named details, written in Functions, gives results to show beside a solution. Studio calls it once for the best solution of a run, for a tested candidate and in the report, never during the search.",
+      "Its parameters are names of variables. It returns a dictionary written right after return: a name in quotes, a colon, and a number or a list of numbers.",
+      "Numbers are shown in a table and each list as a chart. The exported script prints them.",
+      "Every return gives the same names in the same order. Truth values are not taken: write (a > 1) * 1.",
+      "Code cannot call details, and this is the only place for text in quotes and a dictionary.",
+    ],
+    code: "def details(route):\n    legs = distance[route, ops.roll(route, -1)]\n    return {\n        \"Tour length\": sum(legs),\n        \"Longest leg\": max(legs),\n        \"Length of each leg\": legs,\n    }\n",
+  },
+  {
     title: "What is not supported",
     points: [
-      "import, class, lambda, try, and text in quotes.",
-      "Dictionaries, tuples, sets, and methods such as a.append(v) or a.sum(). Use the ops functions instead.",
+      "import, class, lambda, try, and text in quotes (except the names of the results of details).",
+      "Dictionaries (except the one that details returns), tuples, sets, and methods such as a.append(v) or a.sum(). Use the ops functions instead.",
       "Default values and names for arguments, and a function that calls itself or one defined below it.",
       "Assigning a slice or a whole row (a[i:j] = v, t[i] = row), and taking a list apart (a, b = pair).",
       "Every refusal comes with a message that names the line and says what to write instead.",

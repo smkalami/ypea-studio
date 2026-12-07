@@ -5,7 +5,10 @@ import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from
 import { flushSync } from "react-dom";
 import type { CodeMode, Editor, Names } from "../editor/editor.ts";
 import type { Issue } from "../protocol.ts";
+import { SNIPPET_GROUPS, SNIPPETS, type Snippet } from "../snippets.ts";
+import { PickerDialog } from "./Dialog.tsx";
 import type { Tie } from "./fields.tsx";
+import { Icon, type IconName } from "./Icon.tsx";
 
 type Loaded = typeof import("../editor/editor.ts");
 let loaded: Loaded | undefined;
@@ -38,9 +41,27 @@ interface CodeProps {
   /** The least number of lines the field shows. */
   rows?: number;
   onFocus?: () => void;
+  /**
+   * Offers "Insert Snippet": the snippet's call goes in at the cursor, or with `snippetFunction` the function itself. This is called
+   * in place of `onChange` for that one change, so that the page can add the function to the project in the same change.
+   */
+  onSnippet?: (value: string, snippet: Snippet) => void;
+  snippetFunction?: boolean;
 }
 
-export function Code({ tie, value, onChange, mode, names, issues = [], rows = 1, onFocus }: CodeProps) {
+const GROUP_ICONS: Record<string, IconName> = {
+  "Distances and Routes": "route", "Assignments and Schedules": "chart-gantt", "Penalties and Constraints": "scale",
+  "Statistics and Fitting": "chart-spline", "Packing and Selection": "backpack", "General Helpers": "wrench",
+};
+const SNIPPET_CHOICES = SNIPPET_GROUPS.map((group) => ({
+  title: group,
+  choices: SNIPPETS.filter((s) => s.group === group).map((s) => ({
+    value: s.id, icon: GROUP_ICONS[group], title: s.title, text: s.text, words: `${s.id} ${s.code}`,
+    preview: <><Sample code={s.code} /><span className="card-text">Use it as <code>{s.call}</code></span></>,
+  })),
+}));
+
+export function Code({ tie, value, onChange, mode, names, issues = [], rows = 1, onFocus, onSnippet, snippetFunction }: CodeProps) {
   const [module, setModule] = useState(loaded);
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<Editor>(undefined);
@@ -48,8 +69,13 @@ export function Code({ tie, value, onChange, mode, names, issues = [], rows = 1,
   const carried = useRef<{ anchor: number; head: number }>(undefined);
   /** Values that the editor reported and that have not come back as `value` yet. */
   const sent = useRef<string[]>([]);
-  const latest = useRef({ value, names, onChange });
-  latest.current = { value, names, onChange };
+  const latest = useRef({ value, names, onChange, onSnippet });
+  latest.current = { value, names, onChange, onSnippet };
+  const [choosing, setChoosing] = useState(false);
+  /** The snippet picked in the dialog, inserted when the dialog has closed and given the focus back. */
+  const picked = useRef<Snippet>(undefined);
+  /** The snippet whose insertion the editor is reporting. */
+  const inserting = useRef<Snippet>(undefined);
   const describedBy = [tie["aria-describedby"], module && mode === "program" ? `${tie.id}-keys` : ""].filter(Boolean).join(" ");
   const attributes = () => ({
     id: tie.id, "aria-labelledby": `${tie.id}-label`,
@@ -75,7 +101,10 @@ export function Code({ tie, value, onChange, mode, names, issues = [], rows = 1,
       parent: host.current!, value: latest.current.value, mode, attributes: attributes(), names: () => latest.current.names,
       onChange(next) {
         sent.current.push(next);
-        latest.current.onChange(next);
+        const snippet = inserting.current;
+        inserting.current = undefined;
+        if (snippet && latest.current.onSnippet) latest.current.onSnippet(next, snippet);
+        else latest.current.onChange(next);
       },
     });
     editor.current = made;
@@ -116,6 +145,28 @@ export function Code({ tie, value, onChange, mode, names, issues = [], rows = 1,
     <>
       <div ref={host} className="code-editor" style={{ "--rows": rows } as CSSProperties} onFocus={onFocus} />
       {mode === "program" && <p className="hint" id={`${tie.id}-keys`}>Tab indents a line here. To leave the editor with the keyboard, press Escape and then Tab.</p>}
+      {onSnippet && (
+        <p><button type="button" className="btn btn-quiet btn-compact" onClick={() => setChoosing(true)}><Icon name="square-function" />Insert Snippet</button></p>
+      )}
+      {choosing && (
+        <PickerDialog
+          heading="Insert Snippet" groups={SNIPPET_CHOICES} search="Search the snippets by word"
+          intro={<p className="hint">{snippetFunction
+            ? "The function goes in at the cursor. Change its names and its arguments to fit your project."
+            : "Its call goes in at the cursor, and the function is added to Functions. Change the names in the call to those of your project."}</p>}
+          onPick={(id) => (picked.current = SNIPPETS.find((s) => s.id === id))}
+          onClose={() => {
+            setChoosing(false);
+            const snippet = picked.current;
+            picked.current = undefined;
+            if (!snippet || !editor.current) return;
+            inserting.current = snippet;
+            editor.current.insert(snippetFunction ? snippet.code : snippet.call, snippetFunction);
+            // nothing changed, for example a line field that refused the text: the next change is typed
+            inserting.current = undefined;
+          }}
+        />
+      )}
     </>
   );
 }

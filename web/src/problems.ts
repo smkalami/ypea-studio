@@ -1,9 +1,13 @@
 // The problem library on the start page: the ten generators of the engine, each with its icon and
 // one sentence on what it decides, and the project a generator gives with the solver the app
-// suggests for its variables (suggest.ts). No browser code.
+// suggests for its variables (suggest.ts). Each type also lists its known instances (examples/instances/),
+// and a TSPLIB or CVRPLIB file becomes a project the same way. No browser code.
 
-import { type Generator, GENERATORS } from "../../engine/generators.ts";
+import { type Generated, type Generator, GENERATORS } from "../../engine/generators.ts";
 import type { Project } from "../../engine/project.ts";
+import { importStandard } from "../../engine/tsplib.ts";
+import { INSTANCES } from "../../examples/instances/index.ts";
+import type { InstanceRecord } from "../../examples/instances/record.ts";
 import { suggest } from "./suggest.ts";
 import type { IconName } from "./ui/Icon.tsx";
 
@@ -29,9 +33,23 @@ const ABOUT: Record<string, Omit<ProblemType, "generator">> = {
 
 export const PROBLEM_TYPES: ProblemType[] = GENERATORS.map((generator) => ({ generator, ...ABOUT[generator.id] }));
 
-/** The project of a generator, with the suggested solver as its first experiment. Throws a message for the user when the sizes are refused. */
-export function generatedProject(generator: Generator, size: Record<string, number>, seed: number): Project {
-  const made = generator.make(size, seed);
+/** A project without a solver, with the suggested solver as its first experiment. */
+export function withSolver(made: Generated): Project {
   const { method, settings, budget } = suggest(made.variables);
   return { ...made, run: { method, settings: { ...settings }, budget, seed: 1 } };
 }
+
+/** The project of a generator. Throws a message for the user when the sizes are refused. */
+export const generatedProject = (generator: Generator, size: Record<string, number>, seed: number): Project => withSolver(generator.make(size, seed));
+
+/** The known instances of a type, in the order of their list. */
+export const instancesOf = (type: string): InstanceRecord[] => INSTANCES.filter((r) => r.type === type);
+
+/** The project of a TSPLIB or CVRPLIB file, with at most one tour file. Throws a message for the user when a file is refused. */
+export const importedProject = (files: { name: string; text: string }[]): Project => withSolver(importStandard(files));
+
+/** The types whose files can be imported, with the words for the file. */
+export const IMPORTS: Record<string, { label: string; accept: string; hint: string }> = {
+  tsp: { label: "Import a TSPLIB File", accept: ".tsp,.tour", hint: "A .tsp file of TSPLIB (EUC_2D, CEIL_2D, ATT, GEO or EXPLICIT), with its .opt.tour if you have it." },
+  vrp: { label: "Import a CVRPLIB File", accept: ".vrp", hint: "A .vrp file of CVRPLIB, with one depot at node 1." },
+};

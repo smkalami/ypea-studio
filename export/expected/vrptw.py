@@ -307,6 +307,42 @@ def total_distance(order):
                             best = ops.where(place == j + 1, total, best)
     return best[n]
 
+def details(order):
+    # the cut of total_distance, which also counts the vehicles
+    n = len(order)
+    place = ops.arange(n + 1)
+    best = ops.where(place == 0, 0.0, ops.inf)
+    vehicles = ops.zeros(n + 1)
+    for i in range(n):
+        load = 0.0
+        time = 0.0
+        length = 0.0
+        previous = 0
+        allowed = True
+        for j in range(i, n):
+            if allowed:
+                customer = order[j] + 1
+                load += demand[customer]
+                start = max(time + distance[previous, customer], ready[customer])
+                if load > 200 or start > due[customer]:
+                    allowed = False
+                else:
+                    time = start + service[customer]
+                    length += distance[previous, customer]
+                    previous = customer
+                    if time + distance[customer, 0] > due[0]:
+                        allowed = False
+                    else:
+                        total = best[i] + length + distance[customer, 0]
+                        if total < best[j + 1]:
+                            best = ops.where(place == j + 1, total, best)
+                            vehicles = ops.where(place == j + 1, vehicles[i] + 1, vehicles)
+    return {
+        "Total distance": best[n],
+        "Vehicles": vehicles[n],
+        "Shortest distance that serves the first customers of the order": best,
+    }
+
 
 # The problem
 
@@ -361,6 +397,10 @@ def main():
     print("Objective:", f)
     print("Solution:")
     print("  order =", best.order)
+    # the named results of the best solution, from the function details as the app shows them
+    print("Details:")
+    for name, value in details(best.order).items():
+        print("  " + name + ":", value)
     print("Evaluations:", result.nfe, "of", 100000)
     # the objective value of the baseline, as the app computed it
     print("Baseline (Best nearest-neighbor order):", 326.48948910665706)

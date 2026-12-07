@@ -171,6 +171,36 @@ def first_above(a, limit):
           the meaning is doubtful, Studio refuses the text, so that what runs in the app means the same in Python.
         </p>
 
+        <h3 id="snippets">Snippets</h3>
+        <p>
+          The code fields of Functions, the objective and the constraints have an <strong>Insert Snippet</strong> button. It opens ready functions for common tasks, grouped by
+          purpose: distances and routes, assignments and schedules, penalties and constraints, statistics and fitting, packing and
+          selection, and general helpers. Each card shows what the function does, its code and how to call it, and the search field
+          finds a snippet by any word of its name, its description or its code.
+        </p>
+        <ul>
+          <li>In Functions, the function goes in at the cursor.</li>
+          <li>On the objective and the constraints, the call goes in at the cursor and the function is added to Functions, before the function the field is written as. A function of the same name that is there already is kept as it is.</li>
+          <li>Undo in the Edit menu takes the whole insertion back. Ctrl+Z inside the editor takes back only the text at the cursor, and a function added to Functions stays there.</li>
+        </ul>
+        <p>
+          A snippet gets everything it uses as arguments, so it works in any project. Change the names in the call to those of your
+          variables and data, for example <code>tour_length(route, distance)</code>. Every snippet is checked by the tests of the app,
+          which run it in Studio and in real Python and compare the results.
+        </p>
+
+        <h3 id="try-it">Try It</h3>
+        <p>
+          Under Functions, the objective and the constraints, <strong>Try It</strong> evaluates one expression for one candidate, so you can
+          see what a function gives while you write it. Type an expression, such as <code>tour_length(route, distance)</code> or
+          <code>sum(weight * take)</code>, pick a candidate (the baseline, the reference solution, a random candidate, or the best solution
+          of a kept run) and press <strong>Evaluate</strong>. A single number is shown as a number, a list as a chart with its values
+          below it, and a table as a table. An error is shown with its line: in the expression, or in Functions when it happens inside a
+          function. The expression goes through the same checks as the objective, but it may give a list or a table. A random
+          candidate is kept for the next expressions until you press <strong>Draw Another</strong>. Nothing you type in Try It is saved in
+          the project. There is no debugger: to see a value inside a function, return it, or try the expression that computes it.
+        </p>
+
         <h3 id="python">The same text runs in Python</h3>
         <p>
           The language is a part of Python, not a look-alike. The exported script (<a href="./docs/export/">chapter 16</a>) carries
@@ -184,7 +214,7 @@ def first_above(a, limit):
         <p>Two limits protect the page from code that never ends:</p>
         <ul>
           <li>A <code>while</code> loop that makes more than 10 million rounds stops with an error that names its line.</li>
-          <li>A check of the project or a candidate test that takes more than 5 seconds is stopped.</li>
+          <li>A check of the project, a candidate test or an evaluation of Try It that takes more than 5 seconds is stopped.</li>
         </ul>
         <p>
           The complete rules are in

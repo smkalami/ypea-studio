@@ -12,7 +12,7 @@ import { dateText } from "../../export/report-html.ts";
 import { difference, type Outcome, OUTCOME_WORDS, outcomeOf } from "../../export/report.ts";
 import { ConstraintTable, OffNote, Value } from "./Candidate.tsx";
 import { checksOf, count, type Experiment, KIND_OF, KIND_WORDS, SETTING_WORDS, show, unsuited, withUnit } from "./draft.ts";
-import { Drawing, HistoryChart } from "./Drawing.tsx";
+import { DetailsView, Drawing, HistoryChart } from "./Drawing.tsx";
 import type { Issue } from "./protocol.ts";
 import { RUNS_KEPT, type StoredResult } from "./storage.ts";
 import { DEFAULTS_SOURCE, SOLVER_PRESETS } from "./presets.ts";
@@ -748,6 +748,7 @@ function SingleRun({ stored, result, heading, changed, setup, previous, onRerun,
         <Drawing project={project} solution={best.solution} curve={stored.curve} />
         <HistoryChart result={result} unit={unit} />
       </div>
+      <DetailsView project={project} outcome={stored.details} />
       {result.stages && result.stages.length > 0 && (
         <>
           <h4>Stages of This Run</h4>

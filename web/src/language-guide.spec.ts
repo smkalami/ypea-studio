@@ -13,10 +13,13 @@ test("every example of the guide is code that the language takes and runs", () =
       functions: section.code,
       data: [{ name: "weight", kind: "float", shape: [n], values: [3, 1, 4, 1, 5] }, { name: "distance", kind: "float", shape: [n, n], values: distance }],
       variables: [{ name: "x", kind: "float", shape: [n] }, { name: "take", kind: "int", shape: [n] }, { name: "route", kind: "int", shape: [n] }, { name: "t", kind: "float", shape: [2, 3] }],
-      expressions: [{ label: section.title, source: section.call! }],
+      expressions: section.call ? [{ label: section.title, source: section.call }] : [],
+      // the example of details is called as Studio calls it, never from an expression
+      details: !section.call,
     });
-    const value = program.expressions[0].value({ x: Float64Array.of(1.5, -2, 3, 0.5, 4), take: Int32Array.of(1, 0, 1, 1, 0), route: Int32Array.of(3, 0, 4, 1, 2), t: Float64Array.of(1, 2, 3, 4, 5, 6) });
-    assert.ok(Number.isFinite(value), `${section.title} gave ${value}`);
+    const solution = { x: Float64Array.of(1.5, -2, 3, 0.5, 4), take: Int32Array.of(1, 0, 1, 1, 0), route: Int32Array.of(3, 0, 4, 1, 2), t: Float64Array.of(1, 2, 3, 4, 5, 6) };
+    const value = section.call ? program.expressions[0].value(solution) : program.details!.value(solution).flatMap((v) => (typeof v === "number" ? [v] : Array.from(v as ArrayLike<number>)));
+    assert.ok([value].flat().every(Number.isFinite), `${section.title} gave ${value}`);
   }
 });
 

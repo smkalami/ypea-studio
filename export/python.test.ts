@@ -14,7 +14,8 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { METHODS } from "../engine/methods/index.ts";
-import { parseProject, type Project } from "../engine/project.ts";
+import { detailsOf, parseProject, type Project } from "../engine/project.ts";
+import { defaultSizes, GENERATORS } from "../engine/generators.ts";
 import { type FrontResult, isFrontResult, runProject, YPEA_TESTED, type RunResult } from "../engine/run.ts";
 import { BENCHMARKS, benchmarkProject, MULTI_BENCHMARKS, multiBenchmarkProject, type Transforms } from "../web/src/benchmarks.ts";
 
@@ -98,7 +99,7 @@ test("no line of a script is longer than a careful person would write, except th
     const { project, result } = exampleRun(name);
     const own = [...(project.functions ?? "").split("\n"), project.objective.source, project.baseline?.label, project.reference?.label,
       ...(project.constraints ?? []).flatMap((c) => [c.name, c.left, c.right])].filter((text) => text?.trim()).map((text) => text!.trim());
-    // with a start from the baseline too, whose values are written out (eil51 has a route of 51 cities)
+    // with a start from the baseline too, whose values are written out (cities51 has a route of 51 cities)
     const scripts = [exportPython(project, result), ...(project.baseline ? [exportPython(project, { ...result, settings: { ...result.settings, x0: "baseline" } })] : [])];
     for (const line of scripts.join("\n").split("\n")) {
       assert.equal(line, line.trimEnd(), `${name}: a line ends in spaces`);
@@ -571,6 +572,21 @@ function assertSameReport(report: string[], project: Project, result: RunResult)
   if (off.length) assert.equal(report.filter((line) => /\((holds|does not hold)/.test(line)).length, applied.length);
 }
 
+/** The script prints every named result of details, and each single number is the app's (to the last digits, for ops.log and the like). */
+function assertSameDetails(report: string[], project: Project, result: RunResult) {
+  const outcome = detailsOf(project, result.best.solution), start = report.indexOf("Details:");
+  assert.equal(start >= 0, outcome !== undefined);
+  if (!outcome) return;
+  assert.ok("details" in outcome, JSON.stringify(outcome));
+  outcome.details.forEach(({ name, value }, i) => {
+    const line = report[start + 1 + i];
+    assert.ok(line.startsWith(`  ${name}: `), `${name}: ${line}`);
+    if (Array.isArray(value)) return;
+    const printed = Number(line.slice(name.length + 4));
+    assert.ok(Math.abs(printed - value) <= 1e-12 * Math.abs(value), `${name}: ${printed} is not ${value}`);
+  });
+}
+
 // CMA-ES, IPOP-CMA-ES and FA: the best value so far as a relative difference, with the bounds of
 // engine/methods/cmaes.test.ts, ipop_cmaes.test.ts and fa.test.ts.
 const CLOSE_BOUNDS: Record<string, number[][]> = {
@@ -641,6 +657,7 @@ describe("in Python, with the pinned ypea", { concurrency: 8 }, () => {
       const { run, report } = await runScript(exportPython(project, result));
       assertSameRun(run, result);
       assertSameReport(report, project, result);
+      assertSameDetails(report, project, result);
       for (const [what, value] of [["Baseline", result.baseline], ["Reference", result.reference]] as const) {
         assert.equal(report.some((line) => line.startsWith(what)), value !== undefined, `the ${what} line`);
       }
@@ -689,6 +706,21 @@ describe("in Python, with the pinned ypea", { concurrency: 8 }, () => {
       assertSameFrontReport(got.report, result);
     }
   });
+
+  // the details of every type of the problem library, at its default size, and of every known instance, as Python prints them
+  const library = [
+    ...GENERATORS.map((g) => [`library type ${g.id}`, () => g.make(defaultSizes(g), 1)] as const),
+    ...readdirSync(path("../examples/instances")).filter((f) => f.endsWith(".json")).map((f) => [`instance ${f}`, () => readJson(`../examples/instances/${f}`)] as const),
+  ];
+  for (const [name, make] of library) {
+    test(`${name}: the script prints the details of the app`, { skip: SKIP }, async () => {
+      const project = parseProject({ ...make(), run: { method: "ga", settings: {}, budget: 200, seed: 1 } });
+      const result = runProject(project);
+      const { run, report } = await runScript(exportPython(project, result));
+      // curve fitting (exp) and portfolio (dot) can differ from the app in the last digit, so details are compared on Python's own best solution
+      assertSameDetails(report, project, { ...result, best: { ...result.best, solution: Object.fromEntries(Object.entries(run.best.solution).map(([k, v]) => [k, floats(v)])) as RunResult["best"]["solution"] } });
+    });
+  }
 
   test("every variable type: the script repeats the app's run", { skip: SKIP }, async () => {
     const project = ALL_TYPES();

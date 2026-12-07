@@ -195,6 +195,8 @@
 .table .num { text-align: end; font-variant-numeric: tabular-nums; }
 /* a value and its words stay on one line */
 .table td.num { white-space: nowrap; }
+/* a table of two columns, a name and its number, keeps to the reading width so that each number stays close to its name */
+.details-table { max-inline-size: var(--measure); }
 .table caption { caption-side: top; padding-block-end: var(--space-2xs); color: var(--ink-3); font-size: var(--text-sm); line-height: var(--line-sm); text-align: start; }
 /* a cell that holds only a check box or a grip is as narrow as its control */
 .table .tight { inline-size: var(--control-h-compact); padding-inline-end: 0; }
@@ -251,12 +253,14 @@
 .item.compact { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-xs); padding: var(--space-sm); }
 .item.compact > :not(.item-remove) { grid-column: 1; }
 .item.compact > .item-remove { grid-column: 2; grid-row: 1; align-self: start; margin-block-start: calc(var(--line-sm) + var(--space-2xs)); }
-.dialog:has(.choices) { inline-size: min(var(--form), calc(100vw - 2 * var(--gutter))); }
+.dialog:has(.choices), .dialog:has(.picker) { inline-size: min(var(--form), calc(100vw - 2 * var(--gutter))); }
 .card.is-chosen { border-color: var(--accent-ink); background: var(--accent-soft); }
 .choices .card-title { white-space: normal; }
 .picker { display: grid; gap: var(--space-md); }
 .picker h3 { color: var(--ink); font-size: var(--text-base); line-height: var(--line-base); font-weight: var(--weight-semibold); }
 .picker .cards { margin-block-start: var(--space-xs); }
+/* cards that show code (the snippets) take the whole width, so that a line of code is not cut */
+.choices:has(.sample) { grid-template-columns: minmax(0, 1fr); }
 .choices .card-link > .icon { inline-size: var(--icon-md); block-size: var(--icon-md); color: var(--accent-ink); order: -1; }
 .choices .card-link { justify-content: flex-start; align-items: flex-start; }
 .choices .card-link > .icon { margin-block-start: calc((var(--line-base) - var(--icon-md)) / 2); }

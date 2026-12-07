@@ -17,6 +17,8 @@ test("the list of applications is the names and descriptions of their project fi
     assert.ok(source.includes(`  ${id}: () => import("../../examples/${id}.json"),`), `examples.ts has no import for ${id}`);
   }
   assert.equal(new Set(APPLICATIONS.map((a) => a.name)).size, 7);
+  // the old address #/example/eil51 still opens the traveling salesman, which became cities51
+  assert.ok(source.includes(`{ eil51: "cities51" }`) && APPLICATIONS.some((a) => a.id === "cities51"), "the alias eil51 names an application");
 });
 
 test("every example card has one short line, and no other line is kept", () => {

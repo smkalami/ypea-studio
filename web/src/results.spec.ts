@@ -73,6 +73,12 @@ test("a result that an older build stored counts as no result yet", async () => 
   assert.equal(without((r) => delete r.result.versions.ypeaTested), undefined);
   assert.equal(without((r) => delete r.project), undefined);
   assert.equal(without((r) => (r.curve = "line")), undefined);
+  // the named results of details, or its error (owner decision 55): a damaged one hides the record
+  assert.notEqual(without((r) => (r.details = { details: [{ name: "Cost", value: 1 }, { name: "Path", value: [1, null] }] })), undefined);
+  assert.notEqual(without((r) => (r.details = { error: "A position is out of range.", field: "details", line: 3 })), undefined);
+  for (const damaged of [[], { details: [{ name: 1, value: 1 }] }, { details: [{ name: "a", value: "b" }] }, { details: [{ name: "a", value: [[1]] }] }, { error: 5 }, { error: "x", line: "3" }]) {
+    assert.equal(without((r) => (r.details = damaged)), undefined, JSON.stringify(damaged));
+  }
   for (const nothing of [undefined, null, 5, "text", []]) assert.equal(readResult(nothing, "p", ""), undefined);
 });
 

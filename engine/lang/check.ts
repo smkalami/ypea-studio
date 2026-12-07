@@ -93,6 +93,8 @@ class Checker {
       for (const p of def.params) {
         this.newName(p.name, p, "parameter");
         if (this.scope.has(p.name)) this.fail(`The parameter "${p.name}" appears twice.`, p);
+        // Studio calls details with the variables of these names
+        if (def.name === "details" && !this.variables.has(p.name)) this.fail(`Each parameter of details must be the name of a variable, and "${p.name}" is not one. Studio passes the value of the variable with that name.`, p);
         this.scope.add(p.name);
       }
       this.params = new Set(this.scope);
@@ -259,6 +261,7 @@ class Checker {
       case "call":
         return this.call(e);
       case "cmp":
+      case "dict":
         e.xs!.forEach((x) => this.expr(x));
         return;
       default: // un, bin, logic
@@ -318,6 +321,7 @@ class Checker {
         // sum, min and max go through a comprehension without making a list of it
         if (given === 1 && e.xs![0].k === "comp" && id !== "abs" && id !== "len" && id !== "range") return this.comp(e.xs![0]);
       } else if (own) {
+        if (id === "details") this.fail("The function details is called by Studio, to show the results of a solution. It cannot be called from code.", fn);
         if (own.index === this.current) this.fail(`The function "${id}" cannot call itself.`, fn);
         if (own.index > this.current || own.index < 0) this.fail(`The function "${id}" is defined further down. A function can only call functions defined above it.`, fn);
         if (given !== own.params) this.fail(`The function "${id}" takes ${count(own.params, "argument")}, but ${given} ${given === 1 ? "was" : "were"} given.`, e);

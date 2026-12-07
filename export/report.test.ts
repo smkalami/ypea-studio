@@ -3,13 +3,14 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { summarize } from "../engine/compare.ts";
 import { METHODS } from "../engine/methods/index.ts";
-import { parseProject, type Project } from "../engine/project.ts";
+import { detailsOf, parseProject, type Project } from "../engine/project.ts";
 import { deriveSeed } from "../engine/rng.ts";
 import { runProject } from "../engine/run.ts";
 import { historyFigure } from "./figures/build.ts";
 import { describe, gapToReference } from "./data.ts";
 import { testsOf } from "./stats.ts";
 import { dateText, escapeHtml, html, show } from "./report-html.ts";
+import { detailsPart } from "./report-drawings.ts";
 import { breach, difference, experimentReportHtml, NOT_FINITE, OUTCOME_WORDS, outcomeOf, reportHtml, ruleWords } from "./report.ts";
 const linefit = JSON.parse(readFileSync(new URL("../examples/linefit.json", import.meta.url), "utf8"));
 
@@ -94,9 +95,12 @@ for (const file of names) {
     for (const key of Object.keys(result.settings)) has(key);
     has("400 evaluations");
     assert.ok(page.includes(`<dd>${deriveSeed(project.run.seed, 0)}</dd>`));
-    // drawings: the history always, and the drawing of the solution when the project has a view
+    // drawings: the history always, the drawing of the solution when the project has a view, and a chart for each list of details
+    const details = detailsOf(project, result.best.solution), lists = details && "details" in details ? details.details.filter((d) => Array.isArray(d.value)).length : 0;
+    if (details && "details" in details) for (const d of details.details) has(d.name);
+    assert.equal(page.includes("<h3>Details</h3>"), details !== undefined);
     const pictures = page.match(/<svg /g)?.length ?? 0;
-    assert.equal(pictures, project.view ? 2 : 1);
+    assert.equal(pictures, (project.view ? 2 : 1) + lists);
     assert.equal(page.match(/<svg viewBox="0 0 440 [\d.]+" role="img" aria-labelledby="[\w-]+" font-size="12" font-family="[^"]+"><title id="[\w-]+">[^<]+<\/title><rect width="440" height="[\d.]+" fill="#ffffff"\/>/g)?.length, pictures, "every picture has its words");
     assert.equal(page.match(/<figcaption>/g)?.length, pictures);
     // the same input gives the same text
@@ -507,4 +511,24 @@ test("the report of a run draws the solution when the project has a view", () =>
   assert.ok(page.includes("<title id=\"drawing-title\">") && page.includes("items are chosen"));
   const { view: _, ...plain } = knapsack;
   assert.equal(reportHtml({ project: plain, result: runProject(plain) }).includes("drawing-title"), false);
+});
+
+test("details: hostile names stay text, and a value that is not finite is said in words, in the table and in a chart", () => {
+  const evil = ['<script>alert(1)</script>', '"><img src=x onerror=alert(1)>', "</title><svg onload=alert(1)>", "&amp; ${x}"];
+  const page = (detailsPart({ details: [
+    { name: evil[0], value: NaN }, { name: evil[1], value: Infinity }, { name: evil[2], value: null as unknown as number },
+    { name: evil[3], value: [1, NaN, 3, Infinity, null as unknown as number, 2] }, { name: "Too short", value: [1, NaN] },
+  ] }, "d")).text;
+  // the part inside a page of the report's own frame, so that the whole check applies
+  const inPage = (part: string) => `<!doctype html><html lang="en"><head>${POLICY}<style>p{}</style></head><body>${part}</body></html>`;
+  assertInert(inPage(page));
+  for (const name of evil) assert.ok(page.includes(escapeHtml(name)), name);
+  assert.equal(page.match(/not a finite number<\/td>/g)?.length, 3);
+  assert.doesNotMatch(page, /NaN|Infinity|null|undefined|no number/);
+  assert.equal(page.match(/<svg /g)?.length, 1);
+  assert.ok(page.includes("3 values are not a finite number and not drawn."));
+  assert.ok(page.includes("Too short: fewer than two of its values are finite numbers, so there is no chart."));
+  const failed = detailsPart({ error: "<b>bad</b>", field: "details", line: 3 }, "d").text;
+  assertInert(inPage(failed));
+  assert.ok(failed.includes("&lt;b&gt;bad&lt;/b&gt;"));
 });

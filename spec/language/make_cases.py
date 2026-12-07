@@ -45,6 +45,9 @@ def number(v):
 
 def to_json(value):
     """A result as plain JSON. Truth values become 1 and 0, and non-finite numbers become text."""
+    if isinstance(value, dict):
+        # what details returns: its names and its values, in order
+        return {"keys": list(value), "values": [to_json(v) for v in value.values()]}
     if isinstance(value, range):
         value = list(value)
     if isinstance(value, list):
@@ -69,6 +72,8 @@ for name, env, expression, options in CASES:
         case["functions"] = options["functions"]
     if options.get("approx"):
         case["approx"] = True
+    if options.get("details"):
+        case["details"] = True
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # division by zero and friends give inf or nan, as specified

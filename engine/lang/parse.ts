@@ -19,7 +19,8 @@ export class LanguageError extends Error {
 }
 
 export interface Token {
-  t: "num" | "name" | "op" | "nl" | "indent" | "dedent" | "end";
+  /** str: text in quotes, only in the functions field. `v` is the text without its quotes. */
+  t: "num" | "name" | "str" | "op" | "nl" | "indent" | "dedent" | "end";
   v: string;
   /** For a number: its value, and whether it was written as a whole number. */
   n: number;
@@ -30,7 +31,10 @@ export interface Token {
 
 /** One node of an expression. Which fields are set depends on `k`. */
 export interface Expr {
-  /** num, bool, name, ops (ops.<id> or np.<id>, with `op` the prefix), un, bin, cmp, logic, cond, call, index, list, comp, slice */
+  /**
+   * num, bool, name, ops (ops.<id> or np.<id>, with `op` the prefix), un, bin, cmp, logic, cond, call, index, list, comp, slice,
+   * and dict: the dictionary that `details` returns, with its values in `xs` and its names in `keys`.
+   */
   k: string;
   line: number;
   col: number;
@@ -51,6 +55,8 @@ export interface Expr {
    */
   xs?: Expr[];
   axis?: Expr;
+  /** dict: the names, in order. They are data: the generated code never holds them. */
+  keys?: string[];
 }
 
 export interface Stmt {
@@ -82,6 +88,9 @@ const MAX_SOURCE = 100_000;
 const MAX_NESTING = 100;
 const MAX_DEPTH = 500;
 const MAX_INDENTS = 40;
+/** The longest name of a result of `details`. */
+const MAX_KEY = 80;
+const DICT_ONLY = "Dictionaries and sets, written with { }, are not supported. The one exception is the dictionary that the function details returns, written directly after its return.";
 
 const NUMBER = /(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?/y;
 const NAME = /[A-Za-z_][A-Za-z0-9_]*/y;
@@ -235,13 +244,30 @@ export function tokenize(src: string, field: string, blocks: boolean): Token[] {
       pos += name[0].length;
       continue;
     }
+    // Text in quotes and { } exist only for the dictionary that `details` returns. The parser allows them nowhere else.
+    if (blocks && (c === '"' || c === "'")) {
+      if (src.startsWith(c.repeat(3), pos)) fail("Text in triple quotes is not supported. Write a comment after # instead.", line, col);
+      if (pos > 0 && /[A-Za-z0-9_]/.test(src[pos - 1])) fail("A letter before a quote, as in f\"...\", is not supported. Write the text in plain quotes.", line, col);
+      let end = pos + 1;
+      while (end < src.length && src[end] !== c) {
+        const k = src.charCodeAt(end);
+        if (k === 92) fail("A backslash is not allowed in text in quotes.", line, end - lineStart + 1);
+        if (k === 10 || k === 13) fail("This text in quotes is not closed on its line.", line, col);
+        if (k < 32 || k > 126) fail(`The character with code ${k} is not allowed in text in quotes. Use plain English letters, digits and punctuation.`, line, end - lineStart + 1);
+        end++;
+      }
+      if (end >= src.length) fail("This text in quotes is not closed on its line.", line, col);
+      push("str", src.slice(pos + 1, end));
+      pos = end + 1;
+      continue;
+    }
     const op = OPERATORS.find((o) => src.startsWith(o, pos)) ?? c;
-    if (!SUPPORTED.has(op)) fail(REFUSED[op] ?? REFUSED[c] ?? `The operator ${op} is not supported.`, line, col);
+    if (!SUPPORTED.has(op) && !(blocks && (op === "{" || op === "}"))) fail(REFUSED[op] ?? REFUSED[c] ?? `The operator ${op} is not supported.`, line, col);
     const token = push("op", op);
-    if (op === "(" || op === "[") open.push(token);
-    if (op === ")" || op === "]") {
+    if (op === "(" || op === "[" || op === "{") open.push(token);
+    if (op === ")" || op === "]" || op === "}") {
       const partner = open.pop();
-      if (!partner || partner.v !== (op === ")" ? "(" : "[")) fail(`This ${op} has no matching opening bracket.`, line, col);
+      if (!partner || partner.v !== (op === ")" ? "(" : op === "]" ? "[" : "{")) fail(`This ${op} has no matching opening bracket.`, line, col);
     }
     pos += op.length;
   }
@@ -265,6 +291,8 @@ class Parser {
   private nesting = 0;
   /** How many loops enclose the statement being read. */
   private loops = 0;
+  /** True inside the function `details`, whose returns are dictionaries of named results. */
+  private details = false;
 
   constructor(tokens: Token[], field: string) {
     this.tokens = tokens;
@@ -485,6 +513,8 @@ class Parser {
 
   private atom(): Expr {
     const t = this.tok;
+    if (t.t === "str") this.fail("Text in quotes can only be the name of a result in the dictionary that the function details returns.");
+    if (this.is("{")) this.fail(DICT_ONLY);
     if (t.t === "num") {
       this.take();
       return this.node("num", t, { v: t.n, int: t.int }, []);
@@ -572,8 +602,32 @@ class Parser {
     }
     this.take();
     this.loops = 0;
+    this.details = name.v === "details";
     const body = this.block("the function");
+    this.details = false;
     return { name: name.v, params, body, line: at.line, col: at.col };
+  }
+
+  /** The dictionary that `details` returns: names in quotes, each with a number or a list. */
+  private dict(): Expr {
+    const at = this.take(), keys: string[] = [], xs: Expr[] = [];
+    while (!this.is("}")) {
+      const key = this.tok;
+      if (key.t !== "str") this.fail(`The name of a result must be text in quotes, such as "Cost", but found ${this.describe()}.`);
+      if (key.v.trim() === "") this.fail("The name of a result cannot be empty.");
+      if (key.v.length > MAX_KEY) this.fail(`The name of a result can have at most ${MAX_KEY} characters.`);
+      if (keys.includes(key.v)) this.fail(`The name "${key.v}" appears twice. Every result needs its own name.`);
+      this.take();
+      this.expect(":", "between the name of a result and its value");
+      const value = this.expr();
+      if (this.word("for")) this.fail("A dictionary comprehension is not supported. Write each result with its name.");
+      keys.push(key.v);
+      xs.push(value);
+      if (!this.is("}")) this.expect(",", "between the results");
+    }
+    if (keys.length === 0) this.fail("The dictionary is empty. Give at least one named result.", at);
+    this.take();
+    return this.node("dict", at, { xs, keys }, xs);
   }
 
   /** The colon, the line end, and the indented statements that follow. */
@@ -601,7 +655,8 @@ class Parser {
     if (this.word("return")) {
       this.take();
       if (this.tok.t === "nl") this.fail("`return` needs a value.");
-      const e = this.expr();
+      if (this.details && !this.is("{")) this.fail('The function details must return a dictionary of named results, as in return {"Cost": cost, "Load": load}.');
+      const e = this.details ? this.dict() : this.expr();
       if (this.is(",")) this.fail("Returning several values is not supported. Return one number, list or table.");
       this.endOfLine();
       return { k: "return", line: at.line, col: at.col, e };

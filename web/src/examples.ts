@@ -1,6 +1,7 @@
 // The worked examples, in the two groups of the start page. The starter examples carry synthetic
 // data, the line fit first, and are part of the app. The applications are application examples
-// of the ypea documentation, with the same data and the same objective. Some of them are large,
+// of the ypea documentation, with the same objective and the same data, except the traveling salesman, whose cities Studio
+// generates because TSPLIB states no license for eil51. Some of them are large,
 // so each is fetched when its card is used, and the cards read their names and descriptions from
 // a short list (examples/applications.ts, compared with the project files by examples.spec.ts).
 
@@ -25,7 +26,7 @@ export interface Example {
 // one import for each file, so that the build makes one file of each
 const FILES: Record<string, () => Promise<{ default: unknown }>> = {
   dispatch: () => import("../../examples/dispatch.json"),
-  eil51: () => import("../../examples/eil51.json"),
+  cities51: () => import("../../examples/cities51.json"),
   coloring: () => import("../../examples/coloring.json"),
   pid: () => import("../../examples/pid.json"),
   inventory: () => import("../../examples/inventory.json"),
@@ -37,6 +38,9 @@ const starters = Object.entries({ linefit, knapsack, tsp, vrp, assignment }).map
 const asExample = ({ id, project }: { id: string; project: ReturnType<typeof parseProject> }): Example => ({ id, name: project.name, description: project.description, load: async () => project });
 
 /** Examples that open only from a link (`#/example/<id>`), not from a card: the gallery of benchmark functions replaced this one on the start page. */
+/** Earlier ids of examples, so that their old addresses still open them: eil51 became cities51 when its TSPLIB data went (2026-12-07). */
+export const EXAMPLE_ALIASES: Record<string, string> = { eil51: "cities51" };
+
 export const LINKED_EXAMPLES: Example[] = [asExample({ id: "benchmark", project: parseProject(benchmark) })];
 
 export const EXAMPLE_GROUPS: { title: string; text: string; examples: Example[] }[] = [
@@ -47,7 +51,7 @@ export const EXAMPLE_GROUPS: { title: string; text: string; examples: Example[] 
   },
   {
     title: "Try an Application",
-    text: "Application examples of the ypea documentation, with the same data. Some of them run for up to a minute.",
+    text: "Application examples of the ypea documentation. Some of them run for up to a minute.",
     examples: APPLICATIONS.map(({ id, name, description }) => ({ id, name, description, load: async () => parseProject((await FILES[id]()).default) })),
   },
 ];

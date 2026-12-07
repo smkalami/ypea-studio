@@ -30,7 +30,7 @@ const counted = (d: number) => (d & FLOATS ? NF : 0) | (d & ~FLOATS ? NI : 0);
 
 /** What is known about a value when the project is translated. */
 export interface Ty {
-  /** 0 a single number, 1 a list, 2 a table, 3 the groups of a partition. */
+  /** 0 a single number, 1 a list, 2 a table, 3 the groups of a partition, 4 the named results of details (an array of numbers and lists). */
   r: number;
   /** The kinds the numbers can be (bits). */
   d: number;
@@ -89,7 +89,7 @@ const MAX_WORK = 200_000;
 const MAX_VARIANTS = 300;
 /** A `while` loop that makes more rounds than this stops with an error (spec/language.md, section 8). */
 const MAX_ROUNDS = 10_000_000;
-const RANKS = ["a single number", "a list", "a table", "the groups of a partition"];
+const RANKS = ["a single number", "a list", "a table", "the groups of a partition", "the named results of details"];
 
 /** A number as JavaScript source. Only finite, non-negative numbers reach this. */
 function num(v: number): string {
@@ -153,6 +153,10 @@ export class Generator {
   private readonly variants = new Map<string, { name: string; ret: Ty }>();
   private work = 0;
   private cx!: Context;
+  /** The one call of `details` that may be generated: the one Studio makes. */
+  private detailsCall?: Expr;
+  /** The names of the results of `details`, and whether each is a number (0) or a list (1). The same at every return. */
+  details?: { keys: string[]; ranks: number[] };
 
   constructor(inputs: ReadonlyMap<string, Input>, defs: FuncDef[], functionsField: string, optimize: boolean) {
     this.inputs = inputs;
@@ -162,8 +166,9 @@ export class Generator {
   }
 
   /** Generates the function e<index>(a<i>, ...) for one expression field. */
-  expression(e: Expr, label: string, index: number): { ty: Ty; used: number[] } {
+  expression(e: Expr, label: string, index: number, details = false): { ty: Ty; used: number[] } {
     this.cx = { lines: [], temps: 0, locals: new Map(), env: new Map(), field: label, label, ret: null, used: new Set() };
+    this.detailsCall = details ? e : undefined;
     const v = this.solid(this.ev(e));
     const used = [...this.cx.used].sort((a, b) => a - b);
     const byIndex = new Map([...this.inputs.values()].filter((input) => !input.data).map((input) => [input.index, input]));
@@ -681,9 +686,11 @@ export class Generator {
 
   private callOwn(e: Expr): Val {
     const def = this.defs.get(e.a!.id!)!;
+    if (def.name === "details" && e !== this.detailsCall) this.fail("The function details is called by Studio, to show the results of a solution. It cannot be called from code.", e);
     const args = this.args(e).map((a) => this.solid(a));
     const variant = this.variant(def, args, e);
     const call = `${variant.name}(${args.map((a) => a.js).join(", ")})`;
+    if (variant.ret.r === 4) return { r: 4, d: 0, js: this.copy(call), flat: "", n: "", rows: "", cols: "", at: () => "" };
     return variant.ret.r === 0 ? this.scalar(this.copy(call), variant.ret.d) : this.value(call, variant.ret);
   }
 
@@ -766,6 +773,23 @@ export class Generator {
 
   private statement(s: Stmt): boolean {
     const L = this.cx.lines, at = s as unknown as Expr;
+    if (s.k === "return" && s.e!.k === "dict") {
+      // only details returns one (the parser sees to it): an array of the values, and the names apart, as data
+      const values = s.e!.xs!.map((x) => {
+        const v = this.solid(this.ev(x));
+        if (v.r > 1 || v.range) this.fail(`A result of details must be a single number or a list of numbers, but this is ${v.range ? "a range" : RANKS[v.r]}.`, x);
+        if (v.d & BOOLS) this.fail("A result of details must be a number, but this is (or may be) a truth value, which Python would print as True or False. Turn it into a number first, for example (a > 1) * 1.", x);
+        return v;
+      });
+      const shape = { keys: s.e!.keys!, ranks: values.map((v) => v.r) }, known = this.details;
+      if (known && (known.keys.join("\n") !== shape.keys.join("\n") || known.ranks.join() !== shape.ranks.join())) {
+        this.fail("Every return of details must give the same names, in the same order, each with the same kind of value (a number or a list).", at);
+      }
+      this.details = shape;
+      this.cx.ret = { r: 4, d: 0 };
+      L.push(`return [${values.map((v) => v.js).join(", ")}];`);
+      return true;
+    }
     if (s.k === "return") {
       const v = this.solid(this.ev(s.e!)), ret = this.cx.ret;
       if (ret && ret.r !== v.r) this.fail(`This function returns ${RANKS[ret.r]} in one place and ${RANKS[v.r]} here. It must always return the same kind of value.`, at);

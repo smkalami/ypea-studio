@@ -24,6 +24,7 @@ import {
 import { Drawing } from "./Drawing.tsx";
 import { ExperimentForm, LatestRun, OUTCOME_AFTER, runOutcome, runStatus, runValue, setupChanges, setupOfExperiment, setupOfRun, solverName } from "./Experiment.tsx";
 import { Runs } from "./Runs.tsx";
+import { TryIt } from "./TryIt.tsx";
 import { type History, record as recordStep, redo, startHistory, undo } from "./history.ts";
 import { ConstraintsPanel, DataPanel, FunctionsPanel, ObjectivePanel, OverviewPanel, Rows, StaleStored, TYPE_NAMES, VariablesPanel, ViewPanel } from "./Problem.tsx";
 import { difference, OUTCOME_WORDS, outcomeOf } from "../../export/report.ts";
@@ -534,7 +535,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
       if (data.type === "progress") return setRun({ state: "running", id: experiment.id, snapshot, progress: data.progress, curve: data.curve });
       if (data.type === "error") return end({ state: "error", id: experiment.id, message: data.message });
       const stored: StoredResult = {
-        v: RESULT_VERSION, projectId: record.id, experiment: experiment.id, finished: Date.now(), project: snapshot, result: data.result, curve: data.curve, population: data.population,
+        v: RESULT_VERSION, projectId: record.id, experiment: experiment.id, finished: Date.now(), project: snapshot, result: data.result, curve: data.curve, details: data.details, population: data.population,
       };
       // the stored run has its id and number, which pinning and deleting need. A run that could not be stored is still shown.
       try {
@@ -954,6 +955,8 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
         <div className="panel" data-page={page}>
           {loadFailure && <Alert kind="danger"><strong>Problem:</strong> {loadFailure} Reload the page to try again.</Alert>}
           {Part && <Part key={page} project={project} set={update} issues={known} go={go} texts={texts} setTexts={setTexts} index={item?.index} />}
+          {/* Try It under the code of the problem (owner decision 55). It keeps its text while the user moves between these three pages, and is never stored. */}
+          {(panelKey === "functions" || panelKey === "objective" || panelKey === "constraints") && <TryIt project={project} help={help} runs={all} runLabel={runLabel} />}
           {page === "overview" && <StaleStored project={project} set={update} issues={known} go={go} />}
           {page === "overview" && (
             <section aria-labelledby="parts-heading">

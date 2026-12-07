@@ -8,7 +8,7 @@ import { LanguageError } from "../../engine/lang/index.ts";
 import { checkConstruction, type ConstructionOptions, resolveHeuristic } from "../../engine/construction.ts";
 import { METHODS, resolveSettings } from "../../engine/methods/index.ts";
 import { makeVariable } from "../../engine/variables.ts";
-import { buildCurve, buildProblem, objectiveName, parseProject, type PlainSolution, type Project } from "../../engine/project.ts";
+import { buildCurve, buildDetails, buildProblem, detailsOf, type DetailsOutcome, objectiveName, parseProject, type PlainSolution, type Project, tryExpression, type TryOutcome } from "../../engine/project.ts";
 import { checkObjectives, randomCandidate, runProject, testCandidate, type Inspection, type Member, type Progress, type RunResult } from "../../engine/run.ts";
 import { exportExperimentPython, exportPython, type ExperimentSpec } from "../../export/python.ts";
 import { solutionFigure } from "../../export/figures/build.ts";
@@ -25,17 +25,19 @@ export type RunRequest = { type: "run"; project: unknown; runIndex?: number; qui
 /**
  * Run worker to page. `result` or `error` comes once and is the last message. `curve` is the fitted
  * line of a line view. `population` is what the solver kept at the end, sent apart from the result
- * so that the files written from a result do not carry it. A quiet run sends none.
+ * so that the files written from a result do not carry it. A quiet run sends none. `details` is what
+ * the project's function details gives for the best solution, computed once at the end.
  */
 export type RunMessage =
   | { type: "progress"; progress: Progress; curve?: number[] }
-  | { type: "result"; result: RunResult; curve?: number[]; population?: Member[] }
+  | { type: "result"; result: RunResult; curve?: number[]; population?: Member[]; details?: DetailsOutcome }
   | { type: "error"; message: string };
 
 /**
  * Page to helper worker. One worker answers one request. The last three write a file from a
  * stored result: the Python script, the report, and the drawing of the solution as an SVG file.
- * They are asked of a worker because each of them translates the text of the project.
+ * They are asked of a worker because each of them translates the text of the project. `try`
+ * evaluates one expression of Try It for one candidate.
  */
 export type HelpRequest =
   | { type: "check"; project: unknown }
@@ -45,7 +47,8 @@ export type HelpRequest =
   | { type: "experiment-python"; project: unknown; experiment: ExperimentSpec }
   | { type: "experiment-report"; input: Omit<ExperimentReportInput, "project"> & { project: unknown } }
   | { type: "report"; input: Omit<ReportInput, "project"> & { project: unknown } }
-  | { type: "drawing"; project: unknown; solution: PlainSolution; curve?: number[] };
+  | { type: "drawing"; project: unknown; solution: PlainSolution; curve?: number[] }
+  | { type: "try"; project: unknown; solution: PlainSolution; expression: string };
 
 /**
  * A problem in a project, and the part of the editor it belongs to. `where` is a path such as
@@ -64,8 +67,9 @@ export interface Issue {
 
 export type HelpReply =
   | { type: "checked"; issues: Issue[] }
-  | { type: "tested"; inspection: Inspection; curve?: number[] }
+  | { type: "tested"; inspection: Inspection; curve?: number[]; details?: DetailsOutcome }
   | { type: "candidate"; solution: PlainSolution }
+  | { type: "tried"; outcome: TryOutcome }
   | { type: "text"; text: string }
   | { type: "error"; message: string };
 
@@ -95,7 +99,9 @@ export function handleRun(request: RunRequest, post: (message: RunMessage) => vo
         post({ type: "progress", progress, ...(progress.best ? drawn(progress.best.solution) : {}) });
       },
     });
-    post({ type: "result", result, ...("best" in result ? drawn(result.best.solution) : {}), ...(population ? { population } : {}) });
+    // the named results of the best solution: an error in details is shown instead of them, and never ends the run
+    const details = !request.quiet && "best" in result ? detailsOf(project, result.best.solution) : undefined;
+    post({ type: "result", result, ...("best" in result ? drawn(result.best.solution) : {}), ...(population ? { population } : {}), ...(details ? { details } : {}) });
   } catch (error) {
     post({ type: "error", message: messageOf(error) });
   }
@@ -228,6 +234,7 @@ export function checkProject(json: unknown): Issue[] {
     try {
       buildProblem(project);
       buildCurve(project);
+      buildDetails(project);
       break;
     } catch (error) {
       if (!(error instanceof LanguageError)) {
@@ -271,6 +278,15 @@ function boundsIssue(where: string, message: string, json: unknown): Issue | und
   return { where: `${where}.lb`, message: `Lowest value must be ${String(Number(v.ub.toPrecision(6)))} or less.` };
 }
 
+/**
+ * The project for a random draw. A draw needs only the variables, so each objective is 0 and the constraints, the drawing and the
+ * functions are left out: Try It works while they are unfinished. The objectives keep their number, so that a reference point of several still fits.
+ */
+export function forDraw(project: Omit<Project, "baseline" | "reference">): Omit<Project, "baseline" | "reference"> {
+  const { objective, objectives, constraints, view, functions, ...bare } = project;
+  return { ...bare, ...(objective && { objective: { ...objective, source: "0" } }), ...(objectives && { objectives: objectives.map((o) => ({ ...o, source: "0" })) }) };
+}
+
 /** The helper worker's side: one request, one reply. */
 export function handleHelp(request: HelpRequest): HelpReply {
   try {
@@ -286,6 +302,8 @@ export function handleHelp(request: HelpRequest): HelpReply {
       return { type: "text", text: drawn && "figure" in drawn ? figureSvg(drawn.figure, "file", "drawing") : "" };
     }
     if (request.type === "random") return { type: "candidate", solution: randomCandidate(project, request.seed) };
+    // Try It: one expression for one candidate, with the time limit of every request (owner decision 55)
+    if (request.type === "try") return { type: "tried", outcome: tryExpression(project, request.solution, request.expression) };
     const inspection = testCandidate(project, request.solution);
     let curve: number[] | undefined;
     try {
@@ -293,7 +311,8 @@ export function handleHelp(request: HelpRequest): HelpReply {
     } catch {
       // the check shows what is wrong with the drawing
     }
-    return { type: "tested", inspection, ...(curve ? { curve } : {}) };
+    const details = detailsOf(project, request.solution);
+    return { type: "tested", inspection, ...(curve ? { curve } : {}), ...(details ? { details } : {}) };
   } catch (error) {
     return { type: "error", message: messageOf(error) };
   }

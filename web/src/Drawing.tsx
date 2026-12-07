@@ -5,10 +5,13 @@
 // chart of a run gives its value at each checkpoint to the pointer and to the arrow keys.
 
 import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
-import type { PlainSolution, Project } from "../../engine/project.ts";
+import type { DetailsOutcome, PlainSolution, Project } from "../../engine/project.ts";
 import type { SingleResult as RunResult } from "../../engine/run.ts";
-import { historyFigure, solutionFigure } from "../../export/figures/build.ts";
+import { historyFigure, seriesFigure, solutionFigure } from "../../export/figures/build.ts";
 import { type Figure as FigureData, figureSvg, type Words } from "../../export/figures/figure.ts";
+import { show } from "./draft.ts";
+import { helpersOf, linesOf, writtenOn } from "./names.ts";
+import { Alert } from "./ui/controls.tsx";
 
 const Caption = ({ words }: { words: Words }) => <>{words.map((part, n) => (typeof part === "string" ? part : <code key={n}>{part.code}</code>))}</>;
 
@@ -84,5 +87,58 @@ export function HistoryChart({ result, unit }: { result: RunResult; unit?: strin
       <Figure figure={figure} label="Chart of the best value. The left and right arrow keys read the value at each checkpoint." box={{ ref: box, onPointerMove: point, onKeyDown: key }} />
       <p className="hint" aria-live="polite">{at === undefined ? "Point at the chart, or focus it and press the left or right arrow key, to read a value." : `${probes[at].text}.`}</p>
     </div>
+  );
+}
+
+/** Where an error of details is, in the words of the editor: the page of the line and the line on that page. */
+export function whereOf(project: Project, field: string | undefined, line: number | undefined): string {
+  if (line === undefined) return field && field !== "functions" ? `In the function ${field}: ` : "";
+  const text = project.functions ?? "", written = writtenOn(project);
+  const owner = written.find((w) => {
+    const { first, count } = linesOf(text, w.block);
+    return line >= first && line < first + count;
+  });
+  if (owner) return `In ${owner.owner}, line ${line - linesOf(text, owner.block).first + 1}: `;
+  const shown = helpersOf(text, written).line(line);
+  return shown === undefined ? "" : `In Functions, line ${shown}: `;
+}
+
+/**
+ * The named results of a solution that the function details gives (owner decision 55): its numbers
+ * as a table, and each list as a chart. When details stopped with an error, the error with its line
+ * is shown in their place. Nothing when the project has no details.
+ */
+export function DetailsView({ project, outcome }: { project: Project; outcome?: DetailsOutcome }) {
+  const charts = useMemo(() => (outcome && "details" in outcome ? outcome.details.flatMap((d) => (Array.isArray(d.value) ? [seriesFigure(d.name, d.value)] : [])) : []), [outcome]);
+  if (!outcome) return null;
+  if ("error" in outcome) {
+    return <Alert kind="danger"><strong>Details could not be computed.</strong> {whereOf(project, outcome.field, outcome.line)}{outcome.error}</Alert>;
+  }
+  // a number that was not finite is null in a file
+  const numbers = outcome.details.filter((d) => !Array.isArray(d.value));
+  const lists = outcome.details.filter((d) => Array.isArray(d.value));
+  return (
+    <>
+      <h4>Details</h4>
+      {numbers.length > 0 && (
+        <div className="table-box details-table" tabIndex={0} role="group" aria-label="The named results that the function details gives, one per row">
+          <table className="table">
+            <thead><tr><th scope="col">Result</th><th scope="col" className="num">Value</th></tr></thead>
+            <tbody>
+              {numbers.map((d) => (
+                <tr key={d.name}><th scope="row">{d.name}</th><td className="num">{Number.isFinite(d.value) ? show(d.value) : "not a finite number"}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {lists.length > 0 && (
+        <div className="figures">
+          {lists.map((d, k) => (charts[k]
+            ? <Figure key={d.name} figure={charts[k]!} label={d.name} />
+            : <p key={d.name} className="empty">{d.name}: fewer than two of its values are finite numbers, so there is no chart.</p>))}
+        </div>
+      )}
+    </>
   );
 }

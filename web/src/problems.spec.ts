@@ -1,10 +1,11 @@
 // Every type of the problem library has its icon and sentence, and its project opens with the suggested solver.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { defaultSizes } from "../../engine/generators.ts";
 import { parseProject } from "../../engine/project.ts";
-import { generatedProject, PROBLEM_TYPES } from "./problems.ts";
+import { generatedProject, importedProject, instancesOf, PROBLEM_TYPES } from "./problems.ts";
 import { sameSetup, suggest } from "./suggest.ts";
 
 test("the library holds its ten types, in the order of the gallery", () => {
@@ -21,3 +22,16 @@ for (const p of PROBLEM_TYPES) {
     assert.ok(sameSetup(project.run, suggest(project.variables)));
   });
 }
+
+test("every known instance belongs to a type of the gallery", () => {
+  const types = new Set(PROBLEM_TYPES.map((p) => p.generator.id));
+  for (const p of PROBLEM_TYPES) for (const r of instancesOf(p.generator.id)) assert.ok(types.has(r.type), r.id);
+  assert.equal(PROBLEM_TYPES.reduce((n, p) => n + instancesOf(p.generator.id).length, 0), 11);
+});
+
+test("an imported TSPLIB file opens with the suggested solver, and a refused file says why", () => {
+  const text = readFileSync(new URL("../../engine/fixtures/tsplib/euc.tsp", import.meta.url), "utf8");
+  const project = parseProject(importedProject([{ name: "euc.tsp", text }]));
+  assert.ok(sameSetup(project.run, suggest(project.variables)));
+  assert.throws(() => importedProject([{ name: "bad.tsp", text: text.replace("EUC_2D", "GEOM") }]), /bad\.tsp: the edge weight type "GEOM" is not supported/);
+});

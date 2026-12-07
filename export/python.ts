@@ -1168,6 +1168,16 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
   );
   if (constraints.length) add(`    print("Constraints:")`, "    for line in lines:", "        print(*line)");
   if (off.length) add(`    print("Off in the app, so not checked:")`, ...off.map((c) => `    print(${str(`  ${c.name}`)})`));
+  // the named results of the function details (owner decision 55), called as the app calls it: with the variables its parameters name
+  const details = functions.match(/^def\s+details\s*\(([^)]*)\)/m)?.[1].split(",").map((p) => p.trim()).filter(Boolean);
+  if (details && details.every((p) => project.variables.some((v) => v.name === p))) {
+    add(
+      "    # the named results of the best solution, from the function details as the app shows them",
+      `    print("Details:")`,
+      `    for name, value in details(${details.map((p) => `best.${ident(p)}`).join(", ")}).items():`,
+      `        print("  " + name + ":", value)`,
+    );
+  }
   add(`    print("Evaluations:", result.nfe, "of", ${num(budget)})`);
   for (const [what, value, label] of [["Baseline", result.baseline, project.baseline?.label], ["Reference", result.reference, project.reference?.label]] as const) {
     if (!value || !isNumber(value.objective)) continue;

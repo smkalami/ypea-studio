@@ -186,7 +186,7 @@
       ]
     }
   ],
-  "functions": "def losses(power):\n    p = power / 100\n    return 100 * (sum(p * ops.sum(loss_b * p, axis=1)) + sum(loss_b0 * p) + 0.0056)\n\ndef depth_in_zone(power):\n    in_a = ops.minimum(power - zone_a_low, zone_a_high - power)\n    in_b = ops.minimum(power - zone_b_low, zone_b_high - power)\n    return max(ops.maximum(in_a, in_b))\n",
+  "functions": "def losses(power):\n    p = power / 100\n    return 100 * (sum(p * ops.sum(loss_b * p, axis=1)) + sum(loss_b0 * p) + 0.0056)\n\ndef depth_in_zone(power):\n    in_a = ops.minimum(power - zone_a_low, zone_a_high - power)\n    in_b = ops.minimum(power - zone_b_low, zone_b_high - power)\n    return max(ops.maximum(in_a, in_b))\n\ndef details(power):\n    return {\n        \"Fuel cost ($/h)\": sum(cost_a + cost_b * power + cost_c * power ** 2),\n        \"Generation (MW)\": sum(power),\n        \"Losses (MW)\": losses(power),\n        \"Output of each unit (MW)\": power,\n    }\n",
   "objective": {
     "sense": "min",
     "unit": "$/h",

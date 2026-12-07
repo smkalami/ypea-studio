@@ -16,6 +16,7 @@ import { blocks, CALL, defNames, helpersOf, isName, joinFunctions, type NameKind
 import type { Issue } from "./protocol.ts";
 import type { CodeMode, Names } from "./editor/editor.ts";
 import { Code, Sample } from "./ui/Code.tsx";
+import type { Snippet } from "./snippets.ts";
 import { LanguageGuide } from "./LanguageGuide.tsx";
 import { Alert, Disclosure, IconButton, Select, Ways } from "./ui/controls.tsx";
 import { ConfirmDialog, PickerDialog } from "./ui/Dialog.tsx";
@@ -124,19 +125,26 @@ function Text(props: { label: string; value: string | undefined; onChange: (valu
 }
 
 /** The names that the code of a project may use, for completion: its variables, the columns and matrices of its data, and its functions. */
-const namesOf = (project: Project): Names => ({
+export const namesOf = (project: Project): Names => ({
   variables: (project.variables ?? []).map((v) => v.name),
   data: (project.data ?? []).flatMap((t) => (t.kind === "columns" ? (t.columns ?? []).map((c) => c.name) : [t.name])),
   functions: defNames(project.functions),
 });
 
 /** A field for code of the project, in the code editor. */
-function CodeText(props: { label: string; value: string | undefined; onChange: (value: string) => void; project: Project; mode: CodeMode; rows?: number; issues?: Issue[]; hint?: ReactNode; className?: string; onFocus?: () => void }) {
+function CodeText(props: { label: string; value: string | undefined; onChange: (value: string) => void; project: Project; mode: CodeMode; rows?: number; issues?: Issue[]; hint?: ReactNode; className?: string; onFocus?: () => void; onSnippet?: (value: string, snippet: Snippet) => void; snippetFunction?: boolean }) {
   return (
     <Field label={props.label} issues={props.issues} hint={props.hint} className={props.className}>
-      {(tie) => <Code tie={tie} value={props.value ?? ""} onChange={props.onChange} mode={props.mode} rows={props.rows} names={namesOf(props.project)} issues={props.issues} onFocus={props.onFocus} />}
+      {(tie) => <Code tie={tie} value={props.value ?? ""} onChange={props.onChange} mode={props.mode} rows={props.rows} names={namesOf(props.project)} issues={props.issues} onFocus={props.onFocus} onSnippet={props.onSnippet} snippetFunction={props.snippetFunction} />}
     </Field>
   );
+}
+
+/** The functions with a snippet's function added before `at` (at the end when not given), unless a function of its name is there already. */
+function withSnippet(functions: string, snippet: Snippet, at = functions.length): string {
+  if (defNames(functions).includes(snippet.id)) return functions;
+  const before = functions.slice(0, at).trimEnd(), after = functions.slice(at);
+  return `${before ? `${before}\n\n` : ""}${snippet.code}${after.trim() ? `\n${after}` : ""}`;
 }
 
 const WAYS = [{ value: "expression", label: "Expression" }, { value: "code", label: "Python code" }];
@@ -201,9 +209,20 @@ function useWritten(o: {
         span.current = { start: block!.start, length: piece.length };
         o.write(o.source, functions.slice(0, block!.start) + piece + rest);
       }}
+      // the call went in at the cursor, and the snippet's function goes before this one, so that this one can call it
+      onSnippet={(text, snippet) => {
+        const rest = functions.slice(block!.start + block!.text.length), piece = text.trimEnd() + (rest ? "\n\n" : "\n");
+        const prefix = functions.slice(0, block!.start);
+        const head = defNames(functions).includes(snippet.id) ? prefix : `${withSnippet(prefix, snippet)}\n`;
+        span.current = { start: head.length, length: piece.length };
+        o.write(o.source, head + piece + rest);
+      }}
     />
   ) : (
-    <CodeText label={o.label} mode={o.rows ? "lines" : "line"} rows={o.rows} project={o.project} value={o.source} issues={o.issues} className={o.className} hint={o.hint} onChange={(source) => o.write(source)} />
+    <CodeText
+      label={o.label} mode={o.rows ? "lines" : "line"} rows={o.rows} project={o.project} value={o.source} issues={o.issues} className={o.className} hint={o.hint}
+      onChange={(source) => o.write(source)} onSnippet={(source, snippet) => o.write(source, withSnippet(functions, snippet))}
+    />
   );
   return { way, choice, field };
 }
@@ -1264,7 +1283,10 @@ function ConstraintItem({ c, i, project, set, issues, onRemoved }: { c: Constrai
                   />
                 )}
               </Field>
-              <CodeText label="Right side" mode="line" project={project} value={c.right} issues={at("right")} className="grow" onChange={(right) => change(i, { ...c, right })} />
+              <CodeText
+                label="Right side" mode="line" project={project} value={c.right} issues={at("right")} className="grow" onChange={(right) => change(i, { ...c, right })}
+                onSnippet={(right, snippet) => set({ ...project, functions: withSnippet(project.functions ?? "", snippet), constraints: replaceAt(constraints, i, { ...c, right }) })}
+              />
             </div>
             {/* the list starts again when a constraint is added or removed, because the places of the others change */}
             {c.op === "==" && <Tolerance key={constraints.length} c={c} change={(next) => change(i, next)} />}
@@ -1317,6 +1339,7 @@ export function FunctionsPanel(props: PanelProps) {
         hint={offers.length ? offers.map((offer, n) => <span key={n}>{offer} </span>) : undefined}
         onFocus={() => (same ? renames.focus(fields, "function") : renames.reset(fields))}
         onChange={(functions) => (written.length ? (setTyped(functions), store(functions)) : set({ ...project, functions: optional(functions) }))}
+        snippetFunction onSnippet={(functions) => (written.length ? (setTyped(functions), store(functions)) : set({ ...project, functions: optional(functions) }))}
       />
       {/* only while there is nothing: a start that works, so that the part does not open as an empty box */}
       {shownText.trim() === "" && (

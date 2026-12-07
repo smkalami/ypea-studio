@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { APPLICATIONS } from "../examples/applications.ts";
 import { defaultSizes, GENERATORS } from "./generators.ts";
-import { parseProject } from "./project.ts";
-import { testCandidate } from "./run.ts";
+import { detailsOf, parseProject, type Project } from "./project.ts";
+import { randomCandidate, testCandidate } from "./run.ts";
+
+const tsp = GENERATORS.find((g) => g.id === "tsp")!;
 
 const RUN = { method: "random", settings: {}, budget: 100, seed: 1 };
 const asProject = (made: object) => parseProject(structuredClone({ ...made, run: RUN }));
@@ -79,4 +83,32 @@ test("the instances keep the rules of their kind", () => {
   const [weight, value] = (sack.data![0] as { columns: { values: number[] }[] }).columns.map((c) => c.values);
   weight.forEach((w, i) => assert.equal(value[i], w + 10));
   assert.equal((sack.data![1] as { value: number }).value, Math.floor(weight.reduce((a, b) => a + b, 0) / 2));
+});
+
+// owner decision 55: every application and every type of the library has a details function, computed once for a solution
+test("details of every application, every library type and every known instance runs and gives finite numbers", () => {
+  const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+  const projects: [string, Project][] = [
+    ...APPLICATIONS.map((a) => [a.id, parseProject(read(`../examples/${a.id}.json`))] as [string, Project]),
+    ...GENERATORS.map((g) => [g.id, asProject(g.make(defaultSizes(g), 3))] as [string, Project]),
+    ...readdirSync(new URL("../examples/instances/", import.meta.url)).filter((f) => f.endsWith(".json")).map((f) => [f, asProject(read(`../examples/instances/${f}`))] as [string, Project]),
+  ];
+  for (const [id, project] of projects) {
+    // a solution that the project states, else a random one
+    const solution = project.reference?.solution ?? project.baseline?.solution ?? randomCandidate(project, 5);
+    const outcome = detailsOf(project, solution);
+    assert.ok(outcome && "details" in outcome, `${id}: ${JSON.stringify(outcome)}`);
+    assert.ok(outcome.details.length >= 2, id);
+    for (const { name, value } of outcome.details) {
+      assert.ok([value].flat().every(Number.isFinite), `${id}, ${name}: ${value}`);
+      assert.ok(!Array.isArray(value) || value.length >= 2, `${id}, ${name}`);
+    }
+  }
+});
+
+test("an error in details is given with its function and line, and never thrown", () => {
+  const made = tsp.make({ cities: 6 }, 1);
+  const project = asProject({ ...made, functions: "def details(route):\n    return {\"Far\": route[len(route)]}\n" });
+  assert.deepEqual(detailsOf(project, project.baseline!.solution), { error: "A position is out of range. Positions start at 0, and the last one is the length minus 1.", field: "details", line: 2 });
+  assert.equal(detailsOf(asProject({ ...made, functions: undefined }), project.baseline!.solution), undefined);
 });

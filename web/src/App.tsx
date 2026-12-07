@@ -9,12 +9,13 @@ import { APP_VERSION } from "../../engine/run.ts";
 import { dateText } from "../../export/report-html.ts";
 import { Benchmarks } from "./Benchmarks.tsx";
 import { ProblemLibrary } from "./ProblemLibrary.tsx";
-import { PROBLEM_TYPES } from "./problems.ts";
+import { importedProject, PROBLEM_TYPES } from "./problems.ts";
+import { isStandardFile } from "../../engine/tsplib.ts";
 import { BENCHMARKS, MULTI_BENCHMARKS } from "./benchmarks.ts";
 import { ENGINEERING } from "./engineering.ts";
 import { blankProject, experimentsOf, FIRST, tidy } from "./draft.ts";
 import { CARD_LINES } from "./card-lines.ts";
-import { EXAMPLE_GROUPS, LINKED_EXAMPLES, type Example } from "./examples.ts";
+import { EXAMPLE_ALIASES, EXAMPLE_GROUPS, LINKED_EXAMPLES, type Example } from "./examples.ts";
 import { formatRoute, parseRoute, type Route } from "./route.ts";
 import { DOC_LINKS } from "./doc-links.ts";
 import { download } from "./share.ts";
@@ -31,6 +32,8 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 
 /** How the list of projects is shown, kept in this browser. */
 type View = "list" | "cards";
+/** What File > Open takes: a project file, or a TSPLIB or CVRPLIB file with its tour. */
+const OPEN_ACCEPT = ".json,application/json,.tsp,.tour,.vrp";
 const VIEW_KEY = "ypea-studio-project-view";
 function storedView(): View {
   try {
@@ -160,7 +163,7 @@ export function App() {
   // A link to a worked example, from the documentation: the example becomes a project of the user's own, once.
   useEffect(() => {
     if (!projects || !route.example) return;
-    const example = [...EXAMPLE_GROUPS.flatMap((group) => group.examples), ...LINKED_EXAMPLES].find((e) => e.id === route.example);
+    const example = [...EXAMPLE_GROUPS.flatMap((group) => group.examples), ...LINKED_EXAMPLES].find((e) => e.id === (EXAMPLE_ALIASES[route.example!] ?? route.example));
     go({}, true);
     if (example) void addExample(example);
     else setNotice("This address names an example that the app does not have.");
@@ -185,15 +188,20 @@ export function App() {
     });
     setOpening(undefined);
   };
-  const openFile = (file: File) =>
+  const openFile = (file: File, all: File[] = [file]) =>
     act(async () => {
+      const texts = await Promise.all(all.map(async (f) => ({ name: f.name, text: await f.text() })));
+      // a TSPLIB or CVRPLIB file, with its tour, becomes a new project that starts as the suggested solver
+      if (texts.some((f) => isStandardFile(f.text))) return (await saveProject(importedProject(texts), undefined, [FIRST])).id;
       const saved: StoredProject[] = [];
-      for (const { project, results, comparison } of readProjectFile(await file.text())) {
-        const record = await saveProject(project);
-        saved.push(record);
-        // the results that the file carries go to the store of results, never into the project
-        for (const result of results) await saveResult({ ...result, projectId: record.id });
-        if (comparison) await saveComparison({ ...comparison, projectId: record.id });
+      for (const { text } of texts) {
+        for (const { project, results, comparison } of readProjectFile(text)) {
+          const record = await saveProject(project);
+          saved.push(record);
+          // the results that the file carries go to the store of results, never into the project
+          for (const result of results) await saveResult({ ...result, projectId: record.id });
+          if (comparison) await saveComparison({ ...comparison, projectId: record.id });
+        }
       }
       // a file of all projects stays on the list, and a single project opens
       return saved.length === 1 ? saved[0].id : undefined;
@@ -223,8 +231,8 @@ export function App() {
   const has = projects !== undefined && projects.length > 0;
   /** Asks for a project file, from the menu or Ctrl+O, on any page of the app. */
   const chooseFile = () => {
-    const input = Object.assign(document.createElement("input"), { type: "file", accept: ".json,application/json" });
-    input.onchange = () => input.files?.[0] && void openFile(input.files[0]);
+    const input = Object.assign(document.createElement("input"), { type: "file", accept: OPEN_ACCEPT, multiple: true });
+    input.onchange = () => input.files?.[0] && void openFile(input.files[0], [...input.files]);
     input.click();
   };
   const showAs = (value: View) => (keepView(value), setView(value));
@@ -391,7 +399,7 @@ export function App() {
             <p>{has ? "Load a project file from this computer." : "Begin with a blank project, or load a project file from this computer."}</p>
             <div className="row">
               {projects?.length === 0 && <button type="button" className="btn btn-secondary" onClick={() => add(blankProject(), [FIRST])}><Icon name="plus" />New Blank Project</button>}
-              <FileButton id="project-file" accept=".json,application/json" label="Open a Project" hint="A JSON file that was downloaded from YPEA Studio, with or without results." onFile={openFile} />
+              <FileButton id="project-file" accept={OPEN_ACCEPT} multiple label="Open a Project" hint="A JSON file that was downloaded from YPEA Studio, with or without results, or a TSPLIB or CVRPLIB file (.tsp with its .opt.tour, or .vrp)." onFile={(file, all) => void openFile(file, all)} />
             </div>
           </section>
 

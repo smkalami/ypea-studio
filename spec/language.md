@@ -14,6 +14,7 @@ Real Python is the judge. `spec/language/cases.py` lists expressions with their 
 
 - A function cannot see the variables. It gets them as arguments. This matches the exported script, where the functions are module-level code and the variables arrive in a solution object.
 - A function can call only functions defined before it, so there is no recursion.
+- One function name has a meaning of its own: `details`. See section 10.
 - Every other name is rejected when the project is translated, with the line and column. This is the security rule: generated JavaScript can never reach the page, storage or the network.
 
 ## 2. Values
@@ -31,7 +32,7 @@ All numbers are 64-bit floats in the app. Whole numbers are exact up to 2^53, wh
 
 A truth value used in arithmetic counts as 1 or 0, with one exception that comes from NumPy: adding two truth values that both came from comparisons of data or variables gives "or" (1 or 0, never 2), and subtracting or negating them is an error. Use `sum(...)` to count.
 
-There are no strings, dictionaries, tuples or sets.
+There are no strings, dictionaries, tuples or sets, with one exception: the dictionary that `details` returns (section 10).
 
 ## 3. Statements (inside `def` only)
 
@@ -49,7 +50,7 @@ There are no strings, dictionaries, tuples or sets.
 
 A list keeps its kind. NumPy would cut a decimal number to fit a list of whole numbers, and turn any number into a truth value for a list of truth values, without saying so. Both are refused when the project is translated. A whole number or a truth value can go into a list of decimal numbers.
 
-Not supported, and rejected with a clear message and the line number: `class`, `import`, `lambda`, default and keyword parameters, `*args`, decorators, `global`, assignment to a slice or to several elements at once (`a[i:j] = v`, `a[idx] = v`, `t[i] = row`), strings, dictionaries, tuples, sets, attribute access other than `ops.<name>` and `np.<name>`, method calls (so no `a.append(v)`), `else` after a loop, and `try`.
+Not supported, and rejected with a clear message and the line number: `class`, `import`, `lambda`, default and keyword parameters, `*args`, decorators, `global`, assignment to a slice or to several elements at once (`a[i:j] = v`, `a[idx] = v`, `t[i] = row`), strings and dictionaries (outside the return of `details`), tuples, sets, attribute access other than `ops.<name>` and `np.<name>`, method calls (so no `a.append(v)`), `else` after a loop, and `try`.
 
 Indentation uses spaces. A tab in indentation is rejected.
 
@@ -155,3 +156,23 @@ A `for` loop over a huge range is not stopped by the app. It runs until the user
 - The translator emits one JavaScript function per expression. User names never appear as JavaScript identifiers or property names without a prefix, and no generated code reads a property whose name comes from the user's text.
 - Shapes are known when a project is translated (variables and data have fixed shapes), so the translator can check shapes early and choose loops over temporary arrays. Correctness comes first. Speed is guarded by a test (the target is 100,000 evaluations per second in one worker for the 50-city route objective).
 - A runtime error carries the field (`objective`, a constraint's name, or a function's name) and the line.
+- The names of the results of `details` never enter the generated code. The function returns an array of its values, and the names are kept apart, as data, in the order of the array.
+
+## 10. The function `details`
+
+A project may define one function named `details`. Studio calls it once for a solution, never during a search: for the best solution of a run, for a tested candidate, and in the report. It shows the named numbers as a table and each named list as a chart against its positions from 0. The exported script of a run prints them.
+
+```python
+def details(kp, ki, kd):
+    ...
+    return {"Overshoot (%)": overshoot, "Rise time (s)": rise, "Step response": output}
+```
+
+- Each parameter must be the name of a variable. Studio passes the value of that variable, and the exported script passes `best.<name>`.
+- Every `return` of `details` is a dictionary written out after the `return`, over several lines if needed: names in quotes, single or double, each followed by `:` and its value. Every return gives the same names in the same order, each with the same kind of value.
+- A value is a single number or a list of numbers. A table, the groups of a partition, a range and truth values are refused. Turn truth values into numbers first, for example `(a > 1) * 1`, because Python would print them as True or False.
+- A name is plain text of printable ASCII characters, at most 80 of them, not empty and used once. A backslash, a letter before the quote (`f"..."`), triple quotes and two texts side by side are refused.
+- A dictionary anywhere else, text in quotes anywhere else, and a call of `details` from code are refused. So are a dictionary kept in a name, indexed or with a method, a dictionary comprehension, and a pair `(x, y)` as a value.
+- An error while `details` runs is shown with its function and line in the place of the results. It never stops the run or the test.
+
+The cases with `details=True` in `spec/language/cases.py` are answered by real Python as dictionaries, and the translator must give the same names and values.

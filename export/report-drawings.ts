@@ -6,11 +6,11 @@
 // on a light ground, whatever the theme of the screen, as a saved picture does.
 
 import type { Comparison } from "../engine/compare.ts";
-import type { PlainSolution, Project } from "../engine/project.ts";
+import type { DetailsOutcome, PlainSolution, Project } from "../engine/project.ts";
 import type { FrontResult, SingleResult as RunResult } from "../engine/run.ts";
-import { experimentFigures, frontRunFigures, historyFigure, solutionFigure } from "./figures/build.ts";
+import { experimentFigures, frontRunFigures, historyFigure, seriesFigure, solutionFigure } from "./figures/build.ts";
 import { type Figure, figureSvg, type Words } from "./figures/figure.ts";
-import { html, Markup } from "./report-html.ts";
+import { html, Markup, show } from "./report-html.ts";
 
 /** A caption as markup: plain words, and names from the project as code. */
 const captionOf = (words: Words): Markup[] => words.map((part) => (typeof part === "string" ? html`${part}` : html`<code>${part.code}</code>`));
@@ -54,4 +54,28 @@ export function comparisonCharts(comparison: Parameters<typeof experimentFigures
   const charts = experimentFigures(comparison, options);
   if (!charts) return html`<p class="note">No solver has a counted run, so there is no chart.</p>`;
   return html`<div class="figures">${[charts.overlay, charts.box, charts.means, charts.ecdf].map((drawn, n) => drawn && figure(drawn, `${id}-${n}`))}</div>`;
+}
+
+/**
+ * The named results that the function details gives for the solution (owner decision 55): the
+ * numbers as a table and each list as a chart, or the error that stopped details, with its line in
+ * the functions of the definition below.
+ */
+export function detailsPart(outcome: DetailsOutcome, id: string): Markup {
+  if ("error" in outcome) {
+    const where = outcome.line === undefined ? "" : `In ${outcome.field && outcome.field !== "functions" ? `the function ${outcome.field}` : "the functions"}, line ${outcome.line} of the functions: `;
+    return html`<h3>Details</h3>
+<p class="note warning"><strong>Details could not be computed.</strong> ${where}${outcome.error}</p>`;
+  }
+  const numbers = outcome.details.filter((d) => !Array.isArray(d.value)), lists = outcome.details.filter((d) => Array.isArray(d.value));
+  return html`<h3>Details</h3>
+<p>The named results that the function <code>details</code> gives for this solution.</p>
+${numbers.length > 0 && html`<table>
+<thead><tr><th scope="col">Result</th><th scope="col" class="num">Value</th></tr></thead>
+<tbody>${numbers.map((d) => html`<tr><th scope="row">${d.name}</th><td class="num">${Number.isFinite(d.value) ? show(d.value) : "not a finite number"}</td></tr>`)}</tbody>
+</table>`}
+${lists.length > 0 && html`<div class="figures">${lists.map((d, k) => {
+    const drawn = seriesFigure(d.name, d.value as number[]);
+    return drawn ? figure(drawn, `${id}-${k}`) : html`<p class="note">${d.name}: fewer than two of its values are finite numbers, so there is no chart.</p>`;
+  })}</div>`}`;
 }

@@ -2,7 +2,7 @@
 // project files that go to and from disk.
 
 import { checkComparable } from "../../engine/compare.ts";
-import { parseProject, type Project, renamedProject, renamedSetup } from "../../engine/project.ts";
+import { type DetailsOutcome, parseProject, type Project, renamedProject, renamedSetup } from "../../engine/project.ts";
 import type { Member, RunResult } from "../../engine/run.ts";
 import { parseResultFile, RESULT_FORMAT, RESULT_FORMAT_VERSION, type ResultFile } from "../../export/data.ts";
 import { readComparison, runsOf, type StoredComparison } from "./compare.ts";
@@ -45,6 +45,15 @@ export const RUNS_KEPT = 10;
 export const LARGE_POPULATION = 50_000;
 const large = (run: StoredResult) => (run.population?.length ?? 0) * (run.population?.[0]?.codes.length ?? 0) > LARGE_POPULATION;
 
+/**
+ * The named results of details as stored or read from a file, checked as untrusted input. A file
+ * cannot hold a number that is not finite, so such a number is null there.
+ */
+const isDetails = (d: any): boolean => typeof d === "object" && d !== null && !Array.isArray(d) && (
+  (typeof d.error === "string" && (d.field === undefined || typeof d.field === "string") && (d.line === undefined || Number.isInteger(d.line))) ||
+  (Array.isArray(d.details) && d.details.every((r: any) => typeof r?.name === "string" &&
+    (r.value === null || typeof r.value === "number" || (Array.isArray(r.value) && r.value.every((v: unknown) => v === null || typeof v === "number"))))));
+
 /** One run: a result with the definition that produced it, so later edits never change what it refers to. */
 export interface StoredResult {
   v: typeof RESULT_VERSION;
@@ -58,6 +67,8 @@ export interface StoredResult {
   result: RunResult;
   /** For a project that draws a fitted line: the line of the best solution. */
   curve?: number[];
+  /** For a project with the function details: its named results for the best solution, or its error. */
+  details?: DetailsOutcome;
   /** The key of the run in this browser. Absent until it is stored. */
   id?: string;
   /** The run's number, unique in its project, from 1, in the order the runs finished. Absent until it is stored. */
@@ -206,7 +217,7 @@ export function readResult(record: any, projectId: string, experiment: string): 
     Array.isArray(r.trace?.nfe) && Array.isArray(r.trace.violation) && isObject(r.settings) && Array.isArray(r.scales) &&
     typeof r.seed.runIndex === "number" && typeof r.seed.run === "number" && typeof r.versions.app === "string" && typeof r.versions.ypeaTested === "string" &&
     isObject(p) && (isObject(p.objective) || Array.isArray(p.objectives)) && Array.isArray(p.variables) && isObject(p.run) &&
-    (record.curve === undefined || Array.isArray(record.curve));
+    (record.curve === undefined || Array.isArray(record.curve)) && (record.details === undefined || isDetails(record.details));
   // a run stored before the pin moved to ypea 1.0.0 is read with the settings' new names, in its snapshot too
   return ok ? { ...record, projectId, experiment, project: renamedProject(p), result: renamedSetup(r) } : undefined;
 }
@@ -359,7 +370,7 @@ const isoTime = (ms: number) => new Date(ms).toISOString();
  */
 export function projectWithResults(project: Project, results: StoredResult[], comparison?: StoredComparison) {
   const entries = results.map((r) => ({
-    project: 0, experiment: r.experiment, curve: r.curve,
+    project: 0, experiment: r.experiment, curve: r.curve, details: r.details,
     file: { format: RESULT_FORMAT, version: RESULT_FORMAT_VERSION, versions: r.result.versions, finished: isoTime(r.finished), project: r.project, result: r.result } satisfies ResultFile,
   }));
   const compared = comparison ? [{ project: 0, finished: isoTime(comparison.finished), versions: comparison.versions, definition: comparison.project, experiments: comparison.experiments }] : [];
@@ -409,7 +420,7 @@ export function readProjectFile(text: string): FileProject[] {
     if (entry.curve !== undefined && !(Array.isArray(entry.curve) && entry.curve.every((v: unknown) => v === null || typeof v === "number"))) damaged(what);
     const file = parseResultFile(entry.file);
     // then the same guard as for a result that this browser stored
-    const read = readResult({ v: RESULT_VERSION, finished: time(file.finished, what), project: file.project, result: file.result, curve: entry.curve }, "", id) ?? damaged(what);
+    const read = readResult({ v: RESULT_VERSION, finished: time(file.finished, what), project: file.project, result: file.result, curve: entry.curve, details: entry.details }, "", id) ?? damaged(what);
     const { projectId, ...result } = read;
     into.results.push(result);
   }

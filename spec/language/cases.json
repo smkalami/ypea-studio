@@ -279,6 +279,357 @@
     "kind": "float",
     "value": 0.0
    }
+  },
+  "snippets": {
+   "route": {
+    "kind": "int",
+    "value": [
+     3,
+     0,
+     4,
+     1,
+     2
+    ]
+   },
+   "distance": {
+    "kind": "float",
+    "value": [
+     [
+      0.0,
+      2.5,
+      9.1,
+      4.2,
+      7.7
+     ],
+     [
+      2.5,
+      0.0,
+      3.3,
+      8.8,
+      1.9
+     ],
+     [
+      9.1,
+      3.3,
+      0.0,
+      6.4,
+      5.2
+     ],
+     [
+      4.2,
+      8.8,
+      6.4,
+      0.0,
+      2.1
+     ],
+     [
+      7.7,
+      1.9,
+      5.2,
+      2.1,
+      0.0
+     ]
+    ]
+   },
+   "px": {
+    "kind": "float",
+    "value": [
+     0.0,
+     3.0,
+     6.5,
+     2.0,
+     4.5
+    ]
+   },
+   "py": {
+    "kind": "float",
+    "value": [
+     1.0,
+     4.0,
+     0.5,
+     5.5,
+     2.25
+    ]
+   },
+   "groups": {
+    "kind": "groups",
+    "value": [
+     [
+      2,
+      0
+     ],
+     [],
+     [
+      3,
+      1
+     ]
+    ]
+   },
+   "demand": {
+    "kind": "float",
+    "value": [
+     2.0,
+     3.5,
+     1.25,
+     4.0
+    ]
+   },
+   "capacity": {
+    "kind": "float",
+    "value": 10.0
+   },
+   "assign": {
+    "kind": "int",
+    "value": [
+     0,
+     2,
+     1,
+     0,
+     2
+    ]
+   },
+   "cost": {
+    "kind": "float",
+    "value": [
+     [
+      4.0,
+      2.5,
+      7.0
+     ],
+     [
+      3.25,
+      6.0,
+      1.5
+     ],
+     [
+      5.5,
+      2.0,
+      3.0
+     ],
+     [
+      1.0,
+      8.0,
+      4.5
+     ],
+     [
+      6.0,
+      3.5,
+      2.25
+     ]
+    ]
+   },
+   "duration": {
+    "kind": "float",
+    "value": [
+     3.0,
+     2.5,
+     4.0,
+     1.5,
+     2.0
+    ]
+   },
+   "due": {
+    "kind": "float",
+    "value": [
+     4.0,
+     6.0,
+     9.0,
+     3.0,
+     12.0
+    ]
+   },
+   "weight": {
+    "kind": "float",
+    "value": [
+     3.5,
+     7.25,
+     4.0,
+     2.75,
+     9.5
+    ]
+   },
+   "value": {
+    "kind": "float",
+    "value": [
+     10.0,
+     13.5,
+     7.25,
+     4.0,
+     11.0
+    ]
+   },
+   "take": {
+    "kind": "int",
+    "value": [
+     1,
+     0,
+     1,
+     1,
+     0
+    ]
+   },
+   "colors": {
+    "kind": "int",
+    "value": [
+     0,
+     1,
+     0,
+     2,
+     1
+    ]
+   },
+   "edges": {
+    "kind": "int",
+    "value": [
+     [
+      0,
+      1
+     ],
+     [
+      1,
+      2
+     ],
+     [
+      2,
+      3
+     ],
+     [
+      3,
+      4
+     ],
+     [
+      0,
+      4
+     ],
+     [
+      0,
+      2
+     ]
+    ]
+   },
+   "x": {
+    "kind": "float",
+    "value": [
+     1.5,
+     -2.0,
+     3.25,
+     0.5,
+     -0.75
+    ]
+   },
+   "p": {
+    "kind": "float",
+    "value": [
+     0.8,
+     2.1
+    ]
+   },
+   "c": {
+    "kind": "float",
+    "value": [
+     1.0,
+     -0.5,
+     0.25
+    ]
+   },
+   "xd": {
+    "kind": "float",
+    "value": [
+     0.0,
+     0.5,
+     1.0,
+     1.5,
+     2.0,
+     2.5
+    ]
+   },
+   "yd": {
+    "kind": "float",
+    "value": [
+     1.1,
+     1.9,
+     3.2,
+     3.9,
+     5.1,
+     6.0
+    ]
+   },
+   "is_open": {
+    "kind": "int",
+    "value": [
+     1,
+     0,
+     1
+    ]
+   },
+   "fixed": {
+    "kind": "float",
+    "value": [
+     5.0,
+     3.0,
+     4.5
+    ]
+   },
+   "share": {
+    "kind": "float",
+    "value": [
+     0.2,
+     0.3,
+     0.1,
+     0.25,
+     0.15
+    ]
+   },
+   "mu": {
+    "kind": "float",
+    "value": [
+     0.05,
+     0.08,
+     0.03,
+     0.06,
+     0.04
+    ]
+   },
+   "cov": {
+    "kind": "float",
+    "value": [
+     [
+      0.04,
+      0.006,
+      0.002,
+      0.01,
+      0.003
+     ],
+     [
+      0.006,
+      0.09,
+      0.004,
+      0.02,
+      0.005
+     ],
+     [
+      0.002,
+      0.004,
+      0.01,
+      0.001,
+      0.002
+     ],
+     [
+      0.01,
+      0.02,
+      0.001,
+      0.06,
+      0.004
+     ],
+     [
+      0.003,
+      0.005,
+      0.002,
+      0.004,
+      0.03
+     ]
+    ]
+   }
   }
  },
  "cases": [
@@ -3485,6 +3836,398 @@
    "expression": "f(x)",
    "functions": "def f(a):\n    c = np.zeros(len(a))\n    for i in range(len(a)):\n        c[i] = np.abs(a[i]) + ops.sqrt(4)\n    return np.sum(c) + ops.sum(a) + np.max(np.cumsum(a)) + a[ops.argmin(a)]\n",
    "value": 19.75
+  },
+  {
+   "name": "details gives named numbers and lists",
+   "env": "basic",
+   "expression": "details(x, s)",
+   "functions": "def details(x, s):\n    return {\"Total\": sum(x), \"Scaled\": x * s, \"Count\": len(x), \"Mean (%)\": ops.mean(x) * 100}\n",
+   "details": true,
+   "value": {
+    "keys": [
+     "Total",
+     "Scaled",
+     "Count",
+     "Mean (%)"
+    ],
+    "values": [
+     3.25,
+     [
+      3.75,
+      -5.0,
+      8.125,
+      1.25
+     ],
+     4.0,
+     81.25
+    ]
+   }
+  },
+  {
+   "name": "details over several lines, with single quotes and a comment",
+   "env": "basic",
+   "expression": "details(x, n)",
+   "functions": "def double(a):\n    return a * 2\n\ndef details(x, n):\n    return {\n        'Doubled': double(x),  # a list\n        \"Positions\": ops.argsort(x),\n        'Whole sum': sum(n),\n    }\n",
+   "details": true,
+   "value": {
+    "keys": [
+     "Doubled",
+     "Positions",
+     "Whole sum"
+    ],
+    "values": [
+     [
+      3.0,
+      -4.0,
+      6.5,
+      1.0
+     ],
+     [
+      1.0,
+      3.0,
+      0.0,
+      2.0
+     ],
+     6.0
+    ]
+   }
+  },
+  {
+   "name": "details with a loop and two returns",
+   "env": "basic",
+   "expression": "details(x, k)",
+   "functions": "def details(x, k):\n    best = x[0]\n    for v in x:\n        if v > best:\n            best = v\n    if k > 2:\n        return {\"Largest\": best, \"Shifted\": x + k}\n    return {\"Largest\": -best, \"Shifted\": x - k}\n",
+   "details": true,
+   "value": {
+    "keys": [
+     "Largest",
+     "Shifted"
+    ],
+    "values": [
+     3.25,
+     [
+      4.5,
+      1.0,
+      6.25,
+      3.5
+     ]
+    ]
+   }
+  },
+  {
+   "name": "details of a table and groups, reduced",
+   "env": "basic",
+   "expression": "details(t, g)",
+   "functions": "def details(t, g):\n    return {\"Row sums\": ops.sum(t, axis=1), \"Size of group 0\": len(g[0]), \"First row\": t[0]}\n",
+   "details": true,
+   "value": {
+    "keys": [
+     "Row sums",
+     "Size of group 0",
+     "First row"
+    ],
+    "values": [
+     [
+      10.0,
+      26.5,
+      10.5
+     ],
+     2.0,
+     [
+      1.0,
+      2.0,
+      3.0,
+      4.0
+     ]
+    ]
+   }
+  },
+  {
+   "name": "details with a position out of range",
+   "env": "basic",
+   "expression": "details(x, k)",
+   "functions": "def details(x, k):\n    return {\"Far\": x[k + 5]}\n",
+   "details": true,
+   "error": "index"
+  },
+  {
+   "name": "snippet tour_length",
+   "env": "snippets",
+   "expression": "tour_length(route, distance)",
+   "functions": "def tour_length(route, d):\n    total = d[route[-1], route[0]]\n    for i in range(len(route) - 1):\n        total += d[route[i], route[i + 1]]\n    return total\n",
+   "value": 23.5
+  },
+  {
+   "name": "snippet path_length",
+   "env": "snippets",
+   "expression": "path_length(route, distance)",
+   "functions": "def path_length(route, d):\n    total = 0\n    for i in range(len(route) - 1):\n        total += d[route[i], route[i + 1]]\n    return total\n",
+   "value": 17.1
+  },
+  {
+   "name": "snippet point_distance",
+   "env": "snippets",
+   "expression": "point_distance(px, py, 0, 3)",
+   "functions": "def point_distance(xs, ys, i, j):\n    dx = xs[i] - xs[j]\n    dy = ys[i] - ys[j]\n    return ops.sqrt(dx * dx + dy * dy)\n",
+   "value": 4.924428900898052
+  },
+  {
+   "name": "snippet tour_length_xy",
+   "env": "snippets",
+   "expression": "tour_length_xy(route, px, py)",
+   "functions": "def tour_length_xy(route, xs, ys):\n    x = xs[route]\n    y = ys[route]\n    dx = x - ops.roll(x, -1)\n    dy = y - ops.roll(y, -1)\n    return sum(ops.sqrt(dx * dx + dy * dy))\n",
+   "value": 23.576259930131314
+  },
+  {
+   "name": "snippet routes_length",
+   "env": "snippets",
+   "expression": "routes_length(groups, distance)",
+   "functions": "def routes_length(groups, d):\n    total = 0\n    for g in groups:\n        if len(g) == 0:\n            continue\n        total += d[0, g[0] + 1] + d[g[-1] + 1, 0]\n        for i in range(len(g) - 1):\n            total += d[g[i] + 1, g[i + 1] + 1]\n    return total\n",
+   "value": 37.5
+  },
+  {
+   "name": "snippet route_overload",
+   "env": "snippets",
+   "expression": "route_overload(groups, demand, capacity)",
+   "functions": "def route_overload(groups, q, cap):\n    total = 0\n    for g in groups:\n        load = sum(q[g])\n        total += max(0, load - cap)\n    return total\n",
+   "value": 0.0
+  },
+  {
+   "name": "snippet assignment_cost",
+   "env": "snippets",
+   "expression": "assignment_cost(assign, cost)",
+   "functions": "def assignment_cost(assign, c):\n    total = 0\n    for i in range(len(assign)):\n        total += c[i, assign[i]]\n    return total\n",
+   "value": 10.75
+  },
+  {
+   "name": "snippet machine_loads",
+   "env": "snippets",
+   "expression": "sum(machine_loads(assign, duration, 3))",
+   "functions": "def machine_loads(assign, t, machines):\n    load = ops.zeros(machines)\n    for i in range(len(assign)):\n        load[assign[i]] += t[i]\n    return load\n",
+   "value": 13.0
+  },
+  {
+   "name": "snippet makespan",
+   "env": "snippets",
+   "expression": "makespan(assign, duration, 3)",
+   "functions": "def makespan(assign, t, machines):\n    load = ops.zeros(machines)\n    for i in range(len(assign)):\n        load[assign[i]] += t[i]\n    return ops.max(load)\n",
+   "value": 4.5
+  },
+  {
+   "name": "snippet completion_times",
+   "env": "snippets",
+   "expression": "sum(completion_times(route, duration))",
+   "functions": "def completion_times(order, t):\n    done = ops.zeros(len(order))\n    time = 0\n    for job in order:\n        time += t[job]\n        done[job] = time\n    return done\n",
+   "value": 34.5
+  },
+  {
+   "name": "snippet total_tardiness",
+   "env": "snippets",
+   "expression": "total_tardiness(route, duration, due)",
+   "functions": "def total_tardiness(order, t, deadline):\n    time = 0\n    late = 0\n    for job in order:\n        time += t[job]\n        late += max(0, time - deadline[job])\n    return late\n",
+   "value": 7.5
+  },
+  {
+   "name": "snippet weighted_completion",
+   "env": "snippets",
+   "expression": "weighted_completion(route, duration, weight)",
+   "functions": "def weighted_completion(order, t, w):\n    time = 0\n    total = 0\n    for job in order:\n        time += t[job]\n        total += w[job] * time\n    return total\n",
+   "value": 198.875
+  },
+  {
+   "name": "snippet color_conflicts",
+   "env": "snippets",
+   "expression": "color_conflicts(colors, edges)",
+   "functions": "def color_conflicts(colors, pairs):\n    count = 0\n    for edge in pairs:\n        if colors[edge[0]] == colors[edge[1]]:\n            count += 1\n    return count\n",
+   "value": 1.0
+  },
+  {
+   "name": "snippet count_distinct",
+   "env": "snippets",
+   "expression": "count_distinct(colors, 3)",
+   "functions": "def count_distinct(values, k):\n    seen = ops.zeros(k)\n    for v in values:\n        seen[v] = 1\n    return sum(seen)\n",
+   "value": 3.0
+  },
+  {
+   "name": "snippet above_limit",
+   "env": "snippets",
+   "expression": "above_limit(sum(weight * take), capacity)",
+   "functions": "def above_limit(value, limit):\n    return max(0, value - limit)\n",
+   "value": 0.25
+  },
+  {
+   "name": "snippet shortfall",
+   "env": "snippets",
+   "expression": "shortfall(sum(value * take), 30)",
+   "functions": "def shortfall(value, minimum):\n    return max(0, minimum - value)\n",
+   "value": 8.75
+  },
+  {
+   "name": "snippet outside_range",
+   "env": "snippets",
+   "expression": "outside_range(sum(x), 0, 2)",
+   "functions": "def outside_range(value, low, high):\n    if value < low:\n        return low - value\n    if value > high:\n        return value - high\n    return 0\n",
+   "value": 0.5
+  },
+  {
+   "name": "snippet total_excess",
+   "env": "snippets",
+   "expression": "total_excess(x, 1)",
+   "functions": "def total_excess(a, limit):\n    return sum(ops.maximum(a - limit, 0))\n",
+   "value": 2.75
+  },
+  {
+   "name": "snippet squared_excess",
+   "env": "snippets",
+   "expression": "squared_excess(x, 1)",
+   "functions": "def squared_excess(a, limit):\n    e = ops.maximum(a - limit, 0)\n    return sum(e * e)\n",
+   "value": 5.3125
+  },
+  {
+   "name": "snippet repeats",
+   "env": "snippets",
+   "expression": "repeats(assign, 3)",
+   "functions": "def repeats(values, k):\n    count = ops.zeros(k)\n    for v in values:\n        count[v] += 1\n    return sum(ops.maximum(count - 1, 0))\n",
+   "value": 2.0
+  },
+  {
+   "name": "snippet budget_gap",
+   "env": "snippets",
+   "expression": "budget_gap(share, 1)",
+   "functions": "def budget_gap(a, total):\n    return abs(sum(a) - total)\n",
+   "value": 0.0
+  },
+  {
+   "name": "snippet sse",
+   "env": "snippets",
+   "expression": "sse(px, py)",
+   "functions": "def sse(model, measured):\n    d = model - measured\n    return sum(d * d)\n",
+   "value": 55.3125
+  },
+  {
+   "name": "snippet rmse",
+   "env": "snippets",
+   "expression": "rmse(px, py)",
+   "functions": "def rmse(model, measured):\n    d = model - measured\n    return ops.sqrt(ops.mean(d * d))\n",
+   "value": 3.3260336739125176
+  },
+  {
+   "name": "snippet mae",
+   "env": "snippets",
+   "expression": "mae(px, py)",
+   "functions": "def mae(model, measured):\n    return ops.mean(ops.abs(model - measured))\n",
+   "value": 2.75
+  },
+  {
+   "name": "snippet line_sse",
+   "env": "snippets",
+   "expression": "line_sse(p, xd, yd)",
+   "functions": "def line_sse(p, xd, yd):\n    d = p[0] + p[1] * xd - yd\n    return sum(d * d)\n",
+   "value": 0.19749999999999984
+  },
+  {
+   "name": "snippet polynomial",
+   "env": "snippets",
+   "expression": "sum(polynomial(c, xd))",
+   "functions": "def polynomial(coef, xs):\n    y = xs * 0 + coef[len(coef) - 1]\n    for k in range(len(coef) - 2, -1, -1):\n        y = y * xs + coef[k]\n    return y\n",
+   "value": 5.6875
+  },
+  {
+   "name": "snippet variance",
+   "env": "snippets",
+   "expression": "variance(yd)",
+   "functions": "def variance(a):\n    d = a - ops.mean(a)\n    return ops.mean(d * d)\n",
+   "value": 2.8955555555555557
+  },
+  {
+   "name": "snippet max_relative_error",
+   "env": "snippets",
+   "expression": "max_relative_error(px + 1, py)",
+   "functions": "def max_relative_error(model, measured):\n    return ops.max(ops.abs(model - measured) / ops.abs(measured))\n",
+   "value": 14.0
+  },
+  {
+   "name": "snippet total_value",
+   "env": "snippets",
+   "expression": "total_value(take, value)",
+   "functions": "def total_value(take, v):\n    return sum(v * take)\n",
+   "value": 21.25
+  },
+  {
+   "name": "snippet knapsack_overweight",
+   "env": "snippets",
+   "expression": "knapsack_overweight(take, weight, capacity)",
+   "functions": "def knapsack_overweight(take, w, cap):\n    return max(0, sum(w * take) - cap)\n",
+   "value": 0.25
+  },
+  {
+   "name": "snippet bin_overflow",
+   "env": "snippets",
+   "expression": "bin_overflow(assign, weight, 3, capacity)",
+   "functions": "def bin_overflow(assign, w, bins, cap):\n    load = ops.zeros(bins)\n    for i in range(len(assign)):\n        load[assign[i]] += w[i]\n    return sum(ops.maximum(load - cap, 0))\n",
+   "value": 6.75
+  },
+  {
+   "name": "snippet bins_used",
+   "env": "snippets",
+   "expression": "bins_used(assign, 4)",
+   "functions": "def bins_used(assign, bins):\n    used = ops.zeros(bins)\n    for b in assign:\n        used[b] = 1\n    return sum(used)\n",
+   "value": 3.0
+  },
+  {
+   "name": "snippet facility_cost",
+   "env": "snippets",
+   "expression": "facility_cost(is_open, fixed, cost)",
+   "functions": "def facility_cost(is_open, f, dc):\n    if sum(is_open) == 0:\n        return ops.inf\n    total = sum(f * is_open)\n    for row in dc:\n        total += min(row[j] for j in range(len(is_open)) if is_open[j] == 1)\n    return total\n",
+   "value": 21.25
+  },
+  {
+   "name": "snippet portfolio_return",
+   "env": "snippets",
+   "expression": "portfolio_return(share, mu)",
+   "functions": "def portfolio_return(share, r):\n    return ops.dot(share, r)\n",
+   "value": 0.058
+  },
+  {
+   "name": "snippet portfolio_variance",
+   "env": "snippets",
+   "expression": "portfolio_variance(share, cov)",
+   "functions": "def portfolio_variance(share, s):\n    return ops.dot(share, ops.dot(s, share))\n",
+   "value": 0.020305
+  },
+  {
+   "name": "snippet normalized",
+   "env": "snippets",
+   "expression": "sum(normalized(x))",
+   "functions": "def normalized(a):\n    low = ops.min(a)\n    return (a - low) / (ops.max(a) - low)\n",
+   "value": 2.380952380952381
+  },
+  {
+   "name": "snippet keys_to_order",
+   "env": "snippets",
+   "expression": "keys_to_order(x)",
+   "functions": "def keys_to_order(keys):\n    return ops.argsort(keys)\n",
+   "value": [
+    1.0,
+    4.0,
+    3.0,
+    0.0,
+    2.0
+   ]
+  },
+  {
+   "name": "snippet count_above",
+   "env": "snippets",
+   "expression": "count_above(x, 0.5)",
+   "functions": "def count_above(a, limit):\n    return sum(a > limit)\n",
+   "value": 2.0
+  },
+  {
+   "name": "snippet weighted_sum",
+   "env": "snippets",
+   "expression": "weighted_sum(sum(x), sum(px), 0.25)",
+   "functions": "def weighted_sum(first, second, w):\n    return w * first + (1 - w) * second\n",
+   "value": 12.625
   }
  ],
  "rejects": [
@@ -4680,6 +5423,216 @@
    "name": "np as a comprehension name",
    "where": "expression",
    "source": "sum(np for np in x)",
+   "line": 1
+  },
+  {
+   "name": "dictionary returned by another function",
+   "where": "functions",
+   "source": "def f(a):\n    return {\"a\": a}\n",
+   "line": 2
+  },
+  {
+   "name": "dictionary kept in a name",
+   "where": "functions",
+   "source": "def details(x):\n    d = {\"a\": x}\n    return d\n",
+   "line": 2
+  },
+  {
+   "name": "details returns no dictionary",
+   "where": "functions",
+   "source": "def details(x):\n    return x\n",
+   "line": 2
+  },
+  {
+   "name": "details returns a dictionary on one path only",
+   "where": "functions",
+   "source": "def details(x):\n    if x[0] > 0:\n        return {\"a\": x}\n    return x\n",
+   "line": 4
+  },
+  {
+   "name": "dictionary indexed",
+   "where": "functions",
+   "source": "def details(x):\n    return {\"a\": x}[\"a\"]\n",
+   "line": 2
+  },
+  {
+   "name": "dictionary method",
+   "where": "functions",
+   "source": "def details(x):\n    return {\"a\": x}.get(\"a\")\n",
+   "line": 2
+  },
+  {
+   "name": "dictionary added to",
+   "where": "functions",
+   "source": "def details(x):\n    return {\"a\": x} + 1\n",
+   "line": 2
+  },
+  {
+   "name": "dictionary of dictionaries",
+   "where": "functions",
+   "source": "def details(x):\n    return {\"a\": {\"b\": x}}\n",
+   "line": 2
+  },
+  {
+   "name": "dictionary comprehension",
+   "where": "functions",
+   "source": "def details(x):\n    return {\"a\": v for v in x}\n",
+   "line": 2
+  },
+  {
+   "name": "set in details",
+   "where": "functions",
+   "source": "def details(x):\n    return {x}\n",
+   "line": 2
+  },
+  {
+   "name": "empty dictionary",
+   "where": "functions",
+   "source": "def details(x):\n    return {}\n",
+   "line": 2
+  },
+  {
+   "name": "name of a result is a number",
+   "where": "functions",
+   "source": "def details(x):\n    return {1: x}\n",
+   "line": 2
+  },
+  {
+   "name": "name of a result is a name",
+   "where": "functions",
+   "source": "def details(x, k):\n    return {k: x}\n",
+   "line": 2
+  },
+  {
+   "name": "name of a result is an expression",
+   "where": "functions",
+   "source": "def details(x):\n    return {\"a\" + \"b\": x}\n",
+   "line": 2
+  },
+  {
+   "name": "name of a result twice",
+   "where": "functions",
+   "source": "def details(x):\n    return {\"a\": 1, \"a\": x}\n",
+   "line": 2
+  },
+  {
+   "name": "empty name of a result",
+   "where": "functions",
+   "source": "def details(x):\n    return {\" \": x}\n",
+   "line": 2
+  },
+  {
+   "name": "backslash in a name",
+   "where": "functions",
+   "source": "def details(x):\n    return {\"a\\n\": x}\n",
+   "line": 2
+  },
+  {
+   "name": "prefix before a quote",
+   "where": "functions",
+   "source": "def details(x):\n    return {f\"a\": x}\n",
+   "line": 2
+  },
+  {
+   "name": "triple quotes",
+   "where": "functions",
+   "source": "def details(x):\n    return {\"\"\"a\"\"\": x}\n",
+   "line": 2
+  },
+  {
+   "name": "two texts side by side",
+   "where": "functions",
+   "source": "def details(x):\n    return {\"a\" \"b\": x}\n",
+   "line": 2
+  },
+  {
+   "name": "text not closed",
+   "where": "functions",
+   "source": "def details(x):\n    return {\"a: x}\n",
+   "line": 2
+  },
+  {
+   "name": "letter outside ASCII in a name",
+   "where": "functions",
+   "source": "def details(x):\n    return {\"\u00e9t\u00e9\": x}\n",
+   "line": 2
+  },
+  {
+   "name": "text elsewhere in a function",
+   "where": "functions",
+   "source": "def f(a):\n    b = \"x\"\n    return a\n",
+   "line": 2
+  },
+  {
+   "name": "text as an argument",
+   "where": "functions",
+   "source": "def f(a):\n    return len(\"abc\")\n",
+   "line": 2
+  },
+  {
+   "name": "text as a result",
+   "where": "functions",
+   "source": "def details(x):\n    return {\"a\": \"b\"}\n",
+   "line": 2
+  },
+  {
+   "name": "table as a result",
+   "where": "functions",
+   "source": "def details(t):\n    return {\"a\": t}\n",
+   "line": 2
+  },
+  {
+   "name": "groups as a result",
+   "where": "functions",
+   "source": "def details(g):\n    return {\"a\": g}\n",
+   "line": 2
+  },
+  {
+   "name": "range as a result",
+   "where": "functions",
+   "source": "def details(x):\n    return {\"a\": range(3)}\n",
+   "line": 2
+  },
+  {
+   "name": "truth list as a result",
+   "where": "functions",
+   "source": "def details(x):\n    return {\"a\": x > 1}\n",
+   "line": 2
+  },
+  {
+   "name": "truth value as a result",
+   "where": "functions",
+   "source": "def details(s):\n    return {\"a\": s > 1}\n",
+   "line": 2
+  },
+  {
+   "name": "pair as a result",
+   "where": "functions",
+   "source": "def details(x, y):\n    return {\"a\": (x, y)}\n",
+   "line": 2
+  },
+  {
+   "name": "returns with other names",
+   "where": "functions",
+   "source": "def details(x):\n    if x[0] > 0:\n        return {\"a\": 1}\n    return {\"b\": 1}\n",
+   "line": 4
+  },
+  {
+   "name": "returns with other kinds",
+   "where": "functions",
+   "source": "def details(x, s):\n    if s > 0:\n        return {\"a\": x}\n    return {\"a\": s}\n",
+   "line": 4
+  },
+  {
+   "name": "details called by a function",
+   "where": "functions",
+   "source": "def details(x):\n    return {\"a\": x}\n\ndef f(x):\n    return details(x)\n",
+   "line": 5
+  },
+  {
+   "name": "parameter of details that is no variable",
+   "where": "functions",
+   "source": "def details(x, size):\n    return {\"a\": x}\n",
    "line": 1
   }
  ]

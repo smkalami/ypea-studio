@@ -1072,3 +1072,25 @@ export function indicatorFigure(nfe: number[], values: (number | null)[], name: 
     shapes: [...plot.shapes, { kind: "path", d: pathOf(xy), stroke: "accent", width: LW }],
   };
 }
+
+/**
+ * A list that the function details gives, as a line against its positions from 0 (owner decision 55).
+ * One series a chart, so no legend is needed. Undefined when fewer than two of its values are finite.
+ * `source` ends the caption with where the list comes from: by default the function details.
+ */
+export function seriesFigure(name: string, values: readonly unknown[], source: Words = [" The function ", { code: "details" }, " gives this list for the solution."]): Figure | undefined {
+  const points = values.flatMap((v, k) => (finite(v) ? [{ n: k, v }] : []));
+  if (points.length < 2) return undefined;
+  const bottom = bottomOf(CHART_H);
+  const plot = frame(auto(points.map((p) => p.n)), auto(points.map((p) => p.v)), "Position", name, PAD, bottom, { grid: "xy" });
+  const xy = points.map((p) => [plot.px(p.n), plot.py(p.v)]);
+  const ys = points.map((p) => p.v), missing = values.length - points.length;
+  const words = `${name}: ${plural(values.length, "value")} at positions 0 to ${count(values.length - 1)}, from ${show(Math.min(...ys))} to ${show(Math.max(...ys))}.` +
+    ` The first is ${show(points[0].v)} and the last ${show(points.at(-1)!.v)}.${missing ? ` ${plural(missing, "value is", "values are")} not a finite number and not drawn.` : ""}`;
+  return {
+    width: W, height: CHART_H, title: name, words,
+    probes: points.map((p, k) => ({ x: xy[k][0], y: xy[k][1], text: `Position ${count(p.n)}: ${show(p.v)}` })),
+    caption: [words, ...source],
+    shapes: [...plot.shapes, { kind: "path", d: pathOf(xy), stroke: "accent", width: LW }],
+  };
+}

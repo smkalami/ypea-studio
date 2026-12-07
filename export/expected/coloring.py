@@ -52,6 +52,14 @@ def conflicts(color):
         total += ops.sum((color[k * (n - 1):] == color[:-k * (n - 1)]) * (column[k * (n - 1):] < n - k))
     return total
 
+def details(color):
+    squares = ops.array([sum(color == c) for c in range(7)])
+    return {
+        "Pairs in conflict": conflicts(color),
+        "Colors used": sum((squares > 0) * 1),
+        "Squares of each color": squares,
+    }
+
 
 # The problem
 
@@ -103,6 +111,10 @@ def main():
     print("Objective:", f, "pairs")
     print("Solution:")
     print("  color =", best.color)
+    # the named results of the best solution, from the function details as the app shows them
+    print("Details:")
+    for name, value in details(best.color).items():
+        print("  " + name + ":", value)
     print("Evaluations:", result.nfe, "of", 100000)
     # the objective value of the reference, as the app computed it
     print("Reference (A valid coloring):", 0, "pairs")

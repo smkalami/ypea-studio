@@ -177,12 +177,15 @@ test("a project file with results reads back as the project, its results and its
   const comparison = await compare(2, () => 0);
   const first = projectFor(project, chosen[0]), second = projectFor(project, chosen[1]);
   const results = [stored("", first, runProject(first)), stored("e2", second, runProject(second), [1, 2, 3])];
+  // the named results of details go with their run, a number that is not finite as null (owner decision 55)
+  results[1].details = { details: [{ name: "Cost", value: 2 }, { name: "Path", value: [1, NaN] }] };
   const { file, leftOut } = projectWithResults(project, results, comparison);
   assert.equal(leftOut, 0);
   const [read] = readProjectFile(JSON.stringify(file));
   assert.deepEqual(read.project, project);
   assert.deepEqual(read.results.map((r) => [r.experiment, r.finished, r.v, r.curve]), [["", 1_795_000_000_000, RESULT_VERSION, undefined], ["e2", 1_795_000_000_000, RESULT_VERSION, [1, 2, 3]]]);
   assert.deepEqual(read.results[1].result, JSON.parse(JSON.stringify(results[1].result)));
+  assert.deepEqual([read.results[0].details, read.results[1].details], [undefined, { details: [{ name: "Cost", value: 2 }, { name: "Path", value: [1, null] }] }]);
   assert.deepEqual(read.results[1].project, second);
   assert.deepEqual(summarize(runsOf(read.comparison!)), summarize(runsOf(comparison)));
   assert.equal(read.comparison!.finished, 5);
@@ -221,6 +224,7 @@ test("a file with results is untrusted: one bad part refuses the whole file", as
   twice.results.push(twice.results[0]);
   assert.deepEqual(readProjectFile(JSON.stringify(twice))[0].results.map((r) => r.experiment), ["", ""]);
   bad((f) => (f.results[0].curve = ["a"]), /holds a result that cannot be read/);
+  bad((f) => (f.results[0].details = { details: [{ name: "a", value: {} }] }), /holds a result that cannot be read/);
   bad((f) => (f.results[0].file.format = "x"), /Result file: "format"/);
   bad((f) => (f.results[0].file.project.run.budget = 0), /run\.budget/);
   bad((f) => delete f.results[0].file.finished, /holds a result that cannot be read/);

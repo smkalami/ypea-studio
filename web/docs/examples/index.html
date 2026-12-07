@@ -33,7 +33,7 @@
               <tr><th><a href="#assignment">Assignment</a></th><td>An ordering of 8</td><td>None</td><td>Simulated Annealing</td><td>20,000</td></tr>
               <tr><th><a href="#benchmark">Benchmark functions</a></th><td>10 decimal numbers</td><td>None</td><td>Particle Swarm Optimization</td><td>20,000</td></tr>
               <tr><th><a href="#dispatch">Economic dispatch</a></th><td>6 decimal numbers</td><td>2</td><td>L-SHADE</td><td>30,000</td></tr>
-              <tr><th><a href="#eil51">Traveling salesman, eil51</a></th><td>An ordering of 51</td><td>None</td><td>Iterated Local Search</td><td>100,000</td></tr>
+              <tr><th><a href="#cities51">Traveling salesman, 51 cities</a></th><td>An ordering of 51</td><td>None</td><td>Iterated Local Search</td><td>100,000</td></tr>
               <tr><th><a href="#coloring">Graph coloring</a></th><td>36 whole numbers</td><td>None</td><td>Tabu Search</td><td>100,000</td></tr>
               <tr><th><a href="#pid">PID tuning</a></th><td>3 decimal numbers</td><td>2</td><td>L-SHADE</td><td>3,000</td></tr>
               <tr><th><a href="#inventory">Inventory control</a></th><td>10 whole numbers</td><td>None</td><td>SHADE</td><td>5,000</td></tr>
@@ -190,16 +190,18 @@
         </ul>
         <p><a href="./#/example/dispatch">Open this example in Studio</a>.</p>
 
-        <h3 id="eil51">Traveling salesman, eil51</h3>
+        <h3 id="cities51">Traveling salesman, 51 cities</h3>
         <p>
-          The 51 cities of the instance eil51 from the library TSPLIB, whose best length is known to be 426. The setup uses Iterated
-          Local Search with the perturbation "double_bridge".
+          51 cities on a 100 by 100 km square, drawn by Studio's Traveling Salesman generator with seed 51. The setup uses Iterated
+          Local Search with the perturbation "double_bridge". The application example of ypea solves the TSPLIB instance eil51,
+          which Studio does not ship because TSPLIB states no license for its files. The original eil51 can be imported from
+          TSPLIB through File &gt; Open (<a href="./docs/instances/#import">chapter 18</a>).
         </p>
         <ul>
-          <li><strong>What it teaches:</strong> how close a metaheuristic comes to a known optimum, and what a larger budget buys.</li>
+          <li><strong>What it teaches:</strong> how far a metaheuristic improves on the nearest-neighbor tour, and what a larger budget buys.</li>
           <li><strong>Try:</strong> compare Iterated Local Search, Tabu Search and Simulated Annealing over 10 runs.</li>
         </ul>
-        <p><a href="./#/example/eil51">Open this example in Studio</a>.</p>
+        <p><a href="./#/example/cities51">Open this example in Studio</a>.</p>
 
         <h3 id="coloring">Graph coloring</h3>
         <p>
@@ -295,7 +297,7 @@
           <li>Six teach the tool on small synthetic data, and seven show published problems from the documentation of ypea.</li>
           <li>Each one is a starting point: run it, read it, change one thing, or replace its data with your own.</li>
         </ul>
-        <p>Next, <a href="./docs/limits/">chapter 18</a> lists the limits of the app and says where your data stay.</p>
+        <p>Next, <a href="./docs/instances/">chapter 18</a> lists the known instances from the literature that the app ships, and the files of TSPLIB and CVRPLIB that it imports.</p>
 
           %DOCS_BOTTOM%
   </body>

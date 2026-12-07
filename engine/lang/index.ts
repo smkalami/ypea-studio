@@ -40,6 +40,18 @@ export interface ProgramSource {
    * field in errors. An expression must give a single number, unless `any` is set.
    */
   expressions: { label: string; source: string; any?: boolean }[];
+  /** True to translate the function `details` too, when the functions define it. Studio calls it with the variables its parameters name. */
+  details?: boolean;
+}
+
+/** The function `details`, ready to call. */
+export interface CompiledDetails {
+  /** The names of the results, in order. They never enter the generated code. */
+  keys: string[];
+  /** Whether each result is a single number or a list. */
+  shapes: ("number" | "list")[];
+  /** The results for one solution, in the order of `keys`: a number or a list of numbers each. */
+  value(solution: Solution): Plain[];
 }
 
 export interface CompileOptions {
@@ -54,8 +66,8 @@ export type Plain = number | Plain[];
 
 export interface CompiledExpression {
   label: string;
-  /** What the expression gives. */
-  shape: "number" | "list" | "table" | "groups";
+  /** What the expression gives. "details" only for the call of details that Studio makes. */
+  shape: "number" | "list" | "table" | "groups" | "details";
   /** The fast path: the value for one solution. Only for an expression that gives a number. It does not check the solution. */
   number(solution: Solution): number;
   /** The general path: checks the solution, and returns any value as plain data. */
@@ -67,11 +79,13 @@ export interface Program {
   expressions: CompiledExpression[];
   /** The generated JavaScript, for tests and for curious readers. */
   js: string;
+  /** Set when `details` was asked for and the functions define it. */
+  details?: CompiledDetails;
 }
 
 let compiled = 0;
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const SHAPES = ["number", "list", "table", "groups"] as const;
+const SHAPES = ["number", "list", "table", "groups", "details"] as const;
 // Every identifier the generator may write. The check below is a second lock on the security rule of spec/language.md.
 const VOCABULARY = /^(?:const|let|for|if|else|return|break|continue|function|length|[DQdrc]|r_[A-Za-z0-9]+|[tlfeavdsq]\d+)$/;
 
@@ -127,6 +141,7 @@ export function compile(source: ProgramSource, options: CompileOptions = {}): Pr
 
   let generator: Generator;
   const kinds: { ty: Ty; used: number[] }[] = [];
+  const labels = source.expressions.map((e) => e.label);
   try {
     const defs = parseFunctions(source.functions ?? "", functionsLabel);
     const names = (data: boolean) => new Set([...inputs.values()].filter((input) => input.data === data).map((input) => input.name));
@@ -141,6 +156,14 @@ export function compile(source: ProgramSource, options: CompileOptions = {}): Pr
       }
       kinds.push(made);
     });
+    // details, called as Studio calls it: with the variables that its parameters name (the checker made sure they are variables)
+    const def = source.details ? defs.find((d) => d.name === "details") : undefined;
+    if (def) {
+      const at = { line: def.line, col: def.col, depth: 2 };
+      const xs = def.params.map((p) => ({ k: "name", id: p.name, line: p.line, col: p.col, depth: 1 }));
+      kinds.push(generator.expression({ k: "call", ...at, a: { k: "name", id: "details", ...at, depth: 1 }, xs }, "details", kinds.length, true));
+      labels.push("details");
+    }
   } catch (error) {
     // the depth limits should prevent this, but a stack overflow must still end as a clear message
     if (error instanceof RangeError) throw new LanguageError("This text is nested too deeply to translate. Split it into smaller steps.", functionsLabel, 1, 1);
@@ -154,7 +177,7 @@ export function compile(source: ProgramSource, options: CompileOptions = {}): Pr
     ...generator.sites.map((_, k) => `const q${k} = Q[${k}];`),
     ...Array.from({ length: generator.scratch }, (_, k) => `let s${k} = r_f64(0);`),
     ...generator.functions,
-    `return [${source.expressions.map((_, k) => `e${k}`).join(", ")}];`,
+    `return [${kinds.map((_, k) => `e${k}`).join(", ")}];`,
   ].join("\n");
   if (!/^[\w\s.,;:(){}[\]=+\-*/%<>!&|?]*$/.test(js) || !(js.match(/\d[\w.]*(?:e[+-]\d+)?|[A-Za-z_$][\w$]*/g) ?? []).every((word) => /^\d/.test(word) || VOCABULARY.test(word))) {
     throw new Error("internal: the generated code holds something it should not");
@@ -169,7 +192,7 @@ export function compile(source: ProgramSource, options: CompileOptions = {}): Pr
     throw error;
   }
 
-  const expressions = source.expressions.map(({ label }, k): CompiledExpression => {
+  const entries = labels.map((label, k): CompiledExpression => {
     const f = made[k], { ty, used } = kinds[k];
     const names = used.map((i) => variables[i].name), [n0, n1, n2] = names;
     const call = (
@@ -209,5 +232,8 @@ export function compile(source: ProgramSource, options: CompileOptions = {}): Pr
       },
     };
   });
-  return { expressions, js };
+  const expressions = entries.slice(0, source.expressions.length), call = entries[source.expressions.length];
+  const shape = generator.details;
+  if (!call || !shape) return { expressions, js };
+  return { expressions, js, details: { keys: shape.keys, shapes: shape.ranks.map((r) => (r === 0 ? "number" : "list")), value: (solution) => call.value(solution) as Plain[] } };
 }

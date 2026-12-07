@@ -73,6 +73,14 @@ def depth_in_zone(power):
     in_b = ops.minimum(power - zone_b_low, zone_b_high - power)
     return max(ops.maximum(in_a, in_b))
 
+def details(power):
+    return {
+        "Fuel cost ($/h)": sum(cost_a + cost_b * power + cost_c * power ** 2),
+        "Generation (MW)": sum(power),
+        "Losses (MW)": losses(power),
+        "Output of each unit (MW)": power,
+    }
+
 
 # The problem
 
@@ -194,6 +202,10 @@ def main():
     print("Constraints:")
     for line in lines:
         print(*line)
+    # the named results of the best solution, from the function details as the app shows them
+    print("Details:")
+    for name, value in details(best.power).items():
+        print("  " + name + ":", value)
     print("Evaluations:", result.nfe, "of", 30000)
     # the objective value of the reference, as the app computed it
     print("Reference (Best known cost):", 15449.9, "$/h")

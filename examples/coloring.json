@@ -14,7 +14,7 @@
       "ub": 6
     }
   ],
-  "functions": "def conflicts(color):\n    n = 6\n    column = ops.arange(n * n) % n\n    total = 0\n    for k in range(1, n):\n        # the square k places to the right, k rows below, and k places along each diagonal\n        total += ops.sum((color[k:] == color[:-k]) * (column[k:] >= k))\n        total += ops.sum(color[k * n:] == color[:-k * n])\n        total += ops.sum((color[k * (n + 1):] == color[:-k * (n + 1)]) * (column[k * (n + 1):] >= k))\n        total += ops.sum((color[k * (n - 1):] == color[:-k * (n - 1)]) * (column[k * (n - 1):] < n - k))\n    return total\n",
+  "functions": "def conflicts(color):\n    n = 6\n    column = ops.arange(n * n) % n\n    total = 0\n    for k in range(1, n):\n        # the square k places to the right, k rows below, and k places along each diagonal\n        total += ops.sum((color[k:] == color[:-k]) * (column[k:] >= k))\n        total += ops.sum(color[k * n:] == color[:-k * n])\n        total += ops.sum((color[k * (n + 1):] == color[:-k * (n + 1)]) * (column[k * (n + 1):] >= k))\n        total += ops.sum((color[k * (n - 1):] == color[:-k * (n - 1)]) * (column[k * (n - 1):] < n - k))\n    return total\n\ndef details(color):\n    squares = ops.array([sum(color == c) for c in range(7)])\n    return {\n        \"Pairs in conflict\": conflicts(color),\n        \"Colors used\": sum((squares > 0) * 1),\n        \"Squares of each color\": squares,\n    }\n",
   "objective": {
     "sense": "min",
     "unit": "pairs",

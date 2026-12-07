@@ -9,6 +9,7 @@
 // from the page ("../" or "../../"), so that every link is relative and the site works under any base path.
 
 import { readFileSync } from "node:fs";
+import { INSTANCES } from "../examples/instances/index.ts";
 
 export interface DocPage {
   /** The folder of the page under docs/, "" for the cover. Its address is docs/<slug>/ (owner feedback F65). */
@@ -49,7 +50,8 @@ export const DOC_PAGES: DocPage[] = [
   { part: 1, slug: "run", title: "Run and read a result", about: "The run bar, the result of a run, and one table of all solvers.", related: ["randomness", "compare"] },
   { part: 1, slug: "compare", title: "Compare over many runs", about: "Repeated runs with their own seeds, described side by side.", related: ["randomness", "export"] },
   { part: 1, slug: "export", title: "Export and continue in Python", short: "Export", about: "Project files, the report, data, pictures, and the script for ypea.", related: ["ecosystem", "limits"] },
-  { part: 2, slug: "examples", title: "The worked examples", about: "Thirteen projects to open, each with what it teaches.", related: ["first-project", "solvers"] },
+  { part: 2, slug: "examples", title: "The worked examples", about: "Thirteen projects to open, each with what it teaches.", related: ["first-project", "solvers", "instances"] },
+  { part: 2, slug: "instances", title: "Known instances and imported files", short: "Known instances", about: "The instances from the literature that ship with the app, with their sources, citations and licenses, and the TSPLIB and CVRPLIB files it imports.", related: ["examples", "limits"] },
   { part: 2, slug: "limits", title: "Limits and privacy", about: "What the app does not do, and what stays on your computer.", related: ["workspace", "about"] },
   { part: 2, slug: "ecosystem", title: "The YPEA ecosystem", about: "YPEA in Python, YPEA for MATLAB and YPEA Studio: where the code and the documentation of each are.", related: ["", "about"] },
   { part: 2, slug: "about", title: "About, citing and roadmap", short: "About and citing", about: "Who made it, how to cite it, and what is planned.", related: ["", "ecosystem"] },
@@ -164,6 +166,22 @@ export function redirect(p: DocPage): string {
 `;
 }
 
+const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const TYPE_NAMES: Record<string, string> = { vrp: "Vehicle Routing", knapsack: "Knapsack", assignment: "Assignment", coloring: "Graph Coloring", bin_packing: "Bin Packing", facility_location: "Facility Location", portfolio: "Portfolio", job_shop: "Job Shop Scheduling" };
+/** The known instances that ship with the app, from their records (examples/instances/index.ts), so that this page never disagrees with the gallery: a table of the values, then a list of the citations and licenses. */
+const INSTANCE_TABLE = `<div class="table-box" tabindex="0" role="group" aria-label="The known instances, one per row">
+          <table class="table">
+            <thead><tr><th scope="col">Instance</th><th scope="col">Type</th><th scope="col">Size</th><th scope="col" class="num">Best known value</th><th scope="col">Value from</th></tr></thead>
+            <tbody>
+${INSTANCES.map((r) => `              <tr><th scope="row"><a href="${r.url}">${escape(r.name)}</a></th><td>${TYPE_NAMES[r.type] ?? r.type}</td><td>${escape(r.size)}</td><td class="num">${r.best.value.toLocaleString("en-US", { maximumFractionDigits: 10 })}</td><td><a href="${r.best.url}">${escape(r.best.source)}</a></td></tr>`).join("\n")}
+            </tbody>
+          </table>
+        </div>
+        <h3 id="citations">Citations and licenses</h3>
+        <ul>
+${INSTANCES.map((r) => `          <li><strong>${escape(r.name)}.</strong> ${escape(r.citation)} Source: <a href="${r.url}">${escape(r.source)}</a>, fetched ${r.fetched}. License: ${r.licenseUrl ? `<a href="${r.licenseUrl}">${escape(r.license)}</a>` : escape(r.license)}</li>`).join("\n")}
+        </ul>`;
+
 /** Puts the frame around a page of the documentation, named by its path. Any other page comes back as it is. */
 export function frameDocs(html: string, path: string): string {
   const at = pageAt(path);
@@ -171,7 +189,7 @@ export function frameDocs(html: string, path: string): string {
   const root = at ? "../../" : "../";
   const here = DOC_PAGES[at], previous = DOC_PAGES[at - 1], next = DOC_PAGES[at + 1];
   // the table of contents of the cover goes in first, because its parts are sections of that page
-  html = sized(html).replace("%YPEA_BANNER%", BANNER).replace("%ECOSYSTEM%", ECOSYSTEM).replace("%DOCS_PAGES%", DOC_PARTS.map((part, n) => `<h3 id="${part.id}">${part.title}</h3>
+  html = sized(html).replace("%YPEA_BANNER%", BANNER).replace("%ECOSYSTEM%", ECOSYSTEM).replace("%INSTANCES%", INSTANCE_TABLE).replace("%DOCS_PAGES%", DOC_PARTS.map((part, n) => `<h3 id="${part.id}">${part.title}</h3>
           <p>${part.about}</p>
           <ol class="cards">
 ${inPart(n).map((p) => `            <li class="card"><a class="card-link" href="${address(p)}"><span class="card-title">${named(p)}</span></a><span class="card-text">${p.about}</span></li>`).join("\n")}

@@ -2,7 +2,7 @@
 // The format is described for people in spec/project-format.md.
 
 import type { Op } from "./constraints.ts";
-import { compile, dataInputs, type InputSpec, LanguageError } from "./lang/index.ts";
+import { compile, dataInputs, type InputSpec, LanguageError, type Plain, RuntimeError } from "./lang/index.ts";
 import type { Settings } from "./methods/common.ts";
 import { renameSettings } from "./methods/index.ts";
 import { fromPlain, makeVariable, toPlain, type Value, type Variable, type VariableSpec } from "./variables.ts";
@@ -500,4 +500,83 @@ export function buildCurve(project: Project): ((plain: PlainSolution) => number[
     if (y.length !== length) wrong();
     return y;
   };
+}
+
+/** The named results of one solution that the function `details` gives, in its order: a number for the table, a list for a chart. */
+export type Details = { name: string; value: number | number[] }[];
+
+/**
+ * What `details` gave for a solution, or why it gave nothing. `field` and `line` say where the
+ * error is: the function, and the line in the whole text of the functions.
+ */
+export type DetailsOutcome = { details: Details } | { error: string; field?: string; line?: number };
+
+/**
+ * For a project whose functions define `details`: a function that gives the named results of a
+ * solution. Undefined for every other project. Throws a LanguageError when the text of `details`
+ * is outside the language (owner decision 55). It is computed once for a solution, never during a search.
+ */
+export function buildDetails(project: Project): ((plain: PlainSolution) => Details) | undefined {
+  const variables = project.variables.map(makeVariable);
+  const { details } = translate({ functions: project.functions, data: dataInputs(project.data), variables: variables.map(inputOf), expressions: [], details: true });
+  if (!details) return undefined;
+  return (plain) => {
+    const values = details.value(solutionFromPlain(variables, plain));
+    return details.keys.map((name, k) => ({ name, value: values[k] as number | number[] }));
+  };
+}
+
+/** An error of the translator or of a run, with the field and the line (and for text outside the language the column) where it is. */
+function failureOf(error: unknown): { error: string; field?: string; line?: number; column?: number } {
+  if (error instanceof RuntimeError) return { error: error.message, field: error.field, ...(error.line > 0 ? { line: error.line } : {}) };
+  if (error instanceof LanguageError) return { error: error.message.replace(/^In .*?, line \d+, column \d+: /, ""), field: error.field, line: error.line, column: error.column };
+  return { error: error instanceof Error ? error.message : String(error) };
+}
+
+/** The named results of a solution, or the error that stopped them. Undefined when the project has no `details`. Never throws. */
+export function detailsOf(project: Project, plain: PlainSolution): DetailsOutcome | undefined {
+  try {
+    const made = buildDetails(project);
+    return made && { details: made(plain) };
+  } catch (error) {
+    const { column: _, ...failure } = failureOf(error);
+    return failure;
+  }
+}
+
+/** The field name of the expression of Try It in its errors. */
+export const TRY_FIELD = "the expression to try";
+
+/**
+ * What an expression gives for one solution, as Try It shows it (owner decision 55): a number, a
+ * list, a table or the groups of a partition, or the error that stopped it. `field` is TRY_FIELD
+ * for an error in the expression, with its line and column there. For an error inside a function,
+ * it is the function's name and `line` is the line in the whole text of the functions. Never throws.
+ */
+export type TryOutcome =
+  | { value: Plain; shape: "number" | "list" | "table" | "groups" }
+  | { error: string; field?: string; line?: number; column?: number };
+
+/**
+ * Evaluates `source` as the objective's expression is evaluated: through the same translator and
+ * checks, with the functions and the data of the project, but any shape is allowed. Only the
+ * functions are translated with it, so an unfinished objective or constraint does not stop it.
+ */
+export function tryExpression(project: Project, plain: PlainSolution, source: string): TryOutcome {
+  try {
+    const variables = project.variables.map(makeVariable);
+    const [made] = compile({
+      functions: project.functions, data: dataInputs(project.data), variables: variables.map(inputOf),
+      expressions: [{ label: TRY_FIELD, source, any: true }],
+    }).expressions;
+    let solution: Solution;
+    try {
+      solution = solutionFromPlain(variables, plain);
+    } catch (error) {
+      return { error: `This candidate does not fit the variables as they are now: ${(error as Error).message.replace(/\.$/, "")}.` };
+    }
+    return { value: made.value(solution), shape: made.shape as "number" | "list" | "table" | "groups" };
+  } catch (error) {
+    return failureOf(error);
+  }
 }

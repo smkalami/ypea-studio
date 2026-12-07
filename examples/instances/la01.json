@@ -1,0 +1,233 @@
+{
+  "format": "ypea-studio-project",
+  "version": 1,
+  "name": "Job shop, la01 (OR-Library)",
+  "description": "Schedule 10 jobs on 5 machines so that the last job ends as early as possible (the makespan). The instance la01 from the file jobshop1 of OR-Library, whose optimal makespan is 666, as JSPLIB lists it. Row j of time and machine gives job j's operations in order, and machines are numbered from 0. The order of the operations is a permutation: operation o belongs to job o // machines, and each time a job appears its next operation starts as early as its job and its machine allow. Data from OR-Library, J. E. Beasley, under the MIT license.",
+  "data": [
+    {
+      "name": "time",
+      "kind": "matrix",
+      "values": [
+        [
+          21,
+          53,
+          95,
+          55,
+          34
+        ],
+        [
+          21,
+          52,
+          16,
+          26,
+          71
+        ],
+        [
+          39,
+          98,
+          42,
+          31,
+          12
+        ],
+        [
+          77,
+          55,
+          79,
+          66,
+          77
+        ],
+        [
+          83,
+          34,
+          64,
+          19,
+          37
+        ],
+        [
+          54,
+          43,
+          79,
+          92,
+          62
+        ],
+        [
+          69,
+          77,
+          87,
+          87,
+          93
+        ],
+        [
+          38,
+          60,
+          41,
+          24,
+          83
+        ],
+        [
+          17,
+          49,
+          25,
+          44,
+          98
+        ],
+        [
+          77,
+          79,
+          43,
+          75,
+          96
+        ]
+      ]
+    },
+    {
+      "name": "machine",
+      "kind": "matrix",
+      "values": [
+        [
+          1,
+          0,
+          4,
+          3,
+          2
+        ],
+        [
+          0,
+          3,
+          4,
+          2,
+          1
+        ],
+        [
+          3,
+          4,
+          1,
+          2,
+          0
+        ],
+        [
+          1,
+          0,
+          4,
+          2,
+          3
+        ],
+        [
+          0,
+          3,
+          2,
+          1,
+          4
+        ],
+        [
+          1,
+          2,
+          4,
+          0,
+          3
+        ],
+        [
+          3,
+          4,
+          1,
+          2,
+          0
+        ],
+        [
+          2,
+          0,
+          1,
+          3,
+          4
+        ],
+        [
+          3,
+          1,
+          4,
+          0,
+          2
+        ],
+        [
+          4,
+          3,
+          2,
+          1,
+          0
+        ]
+      ]
+    }
+  ],
+  "variables": [
+    {
+      "name": "order",
+      "type": "permutation",
+      "n": 50
+    }
+  ],
+  "functions": "def machine_at(j, k):\n    # the data are decimal numbers, and a position must be a whole number\n    for m in range(len(time[0])):\n        if machine[j, k] == m:\n            return m\n    return 0\n\ndef makespan(order):\n    jobs = len(time)\n    machines = len(time[0])\n    step = ops.arange(jobs) * 0\n    job_ready = ops.zeros(jobs)\n    machine_ready = ops.zeros(machines)\n    for o in order:\n        j = o // machines\n        k = step[j]\n        m = machine_at(j, k)\n        start = max(job_ready[j], machine_ready[m])\n        job_ready[j] = start + time[j, k]\n        machine_ready[m] = job_ready[j]\n        step[j] += 1\n    return max(job_ready)\n\ndef details(order):\n    # the same schedule as makespan, with the finish time of every job and machine kept\n    jobs = len(time)\n    machines = len(time[0])\n    step = ops.arange(jobs) * 0\n    job_ready = ops.zeros(jobs)\n    machine_ready = ops.zeros(machines)\n    for o in order:\n        j = o // machines\n        k = step[j]\n        m = machine_at(j, k)\n        start = max(job_ready[j], machine_ready[m])\n        job_ready[j] = start + time[j, k]\n        machine_ready[m] = job_ready[j]\n        step[j] += 1\n    return {\n        \"Makespan (min)\": max(job_ready),\n        \"Finish time of each job (min)\": job_ready,\n        \"Finish time of each machine (min)\": machine_ready,\n    }\n",
+  "objective": {
+    "sense": "min",
+    "source": "makespan(order)"
+  },
+  "baseline": {
+    "label": "Operations step by step, job by job",
+    "solution": {
+      "order": [
+        0,
+        5,
+        10,
+        15,
+        20,
+        25,
+        30,
+        35,
+        40,
+        45,
+        1,
+        6,
+        11,
+        16,
+        21,
+        26,
+        31,
+        36,
+        41,
+        46,
+        2,
+        7,
+        12,
+        17,
+        22,
+        27,
+        32,
+        37,
+        42,
+        47,
+        3,
+        8,
+        13,
+        18,
+        23,
+        28,
+        33,
+        38,
+        43,
+        48,
+        4,
+        9,
+        14,
+        19,
+        24,
+        29,
+        34,
+        39,
+        44,
+        49
+      ]
+    }
+  },
+  "reference": {
+    "label": "Optimal makespan listed by JSPLIB",
+    "objective": 666
+  }
+}

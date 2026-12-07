@@ -102185,7 +102185,7 @@
       ]
     }
   ],
-  "functions": "def side_lobe_ratio(on):\n    # the size of the pattern in every direction, the main beam first\n    af = edge_pattern\n    for pair in range(49):\n        if on[pair] == 1:\n            af = af + pattern[pair]\n    af = abs(af)\n    # the main beam ends at the first null: the first point where the pattern rises again\n    first_null = ops.argmax(af[1:] > af[:-1])\n    return max(af[first_null + 1:]) / af[0]\n",
+  "functions": "def side_lobe_ratio(on):\n    # the size of the pattern in every direction, the main beam first\n    af = edge_pattern\n    for pair in range(49):\n        if on[pair] == 1:\n            af = af + pattern[pair]\n    af = abs(af)\n    # the main beam ends at the first null: the first point where the pattern rises again\n    first_null = ops.argmax(af[1:] > af[:-1])\n    return max(af[first_null + 1:]) / af[0]\n\ndef details(on):\n    af = edge_pattern\n    for pair in range(49):\n        if on[pair] == 1:\n            af = af + pattern[pair]\n    af = abs(af)\n    return {\n        \"Side lobe level (dB)\": 20 * ops.log(side_lobe_ratio(on)) / ops.log(10),\n        \"Elements on\": 2 * (sum(on) + 1),\n        \"Pattern against the main beam, from u = 0 to 1 in steps of 0.0005\": af / af[0],\n    }\n",
   "objective": {
     "sense": "min",
     "source": "side_lobe_ratio(on)"

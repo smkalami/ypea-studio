@@ -9,10 +9,10 @@
 
 import { gap, measure, type Op } from "../engine/constraints.ts";
 import { METHODS } from "../engine/methods/index.ts";
-import { type DataTable, objectiveName, objectivesOf, type PlainSolution, type Project } from "../engine/project.ts";
+import { type DataTable, detailsOf, objectiveName, objectivesOf, type PlainSolution, type Project } from "../engine/project.ts";
 import { type FrontResult, isFrontResult, type RunResult as AnyResult, type SingleResult as RunResult } from "../engine/run.ts";
 import { type DescribedComparison, type DescribedFronts, gapToReference, refPointWords, SPREAD_NOISE } from "./data.ts";
-import { comparisonCharts, frontCharts, historyChart, problemDrawing } from "./report-drawings.ts";
+import { comparisonCharts, detailsPart, frontCharts, historyChart, problemDrawing } from "./report-drawings.ts";
 import { count, dateText, html, type Markup, show, withUnit } from "./report-html.ts";
 import { settingName } from "./setting-names.ts";
 import { METHOD_WORDS, P_VALUE_WORDS, TEST_NAME, testsOf } from "./stats.ts";
@@ -521,6 +521,8 @@ function resultSection(input: ReportInput, result: RunResult): Markup {
   } catch {
     drawing = html`<p class="note">The drawing of the solution could not be made from the stored data.</p>`;
   }
+  // computed again from the stored definition and solution, as the drawing is: it never stops the report
+  const details = detailsOf(project, best.solution);
 
   return html`<section>
 <h2>Result</h2>
@@ -559,6 +561,7 @@ ${checks.length > 0 && html`<h3>Constraints</h3>
 ${drawing}
 ${historyChart(result, unit, "history-title")}
 </div>
+${details && detailsPart(details, "details-title")}
 </section>`;
 }
 

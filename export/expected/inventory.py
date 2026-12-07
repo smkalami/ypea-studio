@@ -1535,6 +1535,13 @@ def policy_cost(s, q):
         total += sum(cost[60 * k:60 * k + 60]) / 60 / 100
     return total
 
+def details(s, q):
+    return {
+        "Mean cost per day": policy_cost(s, q),
+        "Reorder point of each location (units)": s,
+        "Level that an order fills up to, of each location (units)": s + q,
+    }
+
 
 # The problem
 
@@ -1586,6 +1593,10 @@ def main():
     print("Solution:")
     print("  s =", best.s, "units")
     print("  q =", best.q, "units")
+    # the named results of the best solution, from the function details as the app shows them
+    print("Details:")
+    for name, value in details(best.s, best.q).items():
+        print("  " + name + ":", value)
     print("Evaluations:", result.nfe, "of", 5000)
     # the objective value of the baseline, as the app computed it
     print("Baseline (Each location tuned alone):", 141.45383333333334, "per day")

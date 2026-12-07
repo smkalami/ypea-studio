@@ -3,12 +3,12 @@
 // (a solution that the user already has) and the reference solution.
 
 import { Fragment, useState } from "react";
-import { objectiveName, objectivesOf, type PlainSolution, type Project } from "../../engine/project.ts";
+import { type DetailsOutcome, objectiveName, objectivesOf, type PlainSolution, type Project } from "../../engine/project.ts";
 import type { Inspection } from "../../engine/run.ts";
 import type { VariableSpec } from "../../engine/variables.ts";
 import { breach, type ConstraintSeen, isNotFinite, NOT_FINITE, ruleWords } from "../../export/report.ts";
 import { count, resizedReference, show, withUnit } from "./draft.ts";
-import { Drawing } from "./Drawing.tsx";
+import { DetailsView, Drawing } from "./Drawing.tsx";
 import type { HelpReply, HelpRequest, Issue } from "./protocol.ts";
 import { Alert, Checkbox } from "./ui/controls.tsx";
 import { Field, Num, Problems } from "./ui/fields.tsx";
@@ -17,7 +17,7 @@ import { Icon } from "./ui/Icon.tsx";
 /** The candidate as typed: one text for each variable, by its name. */
 export type Texts = Record<string, string>;
 /** What the last test found, with the candidate it was about. */
-export type Outcome = { solution: PlainSolution; inspection: Inspection; curve?: number[] } | { failure: string };
+export type Outcome = { solution: PlainSolution; inspection: Inspection; curve?: number[]; details?: DetailsOutcome } | { failure: string };
 
 type Layout = "number" | "list" | "rows" | "groups";
 function layoutOf(v: VariableSpec): Layout {
@@ -103,7 +103,7 @@ export function CandidatePanel({ project, set, issues, texts, setTexts, outcome,
     const reply = await help({ type: "test", project: rest, solution });
     setBusy(false);
     if (reply.type === "tested") {
-      setOutcome({ solution, inspection: reply.inspection, curve: reply.curve });
+      setOutcome({ solution, inspection: reply.inspection, curve: reply.curve, details: reply.details });
       say(`Candidate tested. Objective ${withUnit(reply.inspection.objective, unit)}.${isNotFinite(reply.inspection.objective) ? ` ${NOT_FINITE}` : ""} ${reply.inspection.feasible ? verdict(reply.inspection.checks) : "A constraint is broken."}`);
       return solution;
     }
@@ -216,6 +216,7 @@ export function CandidatePanel({ project, set, issues, texts, setTexts, outcome,
           <OffNote checks={outcome.inspection.checks} what="test" />
           <ConstraintTable checks={outcome.inspection.checks} />
           <Drawing project={project} solution={outcome.solution} curve={outcome.curve} />
+          <DetailsView project={project} outcome={outcome.details} />
         </div>
       )}
 

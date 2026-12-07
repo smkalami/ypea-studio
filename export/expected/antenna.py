@@ -25357,6 +25357,18 @@ def side_lobe_ratio(on):
     first_null = ops.argmax(af[1:] > af[:-1])
     return max(af[first_null + 1:]) / af[0]
 
+def details(on):
+    af = edge_pattern
+    for pair in range(49):
+        if on[pair] == 1:
+            af = af + pattern[pair]
+    af = abs(af)
+    return {
+        "Side lobe level (dB)": 20 * ops.log(side_lobe_ratio(on)) / ops.log(10),
+        "Elements on": 2 * (sum(on) + 1),
+        "Pattern against the main beam, from u = 0 to 1 in steps of 0.0005": af / af[0],
+    }
+
 
 # The problem
 
@@ -25412,6 +25424,10 @@ def main():
     print("Objective:", f)
     print("Solution:")
     print("  on =", best.on)
+    # the named results of the best solution, from the function details as the app shows them
+    print("Details:")
+    for name, value in details(best.on).items():
+        print("  " + name + ":", value)
     print("Evaluations:", result.nfe, "of", 20000)
     # the objective value of the baseline, as the app computed it
     print("Baseline (All 100 elements on (-13.26 dB)):", 0.21727604801721143)

@@ -6,9 +6,9 @@ export const APPLICATIONS = [
     "description": "Share a demand of 1263 MW among 6 generating units at the lowest fuel cost, with transmission losses and prohibited operating zones. The test system of Gaing (2003), from the application examples of the ypea documentation."
   },
   {
-    "id": "eil51",
-    "name": "Traveling salesman, eil51",
-    "description": "Find the shortest round trip through the 51 cities of the TSPLIB instance eil51, whose best length is known to be 426. From the application examples of the ypea documentation."
+    "id": "cities51",
+    "name": "Traveling salesman, 51 cities",
+    "description": "Find the shortest round trip through 51 cities with whole-number coordinates on a 100 by 100 km square, drawn by the Traveling Salesman generator of YPEA Studio with seed 51. The application example of the ypea documentation solves the TSPLIB instance eil51 instead, which you can import from TSPLIB through File > Open."
   },
   {
     "id": "coloring",

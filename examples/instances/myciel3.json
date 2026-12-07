@@ -1,0 +1,178 @@
+{
+  "format": "ypea-studio-project",
+  "version": 1,
+  "name": "Graph coloring, myciel3",
+  "description": "Give each of the 11 nodes one of 4 colors, with as few edges between two nodes of the same color as possible. The graph has 20 edges and no triangle, yet it needs 4 colors: it is a Mycielski graph (Mycielski, 1955), the one that the DIMACS coloring instances call myciel3. So a coloring with 4 colors and no conflict exists. Studio builds the graph from its definition, so its nodes may be numbered differently from the DIMACS file. Row i of the table adjacent marks the neighbors of node i.",
+  "data": [
+    {
+      "name": "adjacent",
+      "kind": "matrix",
+      "values": [
+        [
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          1,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          1,
+          1,
+          0,
+          0,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          0,
+          1,
+          1,
+          0,
+          0,
+          0,
+          1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          1,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0
+        ]
+      ]
+    }
+  ],
+  "variables": [
+    {
+      "name": "color",
+      "type": "integer",
+      "shape": [
+        11
+      ],
+      "lb": 0,
+      "ub": 3
+    }
+  ],
+  "functions": "def conflicts(color):\n    # each edge once: node i with the nodes after it\n    total = 0\n    for i in range(len(color)):\n        total += sum(adjacent[i][i + 1:] * (color[i + 1:] == color[i]))\n    return total\n\ndef details(color):\n    nodes = ops.array([sum(color == c) for c in range(max(color) + 1)])\n    return {\n        \"Edges in conflict\": conflicts(color),\n        \"Colors used\": sum((nodes > 0) * 1),\n        \"Nodes of each color\": nodes,\n    }\n",
+  "objective": {
+    "sense": "min",
+    "unit": "edges",
+    "source": "conflicts(color)"
+  },
+  "reference": {
+    "label": "No conflict, since the chromatic number is 4",
+    "objective": 0
+  }
+}

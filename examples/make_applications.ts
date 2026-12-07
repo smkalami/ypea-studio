@@ -1,4 +1,5 @@
-// Writes the application examples, which carry published test data: node examples/make_applications.ts
+// Writes the application examples, which carry published test data (except the traveling salesman, whose
+// cities come from Studio's generator): node examples/make_applications.ts
 // Each one is an application example of the ypea documentation, with the same objective, written
 // in the language of the app. The numbers are held here, with their sources.
 //
@@ -8,6 +9,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseProject } from "../engine/project.ts";
 import { testCandidate } from "../engine/run.ts";
+import { GENERATORS } from "../engine/generators.ts";
 
 const here = (path: string) => new URL(path, import.meta.url);
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -79,6 +81,14 @@ function save(name: string, project: { name: string; description: string }) {
       "    in_b = ops.minimum(power - zone_b_low, zone_b_high - power)",
       "    return max(ops.maximum(in_a, in_b))",
       "",
+      "def details(power):",
+      "    return {",
+      "        \"Fuel cost ($/h)\": sum(cost_a + cost_b * power + cost_c * power ** 2),",
+      "        \"Generation (MW)\": sum(power),",
+      "        \"Losses (MW)\": losses(power),",
+      "        \"Output of each unit (MW)\": power,",
+      "    }",
+      "",
     ].join("\n"),
     objective: { sense: "min", unit: "$/h", source: "sum(cost_a + cost_b * power + cost_c * power ** 2)" },
     constraints: [
@@ -90,44 +100,22 @@ function save(name: string, project: { name: string; description: string }) {
   });
 }
 
-// 2. Traveling salesman, eil51
-// Data: TSPLIB, G. Reinelt, "TSPLIB: A Traveling Salesman Problem Library", ORSA Journal on
-// Computing 3(4), 376-384 (1991), http://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/
+// 2. Traveling salesman, 51 cities
+// ypea's application example solves TSPLIB's eil51. TSPLIB states no license for its files, so
+// Studio ships none of them (owner, 2026-12-07): the cities come from Studio's own seeded
+// generator, and the original can be imported through File > Open.
 {
-  // City coordinates as x y pairs, ten cities per line, in the TSPLIB order.
-  const EIL51 = `
-    37 52,  49 49,  52 64,  20 26,  40 30,  21 47,  17 63,  31 62,  52 33,  51 21
-    42 41,  31 32,  5 25,  12 42,  36 16,  52 41,  27 23,  17 33,  13 13,  57 58
-    62 42,  42 57,  16 57,  8 52,  7 38,  27 68,  30 48,  43 67,  58 48,  58 27
-    37 69,  38 46,  46 10,  61 33,  62 63,  63 69,  32 22,  45 35,  59 15,  5 6
-    10 17,  21 10,  5 64,  30 15,  39 10,  32 39,  25 32,  25 55,  48 28,  56 37
-    30 40`;
-  const numbers = EIL51.replaceAll(",", " ").trim().split(/\s+/).map(Number), n = numbers.length / 2;
-  const x = range(n).map((i) => numbers[2 * i]), y = range(n).map((i) => numbers[2 * i + 1]);
-  // as TSPLIB prescribes for EUC_2D: the Euclidean distance rounded to the nearest whole number
-  const distance = range(n).map((i) => range(n).map((j) => Math.floor(Math.sqrt((x[i] - x[j]) ** 2 + (y[i] - y[j]) ** 2) + 0.5)));
-  // the nearest-neighbor tour from city 0, as the solution in use today
-  const route = [0];
-  while (route.length < n) {
-    const from = route[route.length - 1];
-    const rest = range(n).filter((c) => !route.includes(c));
-    route.push(rest.reduce((best, c) => (distance[from][c] < distance[from][best] ? c : best)));
-  }
-  save("eil51", {
+  // ILS with the double bridge was compared again on these cities over 20 runs, and stays the best: median 545.29, the best of the local searches and the ant colonies
+  const seed = 51;
+  const { name: _, description: __, ...made } = GENERATORS.find((g) => g.id === "tsp")!.make({ cities: 51 }, seed);
+  save("cities51", {
     ...header,
-    name: "Traveling salesman, eil51",
+    name: "Traveling salesman, 51 cities",
     description:
-      "Find the shortest round trip through the 51 cities of the TSPLIB instance eil51, whose best length is known to be 426. " +
-      "From the application examples of the ypea documentation.",
-    data: [
-      { name: "cities", kind: "columns", columns: [{ name: "x", values: x }, { name: "y", values: y }] },
-      { name: "distance", kind: "matrix", values: distance },
-    ],
-    variables: [{ name: "route", type: "permutation", n }],
-    objective: { sense: "min", source: "sum(distance[route, ops.roll(route, -1)])" },
-    baseline: { label: "Nearest-neighbor tour", solution: { route } },
-    reference: { label: "Optimal length", objective: 426 },
-    view: { kind: "route", variable: "route", x: "x", y: "y", distance: "distance" },
+      "Find the shortest round trip through 51 cities with whole-number coordinates on a 100 by 100 km square, " +
+      `drawn by the Traveling Salesman generator of YPEA Studio with seed ${seed}. ` +
+      "The application example of the ypea documentation solves the TSPLIB instance eil51 instead, which you can import from TSPLIB through File > Open.",
+    ...made,
     run: { name: "Quick run", method: "ils", settings: { perturbation: "double_bridge" }, budget: 100000, seed: 1 },
   });
 }
@@ -158,6 +146,14 @@ function save(name: string, project: { name: string; description: string }) {
       "        total += ops.sum((color[k * (n + 1):] == color[:-k * (n + 1)]) * (column[k * (n + 1):] >= k))",
       "        total += ops.sum((color[k * (n - 1):] == color[:-k * (n - 1)]) * (column[k * (n - 1):] < n - k))",
       "    return total",
+      "",
+      "def details(color):",
+      "    squares = ops.array([sum(color == c) for c in range(7)])",
+      "    return {",
+      "        \"Pairs in conflict\": conflicts(color),",
+      "        \"Colors used\": sum((squares > 0) * 1),",
+      "        \"Squares of each color\": squares,",
+      "    }",
       "",
     ].join("\n"),
     objective: { sense: "min", unit: "pairs", source: "conflicts(color)" },
@@ -210,6 +206,38 @@ function save(name: string, project: { name: string; description: string }) {
       "    if what == 1:",
       "        return largest_output",
       "    return largest_control",
+      "",
+      "def details(kp, ki, kd):",
+      "    # the simulation of simulate, with the output kept at every step",
+      "    dt = 0.01",
+      "    x1 = 0.0",
+      "    x2 = 0.0",
+      "    x3 = 0.0",
+      "    integral = 0.0",
+      "    output = ops.zeros(2002)",
+      "    rise = 20.02",
+      "    settle = 0.0",
+      "    for k in range(2002):",
+      "        error = 1.0 - x3",
+      "        u = kp * error + ki * integral - kd * (x2 - x3)",
+      "        output[k] = x3",
+      "        if x3 >= 0.9 and k * dt < rise:",
+      "            rise = k * dt",
+      "        if abs(error) > 0.02:",
+      "            settle = (k + 1) * dt",
+      "        integral += error * dt",
+      "        next1 = x1 + dt * (u - x1)",
+      "        next2 = x2 + dt * (x1 - x2)",
+      "        x3 = x3 + dt * (x2 - x3)",
+      "        x1 = next1",
+      "        x2 = next2",
+      "    return {",
+      "        \"Overshoot (%)\": max(max(output) - 1, 0) * 100,",
+      "        \"Rise time to 90% (s)\": rise,",
+      "        \"Settling time to within 2% (s)\": settle,",
+      "        \"ITAE\": simulate(kp, ki, kd, 0),",
+      "        \"Step response, one value every 0.01 s\": output,",
+      "    }",
       "",
     ].join("\n"),
     objective: { sense: "min", source: "simulate(kp, ki, kd, 0)" },
@@ -300,6 +328,13 @@ function save(name: string, project: { name: string; description: string }) {
       "        total += sum(cost[60 * k:60 * k + 60]) / 60 / 100",
       "    return total",
       "",
+      "def details(s, q):",
+      "    return {",
+      "        \"Mean cost per day\": policy_cost(s, q),",
+      "        \"Reorder point of each location (units)\": s,",
+      "        \"Level that an order fills up to, of each location (units)\": s + q,",
+      "    }",
+      "",
     ].join("\n"),
     objective: { sense: "min", unit: "per day", source: "policy_cost(s, q)" },
     baseline: { label: "Each location tuned alone", solution: { s: [105, 9, 13, 17, 21], q: [53, 11, 14, 14, 17] } },
@@ -341,6 +376,18 @@ function save(name: string, project: { name: string; description: string }) {
       "    # the main beam ends at the first null: the first point where the pattern rises again",
       "    first_null = ops.argmax(af[1:] > af[:-1])",
       "    return max(af[first_null + 1:]) / af[0]",
+      "",
+      "def details(on):",
+      "    af = edge_pattern",
+      "    for pair in range(49):",
+      "        if on[pair] == 1:",
+      "            af = af + pattern[pair]",
+      "    af = abs(af)",
+      "    return {",
+      "        \"Side lobe level (dB)\": 20 * ops.log(side_lobe_ratio(on)) / ops.log(10),",
+      "        \"Elements on\": 2 * (sum(on) + 1),",
+      "        \"Pattern against the main beam, from u = 0 to 1 in steps of 0.0005\": af / af[0],",
+      "    }",
       "",
     ].join("\n"),
     objective: { sense: "min", source: "side_lobe_ratio(on)" },
@@ -440,6 +487,42 @@ function save(name: string, project: { name: string; description: string }) {
       "                        if total < best[j + 1]:",
       "                            best = ops.where(place == j + 1, total, best)",
       "    return best[n]",
+      "",
+      "def details(order):",
+      "    # the cut of total_distance, which also counts the vehicles",
+      "    n = len(order)",
+      "    place = ops.arange(n + 1)",
+      "    best = ops.where(place == 0, 0.0, ops.inf)",
+      "    vehicles = ops.zeros(n + 1)",
+      "    for i in range(n):",
+      "        load = 0.0",
+      "        time = 0.0",
+      "        length = 0.0",
+      "        previous = 0",
+      "        allowed = True",
+      "        for j in range(i, n):",
+      "            if allowed:",
+      "                customer = order[j] + 1",
+      "                load += demand[customer]",
+      "                start = max(time + distance[previous, customer], ready[customer])",
+      "                if load > 200 or start > due[customer]:",
+      "                    allowed = False",
+      "                else:",
+      "                    time = start + service[customer]",
+      "                    length += distance[previous, customer]",
+      "                    previous = customer",
+      "                    if time + distance[customer, 0] > due[0]:",
+      "                        allowed = False",
+      "                    else:",
+      "                        total = best[i] + length + distance[customer, 0]",
+      "                        if total < best[j + 1]:",
+      "                            best = ops.where(place == j + 1, total, best)",
+      "                            vehicles = ops.where(place == j + 1, vehicles[i] + 1, vehicles)",
+      "    return {",
+      "        \"Total distance\": best[n],",
+      "        \"Vehicles\": vehicles[n],",
+      "        \"Shortest distance that serves the first customers of the order\": best,",
+      "    }",
       "",
     ].join("\n"),
     objective: { sense: "min", source: "total_distance(order)" },

@@ -68,6 +68,38 @@ def simulate(kp, ki, kd, what):
         return largest_output
     return largest_control
 
+def details(kp, ki, kd):
+    # the simulation of simulate, with the output kept at every step
+    dt = 0.01
+    x1 = 0.0
+    x2 = 0.0
+    x3 = 0.0
+    integral = 0.0
+    output = ops.zeros(2002)
+    rise = 20.02
+    settle = 0.0
+    for k in range(2002):
+        error = 1.0 - x3
+        u = kp * error + ki * integral - kd * (x2 - x3)
+        output[k] = x3
+        if x3 >= 0.9 and k * dt < rise:
+            rise = k * dt
+        if abs(error) > 0.02:
+            settle = (k + 1) * dt
+        integral += error * dt
+        next1 = x1 + dt * (u - x1)
+        next2 = x2 + dt * (x1 - x2)
+        x3 = x3 + dt * (x2 - x3)
+        x1 = next1
+        x2 = next2
+    return {
+        "Overshoot (%)": max(max(output) - 1, 0) * 100,
+        "Rise time to 90% (s)": rise,
+        "Settling time to within 2% (s)": settle,
+        "ITAE": simulate(kp, ki, kd, 0),
+        "Step response, one value every 0.01 s": output,
+    }
+
 
 # The problem
 
@@ -197,6 +229,10 @@ def main():
     print("Constraints:")
     for line in lines:
         print(*line)
+    # the named results of the best solution, from the function details as the app shows them
+    print("Details:")
+    for name, value in details(best.kp, best.ki, best.kd).items():
+        print("  " + name + ":", value)
     print("Evaluations:", result.nfe, "of", 3000)
     # the objective value of the baseline, as the app computed it
     print("Baseline (Ziegler and Nichols rule):", 5.535507486000666)

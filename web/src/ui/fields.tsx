@@ -17,7 +17,7 @@ export function Problems({ id, issues }: { id?: string; issues: Issue[] }) {
       {issues.map((issue, k) => (
         <li key={k}>
           <Icon name="circle-exclamation-point" />
-          <span><strong>Problem{issue.line ? ` on line ${issue.line}, column ${issue.column}` : ""}:</strong> {issue.message}</span>
+          <span><strong>Problem{issue.line ? ` on line ${issue.line}${issue.column ? `, column ${issue.column}` : ""}` : ""}:</strong> {issue.message}</span>
         </li>
       ))}
     </ul>
@@ -136,8 +136,9 @@ export function Pick(props: { label: string; value: string | undefined; options:
 /**
  * A button that opens the file chooser of the system. The file is used at once, so the name
  * shown under the button is the file that was chosen last. `hint` says what kind of file fits.
+ * With `multiple`, several files can be chosen together, and `onFile` gets them all as well.
  */
-export function FileButton(props: { label: string; accept: string; id?: string; hint?: string; onFile: (file: File) => void }) {
+export function FileButton(props: { label: string; accept: string; id?: string; hint?: string; multiple?: boolean; onFile: (file: File, all: File[]) => void }) {
   const ownId = useId(), id = props.id ?? ownId;
   const [name, setName] = useState("");
   return (
@@ -150,13 +151,14 @@ export function FileButton(props: { label: string; accept: string; id?: string; 
         id={id}
         type="file"
         accept={props.accept}
+        multiple={props.multiple}
         hidden
         onChange={(event) => {
-          const file = event.target.files?.[0];
+          const all = [...(event.target.files ?? [])];
           event.target.value = ""; // so the same file can be chosen again
-          if (!file) return;
-          setName(file.name);
-          props.onFile(file);
+          if (!all.length) return;
+          setName(all.map((f) => f.name).join(", "));
+          props.onFile(all[0], all);
         }}
       />
       {props.hint && <p className="hint" id={`${id}-hint`}>{props.hint}</p>}

@@ -51,19 +51,42 @@ export interface Choice {
   text: ReactNode;
   /** A short mark beside the title, such as "Common first choice". */
   badge?: string;
+  /** Shown under the text, such as the code of a snippet. A screen reader hears the text and not this. */
+  preview?: ReactNode;
+  /** More words that the search finds the choice by. */
+  words?: string;
 }
 
 /**
  * A dialog to browse choices on cards, in groups that each have a title and a sentence. A click
- * on a card calls `onPick` and closes the dialog. `value` marks the current choice.
+ * on a card calls `onPick` and closes the dialog. `value` marks the current choice. With `search`,
+ * the label of a search field that keeps the cards having every word typed.
  */
-export function PickerDialog({ heading, groups, value, onPick, onClose }: { heading: string; groups: { title?: string; text?: string; choices: Choice[] }[]; value?: string; onPick: (value: string) => void; onClose: () => void }) {
+export function PickerDialog({ heading, groups, value, onPick, onClose, search, intro }: {
+  heading: string; groups: { title?: string; text?: string; choices: Choice[] }[]; value?: string; onPick: (value: string) => void; onClose: () => void;
+  search?: string; intro?: ReactNode;
+}) {
   const id = useId();
+  const [query, setQuery] = useState("");
+  const searchField = useRef<HTMLInputElement>(null);
+  // after the dialog's own effect, which opens it and would give the focus to Close
+  useEffect(() => searchField.current?.focus(), []);
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = groups
+    .map((group) => ({ ...group, choices: group.choices.filter((c) => words.every((w) => `${c.title} ${typeof c.text === "string" ? c.text : ""} ${c.words ?? ""}`.toLowerCase().includes(w))) }))
+    .filter((group) => group.choices.length > 0);
   return (
     <Dialog heading={heading} onClose={onClose} closable>
-      <form method="dialog" className="picker">
-        {groups.map((group, g) => (
-          <section key={g} aria-label={group.title}>
+      <form method="dialog" className="picker" onSubmit={(event) => event.preventDefault()}>
+        {intro}
+        {search && (
+          <Field label={search}>
+            {(tie) => <input {...tie} ref={searchField} type="search" className="input" autoComplete="off" value={query} onChange={(event) => setQuery(event.target.value)} />}
+          </Field>
+        )}
+        {shown.length === 0 && <p className="empty" role="status">Nothing matches the search.</p>}
+        {shown.map((group, g) => (
+          <section key={group.title ?? g} aria-label={group.title}>
             {group.title && <h3>{group.title}</h3>}
             {group.text && <p className="hint">{group.text}</p>}
             <ul className="cards choices">
@@ -81,6 +104,7 @@ export function PickerDialog({ heading, groups, value, onPick, onClose }: { head
                     <Icon name={choice.icon} /><span className="card-title">{choice.title}</span>{choice.badge && <span className="badge">{choice.badge}</span>}
                   </button>
                   <span className="card-text" id={`${id}-${choice.value}`}>{choice.text}</span>
+                  {choice.preview}
                 </li>
               ))}
             </ul>

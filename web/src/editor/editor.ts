@@ -45,6 +45,8 @@ export interface Editor {
   /** Marks the lines that a problem names. Lines count from 1, and a line the text does not have is left out. */
   problems(lines: number[]): void;
   focus(selection?: { anchor: number; head: number }): void;
+  /** Puts text in place of the selection, as one change and one step of Undo. A `block` (function definitions) goes on lines of its own, with a blank line around it. */
+  insert(text: string, block?: boolean): void;
   destroy(): void;
 }
 
@@ -151,6 +153,15 @@ export function mount({ parent, value, mode, attributes, names, onChange }: Edit
     focus(selection) {
       const end = view.state.doc.length;
       if (selection) view.dispatch({ selection: { anchor: Math.min(selection.anchor, end), head: Math.min(selection.head, end) } });
+      view.focus();
+    },
+    insert(text, block) {
+      const { from, to } = view.state.selection.main, { doc } = view.state;
+      if (block) {
+        const before = doc.sliceString(Math.max(0, from - 2), from), after = doc.sliceString(to, to + 1);
+        text = (from === 0 || before === "\n\n" ? "" : before.endsWith("\n") ? "\n" : "\n\n") + text + (to < doc.length && after !== "\n" ? "\n" : "");
+      }
+      view.dispatch(view.state.replaceSelection(text), { userEvent: "input.paste", scrollIntoView: true });
       view.focus();
     },
     destroy: () => view.destroy(),

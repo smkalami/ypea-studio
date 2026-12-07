@@ -103,7 +103,7 @@
               <tr><th>Hill Climbing</th><td><code>HillClimbing</code></td><td>Every kind of variable</td><td></td></tr>
               <tr><th>Tabu Search</th><td><code>TabuSearch</code></td><td>Every kind of variable</td><td><a href="./#/example/coloring">Graph coloring</a></td></tr>
               <tr><th>Variable Neighborhood Search</th><td><code>VNS</code></td><td>Every kind of variable</td><td></td></tr>
-              <tr><th>Iterated Local Search</th><td><code>ILS</code></td><td>Every kind of variable</td><td><a href="./#/example/eil51">Traveling salesman, eil51</a>, <a href="./#/example/antenna">Antenna array</a></td></tr>
+              <tr><th>Iterated Local Search</th><td><code>ILS</code></td><td>Every kind of variable</td><td><a href="./#/example/cities51">Traveling salesman, 51 cities</a>, <a href="./#/example/antenna">Antenna array</a></td></tr>
               <tr><th>Greedy Randomized Adaptive Search Procedure</th><td><code>GRASP</code></td><td>Whole numbers, yes or no values, orderings, selections and groups</td><td></td></tr>
               <tr><th>Nelder-Mead Simplex</th><td><code>NelderMead</code></td><td>Decimal numbers</td><td><a href="./#/example/linefit">Calibration line fit</a></td></tr>
               <tr><th>Random Search</th><td><code>RandomSearch</code></td><td>Every kind of variable</td><td></td></tr>
@@ -344,7 +344,7 @@
             <strong>Iterated Local Search.</strong> It improves a solution to a local optimum, disturbs it with <code>strength</code>
             random moves, improves again, and keeps the new local optimum or not, by the rule <code>acceptance</code>. For orderings,
             the perturbation "double_bridge" cuts the ordering into four parts A B C D and joins them as A C B D, which a local search
-            does not easily undo. The example "Traveling salesman, eil51" uses it.
+            does not easily undo. The example "Traveling salesman, 51 cities" uses it.
           </li>
           <li>
             <strong>Greedy Randomized Adaptive Search Procedure (GRASP).</strong> Each iteration builds a new solution step by step and

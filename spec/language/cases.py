@@ -1149,3 +1149,127 @@ REJECTS += [
     ("np as a loop name", "functions", "def f(a):\n    for np in a:\n        pass\n    return a\n", 2),
     ("np as a comprehension name", "expression", "sum(np for np in x)", 1),
 ]
+
+# ---- details: the named results of a solution (section 10 of spec/language.md) ----
+# Studio calls details with the variables its parameters name. The expression is that call, and the
+# option details=True makes the tests ask for it as Studio does. Python gives a dictionary.
+CASES += [
+    ("details gives named numbers and lists", "basic", "details(x, s)", {"details": True, "functions": (
+        "def details(x, s):\n"
+        "    return {\"Total\": sum(x), \"Scaled\": x * s, \"Count\": len(x), \"Mean (%)\": ops.mean(x) * 100}\n")}),
+    ("details over several lines, with single quotes and a comment", "basic", "details(x, n)", {"details": True, "functions": (
+        "def double(a):\n"
+        "    return a * 2\n"
+        "\n"
+        "def details(x, n):\n"
+        "    return {\n"
+        "        'Doubled': double(x),  # a list\n"
+        "        \"Positions\": ops.argsort(x),\n"
+        "        'Whole sum': sum(n),\n"
+        "    }\n")}),
+    ("details with a loop and two returns", "basic", "details(x, k)", {"details": True, "functions": (
+        "def details(x, k):\n"
+        "    best = x[0]\n"
+        "    for v in x:\n"
+        "        if v > best:\n"
+        "            best = v\n"
+        "    if k > 2:\n"
+        "        return {\"Largest\": best, \"Shifted\": x + k}\n"
+        "    return {\"Largest\": -best, \"Shifted\": x - k}\n")}),
+    ("details of a table and groups, reduced", "basic", "details(t, g)", {"details": True, "functions": (
+        "def details(t, g):\n"
+        "    return {\"Row sums\": ops.sum(t, axis=1), \"Size of group 0\": len(g[0]), \"First row\": t[0]}\n")}),
+    ("details with a position out of range", "basic", "details(x, k)", {"details": True, "error": True, "functions": (
+        "def details(x, k):\n"
+        "    return {\"Far\": x[k + 5]}\n")}),
+]
+
+REJECTS += [
+    # a dictionary only as the return of details, written out
+    ("dictionary returned by another function", "functions", "def f(a):\n    return {\"a\": a}\n", 2),
+    ("dictionary kept in a name", "functions", "def details(x):\n    d = {\"a\": x}\n    return d\n", 2),
+    ("details returns no dictionary", "functions", "def details(x):\n    return x\n", 2),
+    ("details returns a dictionary on one path only", "functions", "def details(x):\n    if x[0] > 0:\n        return {\"a\": x}\n    return x\n", 4),
+    ("dictionary indexed", "functions", "def details(x):\n    return {\"a\": x}[\"a\"]\n", 2),
+    ("dictionary method", "functions", "def details(x):\n    return {\"a\": x}.get(\"a\")\n", 2),
+    ("dictionary added to", "functions", "def details(x):\n    return {\"a\": x} + 1\n", 2),
+    ("dictionary of dictionaries", "functions", "def details(x):\n    return {\"a\": {\"b\": x}}\n", 2),
+    ("dictionary comprehension", "functions", "def details(x):\n    return {\"a\": v for v in x}\n", 2),
+    ("set in details", "functions", "def details(x):\n    return {x}\n", 2),
+    ("empty dictionary", "functions", "def details(x):\n    return {}\n", 2),
+    # the names: text in quotes, plain, once each
+    ("name of a result is a number", "functions", "def details(x):\n    return {1: x}\n", 2),
+    ("name of a result is a name", "functions", "def details(x, k):\n    return {k: x}\n", 2),
+    ("name of a result is an expression", "functions", "def details(x):\n    return {\"a\" + \"b\": x}\n", 2),
+    ("name of a result twice", "functions", "def details(x):\n    return {\"a\": 1, \"a\": x}\n", 2),
+    ("empty name of a result", "functions", "def details(x):\n    return {\" \": x}\n", 2),
+    ("backslash in a name", "functions", "def details(x):\n    return {\"a\\n\": x}\n", 2),
+    ("prefix before a quote", "functions", "def details(x):\n    return {f\"a\": x}\n", 2),
+    ("triple quotes", "functions", "def details(x):\n    return {\"\"\"a\"\"\": x}\n", 2),
+    ("two texts side by side", "functions", "def details(x):\n    return {\"a\" \"b\": x}\n", 2),
+    ("text not closed", "functions", "def details(x):\n    return {\"a: x}\n", 2),
+    ("letter outside ASCII in a name", "functions", "def details(x):\n    return {\"\u00e9t\u00e9\": x}\n", 2),
+    ("text elsewhere in a function", "functions", "def f(a):\n    b = \"x\"\n    return a\n", 2),
+    ("text as an argument", "functions", "def f(a):\n    return len(\"abc\")\n", 2),
+    # the values: a number or a list of numbers
+    ("text as a result", "functions", "def details(x):\n    return {\"a\": \"b\"}\n", 2),
+    ("table as a result", "functions", "def details(t):\n    return {\"a\": t}\n", 2),
+    ("groups as a result", "functions", "def details(g):\n    return {\"a\": g}\n", 2),
+    ("range as a result", "functions", "def details(x):\n    return {\"a\": range(3)}\n", 2),
+    ("truth list as a result", "functions", "def details(x):\n    return {\"a\": x > 1}\n", 2),
+    ("truth value as a result", "functions", "def details(s):\n    return {\"a\": s > 1}\n", 2),
+    ("pair as a result", "functions", "def details(x, y):\n    return {\"a\": (x, y)}\n", 2),
+    ("returns with other names", "functions", "def details(x):\n    if x[0] > 0:\n        return {\"a\": 1}\n    return {\"b\": 1}\n", 4),
+    ("returns with other kinds", "functions", "def details(x, s):\n    if s > 0:\n        return {\"a\": x}\n    return {\"a\": s}\n", 4),
+    # details is called by Studio only, with variables
+    ("details called by a function", "functions", "def details(x):\n    return {\"a\": x}\n\ndef f(x):\n    return details(x)\n", 5),
+    ("parameter of details that is no variable", "functions", "def details(x, size):\n    return {\"a\": x}\n", 1),
+]
+
+# ---- the snippets of "Insert Snippet" (web/src/snippets.ts) ----
+# Their texts are read from the app's own file, so that the code tested is the code inserted.
+# Each runs its call in this environment.
+ENVS["snippets"] = {
+    "route": I([3, 0, 4, 1, 2]),
+    "distance": F([[0.0, 2.5, 9.1, 4.2, 7.7], [2.5, 0.0, 3.3, 8.8, 1.9], [9.1, 3.3, 0.0, 6.4, 5.2],
+                   [4.2, 8.8, 6.4, 0.0, 2.1], [7.7, 1.9, 5.2, 2.1, 0.0]]),
+    "px": F([0.0, 3.0, 6.5, 2.0, 4.5]),
+    "py": F([1.0, 4.0, 0.5, 5.5, 2.25]),
+    "groups": G([[2, 0], [], [3, 1]]),
+    "demand": F([2.0, 3.5, 1.25, 4.0]),
+    "capacity": F(10.0),
+    "assign": I([0, 2, 1, 0, 2]),
+    "cost": F([[4.0, 2.5, 7.0], [3.25, 6.0, 1.5], [5.5, 2.0, 3.0], [1.0, 8.0, 4.5], [6.0, 3.5, 2.25]]),
+    "duration": F([3.0, 2.5, 4.0, 1.5, 2.0]),
+    "due": F([4.0, 6.0, 9.0, 3.0, 12.0]),
+    "weight": F([3.5, 7.25, 4.0, 2.75, 9.5]),
+    "value": F([10.0, 13.5, 7.25, 4.0, 11.0]),
+    "take": I([1, 0, 1, 1, 0]),
+    "colors": I([0, 1, 0, 2, 1]),
+    "edges": I([[0, 1], [1, 2], [2, 3], [3, 4], [0, 4], [0, 2]]),
+    "x": F([1.5, -2.0, 3.25, 0.5, -0.75]),
+    "p": F([0.8, 2.1]),
+    "c": F([1.0, -0.5, 0.25]),
+    "xd": F([0.0, 0.5, 1.0, 1.5, 2.0, 2.5]),
+    "yd": F([1.1, 1.9, 3.2, 3.9, 5.1, 6.0]),
+    "is_open": I([1, 0, 1]),
+    "fixed": F([5.0, 3.0, 4.5]),
+    "share": F([0.2, 0.3, 0.1, 0.25, 0.15]),
+    "mu": F([0.05, 0.08, 0.03, 0.06, 0.04]),
+    "cov": F([[0.04, 0.006, 0.002, 0.01, 0.003], [0.006, 0.09, 0.004, 0.02, 0.005], [0.002, 0.004, 0.01, 0.001, 0.002],
+              [0.01, 0.02, 0.001, 0.06, 0.004], [0.003, 0.005, 0.002, 0.004, 0.03]]),
+}
+
+
+def _snippets():
+    import json
+    import subprocess
+    from pathlib import Path
+
+    here = Path(__file__).resolve().parent
+    script = "import('./web/src/snippets.ts').then((m) => process.stdout.write(JSON.stringify(m.SNIPPETS)))"
+    out = subprocess.run(["node", "--input-type=module", "-e", script], cwd=here.parent.parent, capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+CASES += [(f"snippet {s['id']}", "snippets", s["call"], {"functions": s["code"]}) for s in _snippets()]

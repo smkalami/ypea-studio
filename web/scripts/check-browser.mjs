@@ -35,7 +35,7 @@ const linefit = await example("linefit");
 const tsp = await example("tsp");
 const vrp = await example("vrp");
 const knapsack = await example("knapsack");
-const applications = await Promise.all(["dispatch", "eil51", "coloring", "pid", "inventory", "antenna", "vrptw"].map(example));
+const applications = await Promise.all(["dispatch", "cities51", "coloring", "pid", "inventory", "antenna", "vrptw"].map(example));
 // The bundled benchmark finishes in a few milliseconds, so the cancel check needs a run that lasts.
 // The engine reports progress only when the best improves. With 100 values the best keeps
 // improving for millions of evaluations (with 10 it stops after 36,000, with 1000 it starts late).
@@ -583,6 +583,31 @@ async function check(browser, prefix) {
   await result.getByRole("img", { name: /^12 data points of pressure \(kPa\) against voltage \(V\), with the fitted line\. The line is at most [\d.]+ kPa away from a point\. The residuals \(data minus line\) lie between -?[\d.]+ and -?[\d.]+ kPa\.$/ }).waitFor();
   await shot("02-linefit-result");
   say("line fit: ran to the end, is compared with the current settings and the least-squares line, and draws the fitted line");
+
+  // Try It (owner decision 55): under the objective, an expression is evaluated in the helper worker for the baseline and
+  // for a random candidate, and shows a number, a chart, or the error with its line. The best of a kept run is a candidate too.
+  await side("Objective").click();
+  const trying = page.locator("section").filter({ has: page.getByRole("heading", { name: "Try It", exact: true }) });
+  const tryField = trying.getByLabel(/^Expression to try/), candidateBox = trying.getByLabel("Candidate", { exact: true });
+  const evaluate = trying.getByRole("button", { name: "Evaluate", exact: true });
+  assert.ok(await evaluate.isDisabled());
+  assert.equal(await chosen(candidateBox), "baseline");
+  assert.ok((await choices(candidateBox)).some((text) => /^Best of Run \d+ · /.test(text)));
+  await write(tryField, "offset + gain");
+  await evaluate.click();
+  await trying.locator("p", { hasText: /^Value: 24$/ }).waitFor();
+  assert.equal(await trying.locator(".solution-text").innerText(), "offset = 0; gain = 24");
+  await write(tryField, "offset + gain * voltage");
+  await choose(candidateBox, "random");
+  await evaluate.click();
+  await trying.getByRole("img", { name: /^offset \+ gain \* voltage: 12 values at positions 0 to 11, from / }).waitFor();
+  assert.match(await trying.locator(".solution-text").innerText(), /^offset = -?[\d.e-]+; gain = [\d.e-]+$/);
+  // the random candidate is kept for the next expression until Draw Another
+  await trying.getByRole("button", { name: "Draw Another", exact: true }).waitFor();
+  await write(tryField, "voltage[20]");
+  await evaluate.click();
+  await trying.locator(".problems li", { hasText: /Problem on line 1: A position is out of range\./ }).waitFor();
+  say("Try It: a number for the baseline, a chart for a random candidate, and an error with its line");
 
   // 7. Duplicate, rename, download and delete, from the list.
   await toList();
@@ -2464,7 +2489,7 @@ async function check(browser, prefix) {
   await button("Insert an example").click();
   assert.equal(await code(editor), EXAMPLE_FUNCTION);
   assert.equal(await button("Insert an example").count(), 0);
-  assert.equal(await here.locator(".code-editor .cm-lineNumbers .cm-gutterElement").last().innerText(), String(EXAMPLE_FUNCTION.split("\n").length));
+  assert.equal(await here.locator(".code-editor").first().locator(".cm-lineNumbers .cm-gutterElement").last().innerText(), String(EXAMPLE_FUNCTION.split("\n").length));
   assert.ok((await here.locator(".code-editor .tok-keyword").count()) >= 5, "keywords have their color");
   // Enter after a colon indents the next line, and a bracket closes itself
   const typedFunctions = `${EXAMPLE_FUNCTION}def twice(v):\n    return 2 * v`;
@@ -2500,14 +2525,14 @@ async function check(browser, prefix) {
   await status.filter({ hasText: "The last change was undone." }).waitFor();
   assert.equal(await code(editor), EXAMPLE_FUNCTION);
   await page.keyboard.press("Control+y");
-  await page.waitForFunction((text) => [...document.querySelectorAll(".panel[data-page=\"functions\"] .code-editor .cm-line")].map((line) => line.textContent).join("\n") === text, typedFunctions);
+  await page.waitForFunction((text) => [...document.querySelector(".panel[data-page=\"functions\"] .code-editor").querySelectorAll(".cm-line")].map((line) => line.textContent).join("\n") === text, typedFunctions);
   // After an undo of the project the editor has no older step of its own, so its Ctrl+Z cannot bring text back a second time.
   await editor.click();
   await page.keyboard.press("Control+End");
   await page.keyboard.type("  # twice", { delay: 10 });
   await heading("Functions").focus();
   await page.keyboard.press("Control+z");
-  await page.waitForFunction((text) => [...document.querySelectorAll(".panel[data-page=\"functions\"] .code-editor .cm-line")].map((line) => line.textContent).join("\n") === text, typedFunctions);
+  await page.waitForFunction((text) => [...document.querySelector(".panel[data-page=\"functions\"] .code-editor").querySelectorAll(".cm-line")].map((line) => line.textContent).join("\n") === text, typedFunctions);
   await editor.click();
   await page.keyboard.press("Control+z");
   await page.waitForTimeout(300);
@@ -2547,7 +2572,7 @@ async function check(browser, prefix) {
   // a problem that names a line marks that line in the editor, and the mark goes with the problem
   await write(expression, "twice(x)\n  ** )");
   await page.locator(".field", { has: field("Expression", page) }).locator(".problems").filter({ hasText: "Problem on line 2" }).waitFor();
-  assert.deepEqual(await here.locator(".code-editor .cm-line").evaluateAll((lines) => lines.map((line) => line.classList.contains("cm-problem-line"))), [false, true]);
+  assert.deepEqual(await here.locator(".code-editor").first().locator(".cm-line").evaluateAll((lines) => lines.map((line) => line.classList.contains("cm-problem-line"))), [false, true]);
   // all of it is selected and replaced, as with Ctrl+A and a paste
   await expression.click();
   await page.keyboard.press("Control+a");

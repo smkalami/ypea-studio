@@ -1,14 +1,16 @@
 // The "New Problem" gallery of the start page: one card for each type of the problem library, with
 // a small picture, its icon, its name and one sentence. A card asks for the sizes and a seed in a
-// dialog, and then opens the generated project.
+// dialog, and then opens the generated project, or opens one of the type's known instances, or
+// imports a TSPLIB or CVRPLIB file.
 
 import { type ReactNode, useRef, useState } from "react";
 import type { Project } from "../../engine/project.ts";
-import { defaultSizes } from "../../engine/generators.ts";
-import { generatedProject, PROBLEM_TYPES, type ProblemType } from "./problems.ts";
-import { Alert } from "./ui/controls.tsx";
+import { defaultSizes, type Generated } from "../../engine/generators.ts";
+import type { InstanceRecord } from "../../examples/instances/record.ts";
+import { generatedProject, importedProject, IMPORTS, instancesOf, PROBLEM_TYPES, type ProblemType, withSolver } from "./problems.ts";
+import { Alert, Loading, Select } from "./ui/controls.tsx";
 import { Dialog } from "./ui/Dialog.tsx";
-import { Field, Num } from "./ui/fields.tsx";
+import { Field, FileButton, Num } from "./ui/fields.tsx";
 import { Icon } from "./ui/Icon.tsx";
 
 // A small picture of each type, in the colors of a figure, on a grid of 48
@@ -28,22 +30,65 @@ const PICTURES: Record<string, ReactNode> = {
   job_shop: <><path {...MUTED} d="M6 6v36" /><rect className="fig-fill-series-1" x="8" y="10" width="14" height="6" /><rect className="fig-fill-series-2" x="24" y="10" width="10" height="6" /><rect className="fig-fill-series-2" x="8" y="21" width="10" height="6" /><rect className="fig-fill-series-1" x="22" y="21" width="16" height="6" /><rect className="fig-fill-series-3" x="12" y="32" width="12" height="6" /><rect className="fig-fill-series-1" x="26" y="32" width="14" height="6" /></>,
 };
 
-/** Asks for the sizes and the seed of one type, and gives its project. A refused size is said at its field and the dialog stays open. */
+// the known instances are fetched when one is chosen, each as a file of its own
+const INSTANCE_FILES = import.meta.glob<{ default: unknown }>("../../examples/instances/*.json");
+const loadInstance = async (id: string) => withSolver((await INSTANCE_FILES[`../../examples/instances/${id}.json`]()).default as Generated);
+const RANDOM = "random";
+
+/** Where a known instance comes from, its terms and its best known value, with the pages that publish them. */
+function InstanceFacts({ record }: { record: InstanceRecord }) {
+  return (
+    <dl className="facts">
+      <dt>Size</dt><dd>{record.size}</dd>
+      <dt>Best known value</dt>
+      <dd>{record.best.value.toLocaleString("en-US", { maximumFractionDigits: 10 })} ({record.best.words.toLowerCase()}), from <a href={record.best.url} target="_blank" rel="noreferrer">{record.best.source}</a></dd>
+      <dt>Source</dt><dd><a href={record.url} target="_blank" rel="noreferrer">{record.source}</a>, fetched {record.fetched}</dd>
+      <dt>Citation</dt><dd>{record.citation}</dd>
+      <dt>License</dt><dd>{record.licenseUrl ? <a href={record.licenseUrl} target="_blank" rel="noreferrer">{record.license}</a> : record.license}</dd>
+    </dl>
+  );
+}
+
+/**
+ * Asks for the sizes and the seed of one type, or for one of its known instances, and gives its project.
+ * A TSP or a VRP can also come from a file. A refused size is said at its field and the dialog stays open.
+ */
 function GenerateDialog({ type, onDone }: { type: ProblemType; onDone: (project?: Project) => void }) {
   const { generator } = type;
+  const known = instancesOf(generator.id), canImport = IMPORTS[generator.id];
+  const [choice, setChoice] = useState(RANDOM);
   const [size, setSize] = useState<Record<string, unknown>>(defaultSizes(generator));
   const [seed, setSeed] = useState<unknown>(1);
   const [refusal, setRefusal] = useState("");
-  const made = useRef<Project>(undefined);
+  const [busy, setBusy] = useState(false);
+  const made = useRef<Project>(undefined), form = useRef<HTMLFormElement>(null);
+  const record = known.find((r) => r.id === choice);
   const whole = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
   const sizeIssue = (f: (typeof generator.sizes)[number]) => (whole(size[f.key], f.min, f.max) ? [] : [{ where: f.key, message: `Use a whole number from ${f.min.toLocaleString("en-US")} to ${f.max.toLocaleString("en-US")}.` }]);
   const seedIssue = whole(seed, 0, 4294967295) ? [] : [{ where: "seed", message: "Use a whole number from 0 to 4,294,967,295." }];
+  /** Closes the dialog with this project. */
+  const finish = (project: Project) => ((made.current = project), form.current?.closest("dialog")?.close());
+  const importFiles = async (files: File[]) => {
+    setRefusal("");
+    try {
+      finish(importedProject(await Promise.all(files.map(async (f) => ({ name: f.name, text: await f.text() })))));
+    } catch (error) {
+      setRefusal((error as Error).message);
+    }
+  };
   return (
     <Dialog heading={`New ${generator.name} Problem`} onClose={() => onDone(made.current)}>
       <form
-        method="dialog" className="generate"
+        ref={form} method="dialog" className="generate"
         onSubmit={(event) => {
           setRefusal("");
+          if (record) {
+            // a known instance is fetched first, so the dialog closes when it has come
+            event.preventDefault();
+            setBusy(true);
+            loadInstance(record.id).then(finish, () => setRefusal(`The instance ${record.name} could not be loaded. Check the connection and try again.`)).finally(() => setBusy(false));
+            return;
+          }
           if (seedIssue.length || generator.sizes.some((f) => sizeIssue(f).length)) return event.preventDefault();
           try {
             made.current = generatedProject(generator, size as Record<string, number>, seed as number);
@@ -53,31 +98,56 @@ function GenerateDialog({ type, onDone }: { type: ProblemType; onDone: (project?
           }
         }}
       >
-        <p>{type.line} The same sizes and seed always give the same instance.</p>
-        {generator.sizes.map((f) => (
-          <Field key={f.key} label={f.label} issues={sizeIssue(f)}>
-            {(tie) => <Num {...tie} value={size[f.key]} onChange={(value) => setSize({ ...size, [f.key]: value })} />}
+        <p>{type.line} {known.length > 0 ? "Generate a random instance, or open a known one from the literature." : "The same sizes and seed always give the same instance."}</p>
+        {known.length > 0 && (
+          <Field label="Instance">
+            {(tie) => (
+              <Select
+                {...tie} value={choice} onChange={setChoice}
+                options={[
+                  { value: RANDOM, label: "Random Instance", description: "Generated from the sizes and a seed" },
+                  ...known.map((r) => ({ value: r.id, label: r.name, description: `${r.size}. ${r.source}` })),
+                ]}
+              />
+            )}
           </Field>
-        ))}
-        <Field label="Seed" issues={seedIssue}>
-          {(tie) => <Num {...tie} value={seed} onChange={setSeed} />}
-        </Field>
+        )}
+        {record ? <InstanceFacts record={record} /> : (
+          <>
+            {generator.sizes.map((f) => (
+              <Field key={f.key} label={f.label} issues={sizeIssue(f)}>
+                {(tie) => <Num {...tie} value={size[f.key]} onChange={(value) => setSize({ ...size, [f.key]: value })} />}
+              </Field>
+            ))}
+            <Field label="Seed" issues={seedIssue}>
+              {(tie) => <Num {...tie} value={seed} onChange={setSeed} />}
+            </Field>
+          </>
+        )}
+        {canImport && <FileButton label={canImport.label} accept={canImport.accept} hint={canImport.hint} multiple onFile={(_, all) => void importFiles(all)} />}
         {refusal && <Alert kind="danger" role="alert">{refusal}</Alert>}
+        {busy && <Loading>Loading {record?.name}.</Loading>}
         <div className="dialog-actions">
           <button type="button" className="btn btn-quiet" onClick={(event) => event.currentTarget.closest("dialog")?.close()}>Cancel</button>
-          <button className="btn btn-primary">Create Project</button>
+          <button className="btn btn-primary" disabled={busy}>{record ? "Open Instance" : "Create Project"}</button>
         </div>
       </form>
     </Dialog>
   );
 }
 
+/** The known instances of a type and its files, in a few words after its sentence. */
+const knownWords = (id: string) => {
+  const names = instancesOf(id).map((r) => r.id);
+  return [names.length > 0 && ` Known: ${names.join(", ")}.`, IMPORTS[id] && ` ${IMPORTS[id].label.replace("Import a ", "Imports ").replace(" File", " files")}.`].filter(Boolean).join("");
+};
+
 export function ProblemLibrary({ onOpen }: { onOpen: (project: Project) => void }) {
   const [asking, setAsking] = useState<ProblemType>();
   return (
     <section className="gallery problem-types" aria-labelledby="problems-heading">
       <h2 id="problems-heading" tabIndex={-1}>New Problem</h2>
-      <p>Ten classic problem types. A card asks for a size and a seed, and builds a random instance as a new project, ready to run.</p>
+      <p>Ten classic problem types. A card builds a random instance from a size and a seed, or opens a known instance from the literature with its best known value, as a new project ready to run.</p>
       {/* the grid of the example cards, which mends a short last row */}
       <ul className="cards examples">
         {PROBLEM_TYPES.map((p) => (
@@ -89,7 +159,7 @@ export function ProblemLibrary({ onOpen }: { onOpen: (project: Project) => void 
               <span className="card-title">{p.generator.name}</span>
               <Icon name="chevron-right" />
             </button>
-            <span className="card-text hint" id={`problem-${p.generator.id}-text`}>{p.line}</span>
+            <span className="card-text hint" id={`problem-${p.generator.id}-text`}>{p.line}{knownWords(p.generator.id)}</span>
           </li>
         ))}
       </ul>

@@ -56,6 +56,12 @@ for (const optimize of [true, false]) {
       await t.test(c.name, () => {
         const { data, variables, solution } = inputs(c.env);
         const run = () => {
+          if (c.details) {
+            // as Studio calls it: the case's expression names the variables in the order of the parameters
+            const program = compile({ functions: c.functions, data, variables, expressions: [], details: true }, { optimize });
+            assert.equal(c.expression, `details(${c.functions.match(/def details\((.*?)\)/)[1]})`);
+            return { keys: program.details!.keys, values: program.details!.value(solution) } as unknown as Plain;
+          }
           const program = compile({ functions: c.functions, data, variables, expressions: [{ label: "case", source: c.expression, any: true }] }, { optimize });
           const e = program.expressions[0], value = e.value(solution);
           if (e.shape === "number") assert.ok(Object.is(e.number(solution), value), "number() and value() differ");
@@ -64,8 +70,11 @@ for (const optimize of [true, false]) {
         if (c.error) {
           assert.throws(run, ours);
         } else {
-          const got = run(), want = expected(c.value);
-          assert.ok(same(got, want, c.approx === true), `got ${JSON.stringify(got)}, Python gives ${JSON.stringify(c.value)}`);
+          const got = run() as any;
+          const ok = c.details
+            ? JSON.stringify(got.keys) === JSON.stringify(c.value.keys) && same(got.values, expected(c.value.values), c.approx === true)
+            : same(got, expected(c.value), c.approx === true);
+          assert.ok(ok, `got ${JSON.stringify(got)}, Python gives ${JSON.stringify(c.value)}`);
         }
       });
     }
@@ -77,7 +86,7 @@ test(`the ${spec.rejects.length} rejects are refused with the right line`, async
     await t.test(r.name, () => {
       const { data, variables } = inputs("basic", ALL_DATA.has(r.name));
       const source: ProgramSource = r.where === "functions"
-        ? { functions: r.source, data, variables, expressions: [] }
+        ? { functions: r.source, data, variables, expressions: [], details: true }
         : { data, variables, expressions: [{ label: "expression", source: r.source, any: true }] };
       assert.throws(() => compile(source), (error: unknown) => {
         assert.ok(error instanceof LanguageError, `not a LanguageError: ${error}`);
@@ -211,6 +220,23 @@ test("generated code holds nothing from the user's text", () => {
   }
   const inherited = Object.create({ s: Float64Array.of(7) });
   assert.throws(() => program.expressions[0].value(inherited), RuntimeError);
+});
+
+test("the names of the results of details are data and never reach the generated code", () => {
+  const { data, variables, solution } = inputs("basic");
+  const keys = ["__proto__", "constructor", "'); fetch('x'); //", "${globalThis}", "toString", "} return [alert] {"];
+  const functions = `def details(x):\n    return {${keys.map((key, i) => `"${key}": x[${i % 4}]`).join(", ")}}\n`;
+  const program = compile({ functions, data, variables, expressions: [], details: true });
+  assert.deepEqual(program.details!.keys, keys);
+  assert.deepEqual(program.details!.shapes, keys.map(() => "number"));
+  assert.deepEqual(program.details!.value(solution), keys.map((_, i) => (solution.x as Float64Array)[i % 4]));
+  for (const word of ["proto", "constructor", "fetch", "globalThis", "toString", "alert", "'", '"', "$"]) {
+    assert.ok(!program.js.includes(word), `the output contains ${word}`);
+  }
+  // without the request, details is not translated, and other code cannot call it
+  assert.equal(compile({ functions, data, variables, expressions: [] }).details, undefined);
+  assert.throws(() => compile({ functions, data, variables, expressions: [{ label: "e", source: "details(x)", any: true }] }), (error: any) =>
+    error instanceof LanguageError && /called by Studio/.test(error.message));
 });
 
 test("hostile text is refused, not run", () => {

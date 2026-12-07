@@ -8,8 +8,10 @@ import assignment from "../../examples/assignment.json" with { type: "json" };
 import benchmark from "../../examples/benchmark.json" with { type: "json" };
 import knapsack from "../../examples/knapsack.json" with { type: "json" };
 import linefit from "../../examples/linefit.json" with { type: "json" };
+import pid from "../../examples/pid.json" with { type: "json" };
 import tsp from "../../examples/tsp.json" with { type: "json" };
-import { ask, checkProject, handleHelp, handleRun, type HelpRequest, locate, type RunMessage, tooLong, type WorkerLike } from "./protocol.ts";
+import vrp from "../../examples/vrp.json" with { type: "json" };
+import { ask, checkProject, forDraw, handleHelp, handleRun, type HelpRequest, locate, type RunMessage, tooLong, type WorkerLike } from "./protocol.ts";
 
 test("every worked example passes the check", () => {
   for (const example of [benchmark, linefit, knapsack, tsp, assignment]) {
@@ -137,6 +139,93 @@ test("a run of a line fit carries the fitted line with its progress and its resu
   };
   assert.ok(collect(linefit).every((m) => m.type !== "error" && m.curve?.length === 12));
   assert.ok(collect(benchmark).every((m) => !("curve" in m)));
+});
+
+test("details: once in the result of a run and in a test, never in progress, and an error in it stops neither (owner decision 55)", () => {
+  const project: any = structuredClone(pid);
+  project.run.budget = 60;
+  const messages: RunMessage[] = [];
+  handleRun({ type: "run", project }, (m) => messages.push(m), 0);
+  const result = messages.at(-1)!;
+  assert.ok(result.type === "result" && result.details && "details" in result.details);
+  assert.deepEqual(result.details.details.map((d) => d.name), ["Overshoot (%)", "Rise time to 90% (s)", "Settling time to within 2% (s)", "ITAE", "Step response, one value every 0.01 s"]);
+  assert.equal((result.details.details[4].value as number[]).length, 2002);
+  assert.ok(messages.slice(0, -1).every((m) => !("details" in m)));
+  // a quiet run of an experiment carries none
+  const quiet: RunMessage[] = [];
+  handleRun({ type: "run", project, quiet: true }, (m) => quiet.push(m), 0);
+  assert.ok(quiet.length === 1 && quiet[0].type === "result" && !("details" in quiet[0]));
+
+  const tested = handleHelp({ type: "test", project, solution: pid.baseline.solution });
+  assert.ok(tested.type === "tested" && tested.details && "details" in tested.details);
+  assert.deepEqual(structuredClone(tested), tested);
+  // a project without details carries nothing
+  const plain = handleHelp({ type: "test", project: linefit, solution: { offset: 1, gain: 2 } });
+  assert.ok(plain.type === "tested" && !("details" in plain));
+
+  // an error while details runs: the run and the test still give their result, with the error and its line in place of the details
+  const failing: any = structuredClone(project);
+  failing.functions += "\ndef unused(a):\n    return a\n";
+  failing.functions = failing.functions.replace("        output[k] = x3\n", "        output[k + 1] = x3\n");
+  const ran: RunMessage[] = [];
+  handleRun({ type: "run", project: failing }, (m) => ran.push(m), 0);
+  const last = ran.at(-1)!;
+  assert.ok(last.type === "result" && last.details && "error" in last.details);
+  assert.match(last.details.error, /out of range/);
+  assert.equal(last.details.field, "details");
+  assert.equal(failing.functions.split("\n")[last.details.line! - 1].trim(), "output[k + 1] = x3");
+  assert.deepEqual(checkProject(failing), []);
+
+  // a problem in the text of details is a problem of the functions, at its line
+  const wrong: any = structuredClone(project);
+  wrong.functions = wrong.functions.replace("\"ITAE\": simulate(kp, ki, kd, 0)", "\"ITAE\": output > 1");
+  const [issue] = checkProject(wrong);
+  assert.equal(issue.where, "functions");
+  assert.match(issue.message, /truth value/);
+  const tried = handleHelp({ type: "test", project: wrong, solution: pid.baseline.solution });
+  assert.ok(tried.type === "tested" && tried.details && "error" in tried.details && /truth value/.test(tried.details.error));
+});
+
+test("try: an expression for one candidate gives a number, a list or a table, or its error with the line (owner decision 55)", () => {
+  const tried = (project: unknown, solution: any, expression: string) => {
+    const reply = handleHelp({ type: "try", project, solution, expression });
+    assert.equal(reply.type, "tried");
+    // the reply crosses to the page, so it must survive a copy
+    assert.deepEqual(structuredClone(reply), reply);
+    return (reply as Extract<typeof reply, { type: "tried" }>).outcome;
+  };
+  const line = linefit.baseline.solution;
+  assert.deepEqual(tried(linefit, line, "offset + gain"), { value: 24, shape: "number" });
+  // a comparison gives a truth value, which counts as 1 or 0
+  assert.deepEqual(tried(linefit, line, "gain > 30"), { value: 0, shape: "number" });
+  const fitted = tried(linefit, line, "offset + gain * voltage");
+  assert.ok("value" in fitted && fitted.shape === "list");
+  assert.deepEqual(fitted.value, linefit.data[0].columns![0].values.map((v: number) => 24 * v));
+  const table = tried(assignment, { task: [0, 1, 2, 3, 4, 5, 6, 7] }, "cost");
+  assert.ok("value" in table && table.shape === "table" && (table.value as number[][]).length === 8);
+  // a partition is shown as its groups
+  assert.deepEqual(tried(vrp, vrp.baseline.solution, "routes"), { value: vrp.baseline.solution.routes, shape: "groups" });
+
+  // text outside the language: the error is in the expression, at its line and column
+  assert.deepEqual(tried(linefit, line, "offset +\n"), { error: "Expected a value here, but found the end of the line.", field: "the expression to try", line: 1, column: 9 });
+  assert.match((tried(linefit, line, "details(offset)") as { error: string }).error, /"details" is not known/);
+  // an error while a function runs names the function and its line in the functions
+  const withHelper: any = { ...structuredClone(linefit), functions: "def at(a):\n    return a[50]\n" };
+  const failed = tried(withHelper, line, "at(voltage)");
+  assert.ok("error" in failed && /out of range/.test(failed.error));
+  assert.deepEqual([failed.field, failed.line], ["at", 2]);
+  // an unfinished objective does not stop it, and a candidate of other variables is refused in words
+  assert.deepEqual(tried({ ...structuredClone(linefit), objective: { sense: "min", source: "" } }, line, "gain"), { value: 24, shape: "number" });
+  assert.match((tried(linefit, { offset: 0 }, "gain") as { error: string }).error, /^This candidate does not fit the variables as they are now: /);
+
+  // the random candidate of Try It is drawn while the objective is unfinished and the functions are wrong, also with several objectives and a reference point
+  const draw = (project: any) => handleHelp({ type: "random", project: forDraw(project), seed: 7 });
+  const unfinished: any = { ...structuredClone(linefit), objective: { sense: "min", source: "" }, functions: "def f(:\n" };
+  assert.deepEqual(draw(unfinished), handleHelp({ type: "random", project: linefit, seed: 7 }));
+  const { objective, ...single }: any = structuredClone(benchmark);
+  const several = { ...single, objectives: [{ name: "f1", sense: "min", source: "" }, { name: "f2", sense: "max", source: "sum(x)" }], ref_point: [1, 2], run: { ...single.run, method: "nsga2", settings: {} } };
+  delete several.reference;
+  assert.equal(draw(several).type, "candidate");
 });
 
 test("an answer in time is passed on, and the worker is ended", async () => {
