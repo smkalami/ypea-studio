@@ -11,8 +11,9 @@
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { withDistances } from "../../engine/distance.ts";
-import type { Project } from "../../engine/project.ts";
-import type { Progress } from "../../engine/run.ts";
+import { objectiveName, objectivesOf, type Project } from "../../engine/project.ts";
+import { checkObjectives, isFrontResult, type Progress } from "../../engine/run.ts";
+import { METHODS } from "../../engine/methods/index.ts";
 import { CandidatePanel, candidateTexts, type Outcome, type Texts } from "./Candidate.tsx";
 import { comparableRun, COMPARISON_VERSION, jobsOf, keptWords, type Plan, plannedWords, poolSize, type StoredComparison } from "./compare.ts";
 import { COMPARE_FORM, ComparePanel, ComparisonPage, NewestRunsChart } from "./Compare.tsx";
@@ -21,7 +22,7 @@ import {
   setupName, show, tidy, withExperiment, withoutExperiment, withUnit,
 } from "./draft.ts";
 import { Drawing } from "./Drawing.tsx";
-import { ExperimentForm, LatestRun, OUTCOME_AFTER, setupChanges, setupOfExperiment, setupOfRun, solverName } from "./Experiment.tsx";
+import { ExperimentForm, LatestRun, OUTCOME_AFTER, runOutcome, runStatus, runValue, setupChanges, setupOfExperiment, setupOfRun, solverName } from "./Experiment.tsx";
 import { Runs } from "./Runs.tsx";
 import { type History, record as recordStep, redo, startHistory, undo } from "./history.ts";
 import { ConstraintsPanel, DataPanel, FunctionsPanel, ObjectivePanel, OverviewPanel, Rows, StaleStored, TYPE_NAMES, VariablesPanel, ViewPanel } from "./Problem.tsx";
@@ -305,7 +306,8 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
     setResults(Object.fromEntries([...runs].reverse().filter((r) => r.experiment !== DETACHED).map((r) => [r.experiment, r])));
     setKept(runs.map((r) => ({
       experiment: r.experiment, number: r.number!, problem: problemOf(r.project),
-      found: outcomeOf(r.result.best) === "found", objective: r.result.best.objective, unit: r.project.objective.unit,
+      // a run of several objectives has no one best value, so it is never the best kept run
+      found: !isFrontResult(r.result) && outcomeOf(r.result.best) === "found", objective: isFrontResult(r.result) ? NaN : r.result.best.objective, unit: objectivesOf(r.project)[0]?.unit,
     })));
   }, (error) => (setAll([]), setLoadFailure(`The stored results could not be read. ${messageOf(error)}`))), [record.id]);
   useEffect(() => {
@@ -418,7 +420,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
     },
     { key: "data", label: NAMES.data, icon: ICONS.data, count: (project.data ?? []).length, children: (project.data ?? []).map((t, i) => ({ key: `data.${i}`, label: t.name || `Table ${i}`, icon: "table" })) },
     { key: "functions", label: NAMES.functions, icon: ICONS.functions },
-    { key: "objective", label: NAMES.objective, icon: ICONS.objective },
+    { key: "objective", label: project.objectives ? "Objectives" : NAMES.objective, icon: ICONS.objective, ...(project.objectives && { count: project.objectives.length }) },
     {
       key: "constraints", label: NAMES.constraints, icon: ICONS.constraints, count: off ? `${(project.constraints ?? []).length}, ${off} off` : (project.constraints ?? []).length,
       children: (project.constraints ?? []).map((c, i) => ({ key: `constraint.${i}`, label: c.name || `Constraint ${i}`, icon: "scale" })),
@@ -570,6 +572,10 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
   const compare = (plan: Plan) => {
     const blocking = plan.project.variables.length === 0 ? EMPTY : known.find((i) => !i.where.startsWith(EXPERIMENT));
     if ((project === checked || blocking === EMPTY) && blocking) return setCompareEnded({ failed: true, text: `This project cannot run yet. ${blocking.message}` });
+    // a solver that does not fit the number of objectives would stop the whole experiment, so it is named first
+    const nObj = objectivesOf(plan.project).length;
+    const misfit = plan.experiments.find((e) => { try { checkObjectives(METHODS[e.setup.method], nObj); return false; } catch { return true; } });
+    if (misfit) return setCompareEnded({ failed: true, text: `${misfit.name} cannot take part: its algorithm ${nObj > 1 ? "solves one objective, and this project has several" : "solves several objectives, and this project has one"}. Leave it out of the experiment.` });
     const jobs = jobsOf(plan), slots = plan.experiments.map(() => [] as ReturnType<typeof comparableRun>[]);
     let done = 0;
     const end = (ended: { failed: boolean; text: string }) => {
@@ -675,8 +681,8 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
       id: shown.id, name: shown.name, run,
       other: run.state !== "idle" && run.id !== shown.id ? experiments.find((e) => e.id === run.id)?.name : undefined,
       result: newestRun && {
-        status: OUTCOME_WORDS[outcomeOf(newestRun.result.best)], outcome: outcomeOf(newestRun.result.best),
-        objective: withUnit(newestRun.result.best.objective, newestRun.project.objective.unit), stale: stale(newestRun, shown),
+        status: runStatus(newestRun.result), outcome: runOutcome(newestRun.result),
+        objective: isFrontResult(newestRun.result) ? "" : withUnit(newestRun.result.best.objective, objectivesOf(newestRun.project)[0]?.unit), stale: stale(newestRun, shown),
       },
       blocked,
     });
@@ -895,7 +901,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
           <div className="run-info">
             {/* What the page speaks of: the plan of the form on Comparisons, what a kept comparison ran (from its own record), or else the solver of the page or of the last run */}
             <p className="setup">
-              {page === "comparisons" ? <><strong>New experiment</strong>: {plannedWords(experiments, compareForm)}</>
+              {page === "comparisons" ? <><strong>New experiment</strong>: {plannedWords(experiments, { ...compareForm, reference: compareForm.reference && !project.objectives })}</>
                 : comparisonShown ? <><strong>Experiment {comparisonShown.number}</strong>: {keptWords(comparisonShown)}</>
                 : !comparisonPage && <><strong>{shown.name}</strong>: {solverName(shown.method)}, {Number.isFinite(shown.budget) ? count(shown.budget) : String(shown.budget)} evaluations, seed {String(shown.seed)}</>}
             </p>
@@ -910,8 +916,8 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
                 <p className="progress">
                   <progress aria-label="Evaluations used" max={run.progress.evaluations.budget} value={run.progress.evaluations.used} />
                   <span>
-                    {count(run.progress.evaluations.used)} of {count(run.progress.evaluations.budget)} evaluations. Best objective
-                    so far: {withUnit(run.progress.best.objective, run.snapshot.objective.unit)}
+                    {count(run.progress.evaluations.used)} of {count(run.progress.evaluations.budget)} evaluations.{" "}
+                    {run.progress.best ? <>Best objective so far: {withUnit(run.progress.best.objective, objectivesOf(run.snapshot)[0]?.unit)}</> : <>Front so far: {count(run.progress.front?.size ?? 0)} solutions</>}
                   </span>
                 </p>
               )}
@@ -968,7 +974,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
               <h4 id="latest-heading">Latest Results</h4>
               {(() => {
                 // the best of every kept run that is a result of the problem as it is now, whatever its setup (S8.4)
-                const problem = problemOf(project), max = project.objective.sense === "max";
+                const problem = problemOf(project), max = objectivesOf(project)[0]?.sense === "max";
                 const best = kept.filter((r) => r.found && experiments.some((e) => e.id === r.experiment) && r.problem === problem)
                   .reduce<Kept | undefined>((a, r) => (!a || (max ? r.objective > a.objective : r.objective < a.objective) ? r : a), undefined);
                 if (!best) return null;
@@ -987,13 +993,14 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
                 <Rows
                   label="The newest run of each solver, one per row" head={["Solver", "Newest run", "Objective", "Against the baseline"]} numbers={["Objective"]}
                   rows={experiments.filter((e) => results[e.id]).map((e) => {
-                    const stored = results[e.id], best = stored.result.best, unit = stored.project.objective.unit;
+                    const stored = results[e.id], result = stored.result, best = isFrontResult(result) ? undefined : result.best;
+                    const { unit, sense } = objectivesOf(stored.project)[0] ?? {};
                     return {
                       key: e.id, name: e.name || "Unnamed", label: `Open ${e.name || "Unnamed"}, ${stored.number ? `run ${stored.number}` : "its result"}`, open: () => go(pageOfRun(stored)),
                       cells: [
                         `${stored.number ? `Run ${stored.number}` : "Not stored"}${stale(stored, e) ? ` (${changeOf(stored) ?? "changed since"})` : ""}`,
-                        `${withUnit(best.objective, unit)}${OUTCOME_AFTER[outcomeOf(best)]}`,
-                        stored.result.baseline ? difference(best.objective, stored.result.baseline, stored.project.objective.sense, best.feasible, unit) : "No baseline",
+                        runValue(stored),
+                        best && !isFrontResult(result) && result.baseline ? difference(best.objective, result.baseline, sense!, best.feasible, unit) : best ? "No baseline" : "",
                       ],
                     };
                   })}
@@ -1020,7 +1027,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
                     cells: [
                       solverName(e.method), count((all ?? []).filter((r) => r.experiment === e.id).length),
                       stored ? `${stored.number ? `Run ${stored.number}` : "Not stored"}${stale(stored, e) ? ` (${changeOf(stored) ?? "changed since"})` : ""}` : "None yet",
-                      stored ? `${withUnit(stored.result.best.objective, stored.project.objective.unit)}${OUTCOME_AFTER[outcomeOf(stored.result.best)]}` : "",
+                      stored ? runValue(stored) : "",
                     ],
                     // the run of this row, not the newest run of another (owner feedback F32)
                     actions: stored && <button type="button" className="btn btn-quiet btn-compact" aria-label={`Show the result of ${e.name}`} onClick={() => go(pageOfRun(stored))}>Show the result<Icon name="chevron-right" /></button>,
@@ -1030,8 +1037,10 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
               <p><button type="button" className="btn btn-secondary" onClick={() => addExperiment()}><Icon name="plus" />Add Solver</button></p>
               {(() => {
                 // the series of a solver is its place in the list, as on the page of an experiment (decision 30)
-                const current = experiments.flatMap((e, series) => (results[e.id] && !stale(results[e.id], e) ? [{ name: e.name || "Unnamed", series, result: results[e.id].result }] : []));
-                return <NewestRunsChart runs={current} unit={project.objective.unit} left={experiments.length - current.length} />;
+                // runs of one objective only: a front has no best value to draw over evaluations
+                const current = experiments.flatMap((e, series) => { const r = results[e.id]?.result; return r && !isFrontResult(r) && !stale(results[e.id], e) ? [{ name: e.name || "Unnamed", series, result: r }] : []; });
+                if (objectivesOf(project).length > 1) return null;
+                return <NewestRunsChart runs={current} unit={objectivesOf(project)[0]?.unit} left={experiments.length - current.length} />;
               })()}
             </section>
           )}
@@ -1046,7 +1055,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
                     key: String(r.number), name: runLabel(r), label: `Open ${runLabel(r)}`, open: () => go(`run.${r.number}`),
                     cells: [
                       solverName(r.result.method), dateText(r.finished) ?? "",
-                      `${withUnit(r.result.best.objective, r.project.objective.unit)}${OUTCOME_AFTER[outcomeOf(r.result.best)]}`,
+                      runValue(r),
                       // in words, so that the change is told without the color of the mark
                       [sentence(changeOf(r) ?? "no change"), r.pinned ? "pinned" : ""].filter(Boolean).join(", "),
                     ],
@@ -1088,8 +1097,9 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
                   <div className="live">
                     <h4>Best Solution So Far</h4>
                     {!run.progress && <Loading>Starting the run.</Loading>}
-                    {run.progress && <Drawing project={run.snapshot} solution={run.progress.best.solution} curve={run.curve} />}
-                    {run.progress && !run.snapshot.view && (
+                    {run.progress?.best && <Drawing project={run.snapshot} solution={run.progress.best.solution} curve={run.curve} />}
+                    {run.progress?.front && <p>The front holds {count(run.progress.front.size)} solutions so far.</p>}
+                    {run.progress?.best && !run.snapshot.view && (
                       <p className="code solution-text">{Object.entries(run.progress.best.solution).map(([name, value]) => `${name} = ${show(value)}`).join("; ").slice(0, 400)}</p>
                     )}
                   </div>
@@ -1105,7 +1115,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
                       key: String(r.number), name: `Run ${r.number}`, label: `Open Run ${r.number}`, open: () => go(`run.${r.number}`),
                       cells: [
                         solverName(r.result.method), dateText(r.finished) ?? "",
-                        `${withUnit(r.result.best.objective, r.project.objective.unit)}${OUTCOME_AFTER[outcomeOf(r.result.best)]}`,
+                        runValue(r),
                         [sentence(changeOf(r) ?? "no change"), r.pinned ? "pinned" : ""].filter(Boolean).join(", "),
                       ],
                     }))}
@@ -1136,6 +1146,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
                 onRerun={running || !solver || solverChanges(runShown, solver).length > 0 ? undefined : () => (setSaid(""), rerun(solver))}
                 onDeleted={() => void refreshRuns().then(() => go(solver ? EXPERIMENT + solver.id : "runs"))}
                 onPinned={() => void refreshRuns()}
+                onCandidate={(solution) => (setTexts(candidateTexts(solution)), setOutcome(undefined), go("candidate"))}
                 downloads={(stored) => <ResultDownloads help={help} stored={stored} name={nameOfRun(stored)} comparison={newest} onMore={() => (solver && setShared(solver.id), go("share"))} />}
               />
             );
@@ -1158,14 +1169,14 @@ function holdsOf(key: string, project: Project, setups: number, runs: number, co
   const data = project.data ?? [];
   const kinds = ([["columns", "table"], ["matrix", "matrix", "matrices"], ["vector", "vector"], ["number", "number"]] as const)
     .map(([kind, one, many]) => [data.filter((t) => t.kind === kind).length, one, many] as const).filter(([n]) => n > 0);
-  const source = project.objective.source.trim();
+  const source = project.objective?.source.trim() ?? "";
   const said: Record<string, ReactNode> = {
     // each variable by its name and its type
     variables: project.variables.length ? some(project.variables.map((v) => `${v.name} (${TYPE_NAMES[v.type] ?? v.type})`)) : "None yet. Add one first.",
     data: kinds.length ? kinds.map(([n, one, many]) => plural(n, one, many)).join(", ") : "None",
     functions: plural(functions, "function"),
     // the objective as it is written, cut when it is long
-    objective: <>{project.objective.sense === "max" ? "Maximize" : "Minimize"}{source ? <> <code>{source.length > 80 ? `${source.slice(0, 80)}...` : source}</code></> : ", not written yet"}</>,
+    objective: project.objectives ? some(project.objectives.map((o, k) => `${o.sense === "max" ? "maximize" : "minimize"} ${objectiveName(o, k)}`)) : <>{project.objective?.sense === "max" ? "Maximize" : "Minimize"}{source ? <> <code>{source.length > 80 ? `${source.slice(0, 80)}...` : source}</code></> : ", not written yet"}</>,
     constraints: plural((project.constraints ?? []).length, "constraint"),
     view: project.view ? "A drawing of the solution" : "None",
     candidate: project.baseline || project.reference ? "Optional. A baseline or reference is stored" : "Optional. Try values by hand before a run",

@@ -154,6 +154,7 @@ export const antSystem: Method = {
   id: "as",
   name: "Ant System",
   ypea: "AntSystem",
+  autoPopSize: true,
   ...base,
   params: {
     ...colonyParams(5, 0.5, null),
@@ -191,6 +192,7 @@ export const antColonySystem: Method = {
   id: "acs",
   name: "Ant Colony System",
   ypea: "AntColonySystem",
+  autoPopSize: true,
   ...base,
   params: {
     ...colonyParams(2, 0.1, 10),
@@ -221,6 +223,7 @@ export const maxMinAntSystem: Method = {
   id: "mmas",
   name: "MAX-MIN Ant System",
   ypea: "MaxMinAntSystem",
+  autoPopSize: true,
   ...base,
   params: {
     ...colonyParams(2, 0.02, null),

@@ -26,7 +26,8 @@
 //      where more than half of the feasible runs have a feasible candidate.
 // The curve at the last checkpoint equals the numbers of the table, and each line only improves.
 
-import type { Project } from "./project.ts";
+import { derivedRefPoint, type FrontIndicators, frontIndicators, indicatorBasis } from "./indicators.ts";
+import { objectivesOf, type Project } from "./project.ts";
 import { deriveSeed } from "./rng.ts";
 
 /** How many times an experiment is run for a comparison, unless the user chooses otherwise. */
@@ -43,6 +44,17 @@ export interface ComparableRun {
   settings: Record<string, unknown>;
   /** The objective value of the project's reference solution, as the run computed it, when the project has one. Kept since 2026-12-06. */
   reference?: { objective: number | null };
+  /**
+   * Several objectives (kept since 2026-12-07): the final front's values and violations, and the hypervolume and IGD
+   * of the front at each checkpoint of `history.nfe`, measured against the project's own basis (null where it gives
+   * none). Such a run has no best objective value: its `best.objective` is null, and `best.feasible` says whether
+   * its front holds a feasible solution.
+   */
+  front?: {
+    objectives: number[][]; violations: number[]; hypervolume: (number | null)[]; igd: (number | null)[]; size: number[];
+    /** The indicators of the final front that the run measured against the project's basis, kept so that they are not computed again. */
+    indicators?: FrontIndicators | null;
+  };
 }
 
 /** A run that the numbers count: feasible at the end, with a finite objective value. A stored run may hold null. */
@@ -175,7 +187,8 @@ export function checkComparable(experiments: ExperimentRuns[]): string[] {
 export function summarize(experiments: ExperimentRuns[]): Comparison {
   const problems = checkComparable(experiments);
   if (problems.length > 0) throw new Error(`These runs cannot be compared. ${problems.join(" ")}`);
-  const { objective, run } = experiments[0].project;
+  // experiments compare runs of one objective (several objectives come in a later version)
+  const { run } = experiments[0].project, objective = objectivesOf(experiments[0].project)[0];
   const sign = objective.sense === "min" ? 1 : -1, worst = sign * Infinity;
   const finite = (v: number) => (Number.isFinite(v) ? v : null);
 
@@ -205,6 +218,112 @@ export function summarize(experiments: ExperimentRuns[]): Comparison {
           objective: { median: quantile(finals, 0.5), q1: quantile(finals, 0.25), q3: quantile(finals, 0.75), best: sign > 0 ? finals[0] : finals.at(-1)! },
         }),
         curve: { nfe, feasibleRuns: nfe.map((n) => starts.filter((s) => n >= s).length), median: at(0.5), q1: at(0.25), q3: at(0.75) },
+      };
+    }),
+  };
+}
+
+/**
+ * The indicators of an experiment of several objectives, each compared like the objective of one: hypervolume
+ * (larger is better, for 2 and 3 objectives), IGD and GD+ (smaller is better, with a true front), spacing (smaller is
+ * better) and the size of the front, which has no better direction. `sense` is the direction that is better, and
+ * null for the size, which gets no statistical test.
+ */
+export const FRONT_INDICATORS = [
+  { key: "hypervolume", name: "Hypervolume", sense: "max" },
+  { key: "igd", name: "IGD", sense: "min" },
+  { key: "gdPlus", name: "GD+", sense: "min" },
+  { key: "spacing", name: "Spacing", sense: "min" },
+  { key: "size", name: "Front size", sense: null },
+] as const;
+export type FrontIndicatorKey = (typeof FRONT_INDICATORS)[number]["key"];
+
+export interface FrontComparison {
+  /** The hypervolume's reference point in the objectives' own senses and units, and whether it was derived from the runs. */
+  refPoint: number[] | null;
+  derived: boolean;
+  /** Whether a true front is known, so that IGD and GD+ are measured. */
+  trueFront: boolean;
+  objectives: number;
+  /** One summary for each indicator that is measured, in the order of FRONT_INDICATORS. */
+  indicators: { key: FrontIndicatorKey; name: string; sense: "min" | "max" | null; comparison: Comparison }[];
+  /** The value of each indicator for each run, by experiment and run, null where it is not defined. */
+  perRun: Record<FrontIndicatorKey, (number | null)[][]>;
+}
+
+/**
+ * The summary of an experiment of several objectives. Every run is measured against one basis: the project's true
+ * front or reference point, or else one reference point derived from the final fronts of all runs together, so the
+ * runs stay comparable (owner, 2026-12-07). A run counts for an indicator only where it is defined: a front with a
+ * feasible solution for every indicator but the size, and with two of them for spacing. The curves are of the
+ * hypervolume (two objectives, and not with a derived point, which the runs did not know), of IGD, and of the size.
+ */
+export function summarizeFronts(experiments: ExperimentRuns[]): FrontComparison {
+  const problems = checkComparable(experiments);
+  if (problems.length > 0) throw new Error(`These runs cannot be compared. ${problems.join(" ")}`);
+  const project = experiments[0].project, objectives = objectivesOf(project), m = objectives.length;
+  const signs = objectives.map((o) => (o.sense === "min" ? 1 : -1));
+  const fronts = experiments.flatMap((e) => e.results.map((r) => r.front ?? { objectives: [], violations: [] }));
+  const given = project.reference?.front || project.ref_point;
+  const refPoint = project.ref_point ?? (given ? null : derivedRefPoint(signs, fronts));
+  const basis = indicatorBasis(signs, project.reference?.front, refPoint ?? undefined);
+  const perRun = Object.fromEntries(FRONT_INDICATORS.map(({ key }) => [key, experiments.map(() => [] as (number | null)[])])) as FrontComparison["perRun"];
+  experiments.forEach((e, n) => e.results.forEach((r) => {
+    const f = r.front ?? { objectives: [], violations: [] };
+    // the run measured itself against the project's basis already, so only a point derived from all runs needs new work
+    const at = basis && (r.front?.indicators && given ? r.front.indicators : frontIndicators(basis, f.objectives, f.violations));
+    const defined = (v: number | null | undefined, least = 1) => (at && at.points >= least && typeof v === "number" && Number.isFinite(v) ? v : null);
+    perRun.hypervolume[n].push(m <= 3 ? defined(at?.hypervolume) : null);
+    perRun.igd[n].push(defined(at?.igd));
+    perRun.gdPlus[n].push(defined(at?.gdPlus));
+    perRun.spacing[n].push(defined(at?.spacing, 2));
+    perRun.size[n].push(f.objectives.length);
+  }));
+  const measured = (key: FrontIndicatorKey) => key === "hypervolume" ? m <= 3 && basis !== null : key === "igd" || key === "gdPlus" ? Boolean(project.reference?.front) : true;
+  const curveOf = (key: FrontIndicatorKey, r: ComparableRun): (number | null)[] | undefined =>
+    key === "hypervolume" ? (refPoint && !project.ref_point ? undefined : r.front?.hypervolume) : key === "igd" ? r.front?.igd : key === "size" ? r.front?.size : undefined;
+  const { budget } = project.run;
+  return {
+    // above 3 objectives there is no hypervolume, so no reference point to speak of (the basis still measures spacing)
+    refPoint: basis && m <= 3 ? basis.refPoint.map((x, k) => signs[k] * x) : null,
+    derived: m <= 3 && Boolean(refPoint && !project.ref_point),
+    trueFront: Boolean(project.reference?.front),
+    objectives: m,
+    perRun,
+    indicators: FRONT_INDICATORS.filter(({ key }) => measured(key)).map(({ key, name, sense }) => {
+      const better = sense ?? "max";
+      return {
+        key, name, sense,
+        comparison: {
+          sense: better,
+          budget,
+          experiments: experiments.map((e, n) => {
+            const values = perRun[key][n], finals = ascending(values.filter((v): v is number => v !== null));
+            const used = e.results.map((r) => r.evaluations.used), nfe = [...e.results[0].history.nfe];
+            // a curve only where every run recorded one; before its front has a feasible solution a run counts as the worst value
+            const curves = e.results.map((r) => curveOf(key, r));
+            const whole = curves.every((c) => c && c.length === nfe.length);
+            const worst = better === "min" ? Infinity : -Infinity;
+            const points = whole ? nfe.map((_, k) => ascending(curves.map((c) => (typeof c![k] === "number" ? c![k] as number : worst)))) : [];
+            const at = (p: number) => points.map((sorted) => { const q = quantile(sorted, p); return Number.isFinite(q) ? q : null; });
+            return {
+              name: e.name,
+              method: e.project.run.method,
+              runs: e.results.length,
+              feasibleRuns: e.results.filter((r) => r.best.feasible).length,
+              // here: the runs for which the indicator is not defined
+              notFinite: values.length - finals.length,
+              values: finals,
+              evaluations: { budget, usedMin: Math.min(...used), usedMax: Math.max(...used) },
+              ...(finals.length > 0 && {
+                objective: { median: quantile(finals, 0.5), q1: quantile(finals, 0.25), q3: quantile(finals, 0.75), best: better === "min" ? finals[0] : finals.at(-1)! },
+              }),
+              curve: whole
+                ? { nfe, feasibleRuns: nfe.map((_, k) => curves.filter((c) => typeof c![k] === "number").length), median: at(0.5), q1: at(0.25), q3: at(0.75) }
+                : { nfe: [], feasibleRuns: [], median: [], q1: [], q3: [] },
+            };
+          }),
+        },
       };
     }),
   };

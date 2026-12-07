@@ -1,0 +1,344 @@
+{
+ "runs": [
+  {
+   "name": "mopso_zdt1_exact",
+   "ypea": {
+    "class": "MOPSO",
+    "kwargs": {
+     "pop_size": 20,
+     "mutation_decay": 5
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "MOPSO parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": 0,
+      "ub": 1
+     }
+    ],
+    "objectives": [
+     {
+      "name": "f1",
+      "sense": "min",
+      "source": "x[0]"
+     },
+     {
+      "name": "f2",
+      "sense": "min",
+      "source": "zdt1_f2(x)"
+     }
+    ],
+    "run": {
+     "method": "mopso",
+     "settings": {
+      "pop_size": 20,
+      "mutation_decay": 5
+     },
+     "budget": 2000,
+     "seed": 3
+    },
+    "functions": "def zdt1_f2(x):\n    g = 1 + 9 * ops.sum(x[1:]) / (len(x) - 1)\n    return g * (1 - ops.sqrt(x[0] / g))\n"
+   }
+  },
+  {
+   "name": "mopso_zdt1_small_repository",
+   "ypea": {
+    "class": "MOPSO",
+    "kwargs": {
+     "pop_size": 21,
+     "repository_size": 8,
+     "divisions": 4,
+     "mutation_decay": 0,
+     "max_archive": 15
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "MOPSO parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": 0,
+      "ub": 1
+     }
+    ],
+    "objectives": [
+     {
+      "name": "f1",
+      "sense": "min",
+      "source": "x[0]"
+     },
+     {
+      "name": "f2",
+      "sense": "min",
+      "source": "zdt1_f2(x)"
+     }
+    ],
+    "run": {
+     "method": "mopso",
+     "settings": {
+      "pop_size": 21,
+      "repository_size": 8,
+      "divisions": 4,
+      "mutation_decay": 0,
+      "max_archive": 15
+     },
+     "budget": 1495,
+     "seed": 5
+    },
+    "functions": "def zdt1_f2(x):\n    g = 1 + 9 * ops.sum(x[1:]) / (len(x) - 1)\n    return g * (1 - ops.sqrt(x[0] / g))\n"
+   }
+  },
+  {
+   "name": "mopso_bnh_constrained",
+   "ypea": {
+    "class": "MOPSO",
+    "kwargs": {
+     "pop_size": 24,
+     "mutation_decay": 5
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "MOPSO parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 5
+     },
+     {
+      "name": "y",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 3
+     }
+    ],
+    "objectives": [
+     {
+      "name": "f1",
+      "sense": "min",
+      "source": "4 * x * x + 4 * y * y",
+      "unit": "kg"
+     },
+     {
+      "name": "f2",
+      "sense": "max",
+      "source": "-((x - 5) * (x - 5) + (y - 5) * (y - 5))"
+     }
+    ],
+    "run": {
+     "method": "mopso",
+     "settings": {
+      "pop_size": 24,
+      "mutation_decay": 5
+     },
+     "budget": 2400,
+     "seed": 17
+    },
+    "constraints": [
+     {
+      "name": "c1",
+      "left": "(x - 5) * (x - 5) + y * y",
+      "op": "<=",
+      "right": "25"
+     },
+     {
+      "name": "c2",
+      "left": "(x - 8) * (x - 8) + (y + 3) * (y + 3)",
+      "op": ">=",
+      "right": "7.7"
+     }
+    ]
+   },
+   "scales": [
+    20.0,
+    60.0
+   ]
+  },
+  {
+   "name": "mopso_three",
+   "ypea": {
+    "class": "MOPSO",
+    "kwargs": {
+     "pop_size": 40,
+     "repository_size": 30,
+     "mutation_decay": 5
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "MOPSO parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       7
+      ],
+      "lb": 0,
+      "ub": 1
+     }
+    ],
+    "objectives": [
+     {
+      "name": "f1",
+      "sense": "min",
+      "source": "(1 + g(x)) * x[0] * x[1]"
+     },
+     {
+      "name": "f2",
+      "sense": "min",
+      "source": "(1 + g(x)) * x[0] * (1 - x[1])"
+     },
+     {
+      "name": "f3",
+      "sense": "min",
+      "source": "(1 + g(x)) * (1 - x[0])"
+     }
+    ],
+    "run": {
+     "method": "mopso",
+     "settings": {
+      "pop_size": 40,
+      "repository_size": 30,
+      "mutation_decay": 5
+     },
+     "budget": 3000,
+     "seed": 23
+    },
+    "functions": "def g(x):\n    total = 0\n    for i in range(2, len(x)):\n        d = x[i] - 0.5\n        total += d * d\n    return total\n"
+   }
+  },
+  {
+   "name": "mopso_x0",
+   "ypea": {
+    "class": "MOPSO",
+    "kwargs": {
+     "pop_size": 20,
+     "mutation_decay": 5
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "MOPSO parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": 0,
+      "ub": 1
+     }
+    ],
+    "objectives": [
+     {
+      "name": "f1",
+      "sense": "min",
+      "source": "x[0]"
+     },
+     {
+      "name": "f2",
+      "sense": "min",
+      "source": "zdt1_f2(x)"
+     }
+    ],
+    "run": {
+     "method": "mopso",
+     "settings": {
+      "pop_size": 20,
+      "mutation_decay": 5,
+      "x0": "baseline"
+     },
+     "budget": 1000,
+     "seed": 29
+    },
+    "functions": "def zdt1_f2(x):\n    g = 1 + 9 * ops.sum(x[1:]) / (len(x) - 1)\n    return g * (1 - ops.sqrt(x[0] / g))\n",
+    "baseline": {
+     "label": "Today",
+     "solution": {
+      "x": [
+       0.5,
+       0.1,
+       0.2,
+       0.0,
+       0.3,
+       0.0,
+       0.1,
+       0.0,
+       0.05,
+       0.0
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "mopso_zdt1_defaults",
+   "ypea": {
+    "class": "MOPSO",
+    "kwargs": {
+     "pop_size": 30
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "MOPSO parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": 0,
+      "ub": 1
+     }
+    ],
+    "objectives": [
+     {
+      "name": "f1",
+      "sense": "min",
+      "source": "x[0]"
+     },
+     {
+      "name": "f2",
+      "sense": "min",
+      "source": "zdt1_f2(x)"
+     }
+    ],
+    "run": {
+     "method": "mopso",
+     "settings": {
+      "pop_size": 30
+     },
+     "budget": 3000,
+     "seed": 11
+    },
+    "functions": "def zdt1_f2(x):\n    g = 1 + 9 * ops.sum(x[1:]) / (len(x) - 1)\n    return g * (1 - ops.sqrt(x[0] / g))\n"
+   }
+  }
+ ]
+}

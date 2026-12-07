@@ -9,10 +9,10 @@
 
 import { gap, measure, type Op } from "../engine/constraints.ts";
 import { METHODS } from "../engine/methods/index.ts";
-import type { DataTable, PlainSolution, Project } from "../engine/project.ts";
-import type { RunResult } from "../engine/run.ts";
-import { type DescribedComparison, gapToReference, SPREAD_NOISE } from "./data.ts";
-import { comparisonCharts, historyChart, problemDrawing } from "./report-drawings.ts";
+import { type DataTable, objectiveName, objectivesOf, type PlainSolution, type Project } from "../engine/project.ts";
+import { type FrontResult, isFrontResult, type RunResult as AnyResult, type SingleResult as RunResult } from "../engine/run.ts";
+import { type DescribedComparison, type DescribedFronts, gapToReference, refPointWords, SPREAD_NOISE } from "./data.ts";
+import { comparisonCharts, frontCharts, historyChart, problemDrawing } from "./report-drawings.ts";
 import { count, dateText, html, type Markup, show, withUnit } from "./report-html.ts";
 import { settingName } from "./setting-names.ts";
 import { METHOD_WORDS, P_VALUE_WORDS, TEST_NAME, testsOf } from "./stats.ts";
@@ -20,7 +20,8 @@ import { METHOD_WORDS, P_VALUE_WORDS, TEST_NAME, testsOf } from "./stats.ts";
 export interface ReportInput {
   /** The definition that the run used, with the experiment as its `run`. */
   project: Project;
-  result: RunResult;
+  /** The run: of one objective, or of several with its front. */
+  result: AnyResult;
   /** When the run finished: milliseconds since 1970, a date, or text that `Date` reads. Shown in local time. */
   finished?: number | string | Date;
   /** The name of the experiment. Without it, the name in the project's `run` is used. */
@@ -257,14 +258,51 @@ function solutionText(label: string | undefined, solution: PlainSolution | undef
 /** A p-value in words: four significant digits, or below 1e-16 as such, or why there is none. */
 const pText = (p: number) => (Number.isNaN(p) ? "Not defined: every value is the same" : p < 1e-16 ? "below 1e-16" : show(Number(p.toPrecision(4))));
 
-function comparisonSection(comparison: DescribedComparison, charts: ReportInput["charts"] = {}): Markup {
+/**
+ * An indicator of a front, when the section is of one: its name, the sentence that says what it measures and which
+ * direction is better, and whether it is tested (the size of a front has no better direction).
+ */
+interface IndicatorAbout { name: string; words: string; tested: boolean; id: string }
+
+function comparisonSection(comparison: DescribedComparison, charts: ReportInput["charts"] = {}, about?: IndicatorAbout): Markup {
   const unit = comparison.unit, runs = comparison.experiments.map((e) => e.runs), same = runs.every((n) => n === runs[0]);
   // the unit is said once, in the heading of each column of values. The columns are those of the table in the app.
   const inUnit = (name: string) => (unit ? `${name} (${unit})` : name);
   const reference = comparison.reference;
   const head = ["Best", "Median", "Mean", "Standard deviation", "Worst", "First to third quartile", ...(reference !== undefined ? ["Gap to reference"] : [])];
   const notFinite = comparison.experiments.reduce((a, e) => a + e.notFinite, 0);
-  const { best, tests } = testsOf(comparison);
+  const { best, tests } = about && !about.tested ? { best: undefined, tests: [] } : testsOf(comparison);
+  const blank = about && !about.tested;
+  if (about) return html`<section>
+<h2>${about.name}</h2>
+<p>${about.words}</p>
+<table>
+<caption>The values are over the runs for which ${about.name} is defined.</caption>
+<thead><tr><th scope="col">Solver</th><th scope="col">Algorithm</th><th scope="col" class="num">Feasible runs</th><th scope="col" class="num">Counted runs</th>${head.map((name) => html`<th scope="col" class="num">${name}</th>`)}</tr></thead>
+<tbody>${comparison.experiments.map((e) => html`<tr>
+<th scope="row">${e.name}</th>
+<td>${solverName(e.method)}</td>
+<td class="num">${e.feasibleRuns} of ${e.runs}</td>
+<td class="num">${e.values.length} of ${e.runs}</td>
+${e.objective
+    ? html`<td class="num">${blank ? "" : show(e.objective.best)}</td><td class="num">${show(e.objective.median)}</td>${e.spread
+      ? html`<td class="num">${show(e.spread.mean)}</td><td class="num">${e.spread.sd === undefined ? "One run" : show(e.spread.sd)}</td><td class="num">${blank ? "" : show(e.spread.worst)}</td>`
+      : html`<td colspan="3">Not recorded</td>`}<td class="num">${show(e.objective.q1)} to ${show(e.objective.q3)}</td>`
+    : html`<td colspan="${head.length}">No numbers, because the indicator is defined for no run</td>`}
+</tr>`)}</tbody>
+</table>
+<h3>Charts of ${about.name}</h3>
+${comparisonCharts(comparison, `comparison-chart-${about.id}`, { ...charts, what: about.name })}
+${best !== undefined && comparison.experiments.length > 1 && html`<h3>Statistical tests of ${about.name}</h3>
+<p>Each solver is tested against ${comparison.experiments[best].name}, the solver with the best median, over the counted runs, with the ${TEST_NAME}.</p>
+<table>
+<thead><tr><th scope="col">Solver</th><th scope="col" class="num">Counted runs</th><th scope="col" class="num">U</th><th scope="col" class="num">p-value</th><th scope="col">Method</th></tr></thead>
+<tbody>${comparison.experiments.map((e, i) => html`<tr><th scope="row">${e.name}</th><td class="num">${e.values.length}</td>${i === best
+    ? html`<td colspan="3">The solver that the others are tested against</td>`
+    : tests[i] ? html`<td class="num">${show(tests[i]!.u)}</td><td class="num">${pText(tests[i]!.p)}</td><td>${METHOD_WORDS[tests[i]!.method]}</td>` : html`<td colspan="3">No test: no counted run</td>`}</tr>`)}</tbody>
+</table>
+<p class="meta">${P_VALUE_WORDS}</p>`}
+</section>`;
   return html`<section>
 <h2>Experiment</h2>
 <p>${same ? `Every solver was run ${count(runs[0])} ${runs[0] === 1 ? "time" : "times"}` : "The solvers were run several times"}, each run with its own seed and with the same budget of ${count(comparison.budget)} evaluations. The numbers describe these runs and name no winner: the conclusion is the reader's.</p>
@@ -301,9 +339,30 @@ ${best !== undefined && comparison.experiments.length > 1 && html`<h3>Statistica
 </section>`;
 }
 
+/** What each indicator of a front measures, and which direction is better. */
+const INDICATOR_WORDS: Record<string, string> = {
+  hypervolume: "The size of the region that the front dominates, up to the reference point. A larger value is better.",
+  igd: "The mean distance from each point of the true front to the nearest solution of the run's front, in the objectives' own units. A smaller value is better.",
+  gdPlus: "The mean distance from each solution of the run's front to the true front, counting only where the solution is worse. A smaller value is better.",
+  spacing: "The spread of the distances between neighboring solutions of the front, 0 when they are evenly spaced. A smaller value is better.",
+  size: "The number of solutions in the final front. Neither a larger nor a smaller front is better by itself, so it has no best or worst value and no test.",
+};
+
+/** The experiment of several objectives: what was measured and against what, then one section for each indicator. */
+function frontsSections(fronts: DescribedFronts, charts: ReportInput["charts"] = {}): Markup {
+  const runs = fronts.indicators[0]?.comparison.experiments[0]?.runs ?? 0;
+  return html`<section>
+<h2>Experiment</h2>
+<p>Every solver was run ${count(runs)} ${runs === 1 ? "time" : "times"}, each run with its own seed and with the same budget of ${count(fronts.indicators[0]?.comparison.budget ?? 0)} evaluations. Each run is measured by the quality indicators of its final front, as ypea measures them: only feasible solutions with finite values count, and every objective is minimized. The numbers describe these runs and name no winner: the conclusion is the reader's.</p>
+<p>${fronts.objectives > 3 ? "No hypervolume: Studio computes it exactly for 2 and 3 objectives only." : `The reference point of the hypervolume: ${refPointWords(fronts, show)}.`}${fronts.trueFront ? " IGD and GD+ are distances to the true front, in the objectives' own units." : " The true front is not known, so IGD and GD+ are not measured."}</p>
+<p class="meta">The standard deviation is that of a sample (divided by the number of runs less one), and a spread below ${SPREAD_NOISE} of the size of the mean is rounding and shown as 0. Quartiles are found by linear interpolation between the sorted values. A run counts for an indicator only where it is defined: its front must hold a feasible solution, and two for spacing.</p>
+</section>
+${fronts.indicators.map((ind) => comparisonSection(ind.comparison, charts, { name: ind.name, words: INDICATOR_WORDS[ind.key], tested: ind.sense !== null, id: ind.key }))}`;
+}
+
 /** The parts of the definition that a run and an experiment share: data, variables, objective, constraints, functions and comparison values. */
 function definitionParts(project: Project, scales?: unknown[]): Markup {
-  const { sense, unit } = project.objective;
+  const objectives = objectivesOf(project), objective = objectives[0], { sense, unit } = objective;
   const constraints = project.constraints ?? [];
   return html`<h3>Data</h3>
 ${(project.data ?? []).length === 0 ? html`<p>The project has no data tables.</p>` : (project.data ?? []).map(dataTable)}
@@ -314,9 +373,11 @@ ${(project.data ?? []).length === 0 ? html`<p>The project has no data tables.</p
 <tbody>${variableRows(project)}</tbody>
 </table>
 
-<h3>Objective</h3>
+${objectives.length > 1 ? html`<h3>Objectives</h3>
+${objectives.map((o, k) => html`<p>${o.sense === "min" ? "Minimize" : "Maximize"} ${o.name || `objective ${k}`}${o.unit && `, in ${o.unit}`}:</p>
+<pre><code>${o.source}</code></pre>`)}` : html`<h3>Objective</h3>
 <p>${sense === "min" ? "Minimize" : "Maximize"}${unit && `, in ${unit}`}:</p>
-<pre><code>${project.objective.source}</code></pre>
+<pre><code>${objective.source}</code></pre>`}
 
 <h3>Constraints</h3>
 ${constraints.length === 0 ? html`<p>The project has no constraints.</p>` : html`<table>
@@ -347,23 +408,10 @@ function settingsTable(method: string, settings: Record<string, unknown>, captio
 
 /** The report as the text of one HTML document. */
 export function reportHtml(input: ReportInput): string {
-  const { project, result, comparison } = input;
-  const { best, baseline, reference, seed } = result;
-  const { sense, unit } = project.objective;
-  const feasible = best.feasible === true;
+  const { project, result: run, comparison } = input;
   const name = project.name || "Untitled project";
   const experiment = input.experiment ?? project.run.name;
   const finished = dateText(input.finished);
-  // every constraint of the run, on or off. A result stored before that list existed has only the applied ones.
-  const checks: (ConstraintSeen & { name?: string })[] = Array.isArray(best.checks) ? best.checks : (best.constraints ?? []);
-  const off = checks.filter((k) => k.applied === false);
-  let drawing: Markup | undefined;
-  try {
-    drawing = problemDrawing(project, best.solution, "drawing-title", input.curve);
-  } catch {
-    drawing = html`<p class="note">The drawing of the solution could not be made from the stored data.</p>`;
-  }
-
   const page = html`<!doctype html>
 <html lang="en">
 <head>
@@ -378,10 +426,103 @@ export function reportHtml(input: ReportInput): string {
 <header>
 <h1>${name}</h1>
 ${project.description && html`<p class="lead">${project.description}</p>`}
-<p class="meta">Report of ${experiment ? `a run of the solver "${experiment}"` : "one run"}. ${finished ? `The run finished on ${finished}.` : "The date of the run was not recorded."} Made with YPEA Studio ${result.versions?.app}, whose exports are tested with ypea ${result.versions?.ypeaTested}.</p>
+<p class="meta">Report of ${experiment ? `a run of the solver "${experiment}"` : "one run"}. ${finished ? `The run finished on ${finished}.` : "The date of the run was not recorded."} Made with YPEA Studio ${run.versions?.app}, whose exports are tested with ypea ${run.versions?.ypeaTested}.</p>
 </header>
 
-<section>
+${isFrontResult(run) ? frontSection(project, run) : resultSection(input, run)}
+
+${comparison && comparisonSection(comparison, input.charts)}
+
+<section class="definition">
+<h2>Definition</h2>
+<p>This is the project as it was when the run started. Together with the solver at the end, it is everything needed to run the result again.</p>
+
+${definitionParts(project, run.scales ?? [])}
+
+<h3>Solver</h3>
+<dl class="facts">
+${experiment && html`<dt>Name</dt><dd>${experiment}</dd>`}
+<dt>Algorithm</dt><dd>${solverName(run.method)} (<code>${run.method}</code>)</dd>
+<dt>Budget</dt><dd>${count(run.evaluations.budget)} evaluations</dd>
+<dt>Base seed</dt><dd>${run.seed.base}</dd>
+<dt>Run</dt><dd>${run.seed.runIndex}</dd>
+<dt>Seed of this run, derived from the two</dt><dd>${run.seed.run}</dd>
+</dl>
+${Object.keys(run.settings ?? {}).length > 0 && settingsTable(run.method, run.settings, "Every setting of the solver in this run, with the defaults that were not changed.")}
+</section>
+
+<footer>
+<p>To get this result again, open the project file in YPEA Studio and run this solver with the same base seed. The same seed gives the same run in the same version of the app.</p>
+</footer>
+</main>
+</body>
+</html>
+`;
+  return page.text;
+}
+
+/** The rows of a front that the report lists. The result file and the CSV of the front hold every row. */
+const FRONT_ROWS = 200;
+
+/** The result of a run with several objectives: its front, its indicators, and its solutions. */
+function frontSection(project: Project, result: FrontResult): Markup {
+  const objectives = objectivesOf(project), names = objectives.map((o, k) => objectiveName(o, k)), m = objectives.length;
+  const { front, indicators } = result, found = front.feasible.some(Boolean);
+  const ref = project.ref_point ?? result.derivedRefPoint;
+  const facts = indicators && [
+    ["Solutions measured", count(indicators.points)],
+    ["Hypervolume", indicators.hypervolume === null ? "Not measured" : show(indicators.hypervolume)],
+    ["Spacing", indicators.spacing === null ? "Not measured" : show(indicators.spacing)],
+    ...(indicators.gd === null ? [] : [["GD", show(indicators.gd)], ["IGD", show(indicators.igd!)], ["GD+", show(indicators.gdPlus!)], ["IGD+", show(indicators.igdPlus!)]]),
+  ];
+  return html`<section>
+<h2>Result</h2>
+<p class="outcome">${result.status}.</p>
+${!found && html`<p class="note warning"><strong>Not feasible:</strong> no solution of the front meets the constraints. The table lists the solutions that break them least.</p>`}
+<dl class="facts">
+<dt>Objectives</dt><dd>${objectives.map((o, k) => `${o.sense === "min" ? "minimize" : "maximize"} ${names[k]}${o.unit ? ` (${o.unit})` : ""}`).join(", ")}</dd>
+<dt>Evaluations</dt><dd>${count(result.evaluations.used)} of ${count(result.evaluations.budget)}</dd>
+<dt>Time</dt><dd>${time(result.timeMs)}</dd>
+</dl>
+<p class="note">This is one run of a randomized solver (${solverName(result.method)}) with a recorded seed (base seed ${result.seed.base}${result.seed.runIndex ? `, run ${result.seed.runIndex}` : ""}). A run with another seed can give a different front.</p>
+
+<h3>Quality Indicators</h3>
+<p>Measured as ypea measures them: only feasible solutions count, and every objective is minimized.${project.reference?.front ? " GD and IGD are distances to the true front, in the objectives' own units." : " The true front is not known, so GD and IGD are not measured."}${m > 3 ? " No hypervolume: Studio computes it exactly for 2 and 3 objectives only." : ""}</p>
+${facts ? html`<dl class="facts">${facts.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>` : html`<p class="note">No indicator was measured.</p>`}
+${m <= 3 && ref && html`<p class="meta">The reference point of the hypervolume is (${ref.map(show).join(", ")})${project.ref_point ? ", the project's own" : ", derived from this run's front: the worst value of each objective plus 10% of its range"}.${project.reference?.front ? " The objectives are scaled by the range of the true front." : ""}</p>`}
+${m <= 3 && !ref && project.reference?.front && html`<p class="meta">The reference point of the hypervolume is the worst point of the true front plus a tenth of its range in each objective, with the objectives scaled by that range.</p>`}
+
+<h3>Drawings</h3>
+<div class="figures">
+${frontCharts(project, result, "front-title")}
+</div>
+
+<h3>Solutions of the Front</h3>
+<p>${count(front.objectives.length)} solutions that no other solution of the run dominates, sorted by ${names[0]}.${front.objectives.length > FRONT_ROWS ? ` The first ${count(FRONT_ROWS)} are listed. The CSV of the front holds them all.` : ""}</p>
+<table>
+<thead><tr><th scope="col">Solution</th>${names.map((n, k) => html`<th scope="col" class="num">${n}${objectives[k].unit && ` (${objectives[k].unit})`}</th>`)}<th scope="col">Feasible</th><th scope="col">Values</th></tr></thead>
+<tbody>${front.objectives.slice(0, FRONT_ROWS).map((row, i) => html`<tr><th scope="row">${i}</th>${row.map((v) => html`<td class="num">${show(v)}</td>`)}<td>${front.feasible[i] ? "Yes" : "No"}</td><td>${project.variables.map((v) => html`<code>${v.name}</code> = ${valueOf(front.solutions[i][v.name])} `)}</td></tr>`)}</tbody>
+</table>
+</section>`;
+}
+
+/** The result of a run with one objective: the best solution, its constraints and its drawings. */
+function resultSection(input: ReportInput, result: RunResult): Markup {
+  const { project } = input;
+  const { best, baseline, reference, seed } = result;
+  const { sense, unit } = objectivesOf(project)[0];
+  const feasible = best.feasible === true;
+  // every constraint of the run, on or off. A result stored before that list existed has only the applied ones.
+  const checks: (ConstraintSeen & { name?: string })[] = Array.isArray(best.checks) ? best.checks : (best.constraints ?? []);
+  const off = checks.filter((k) => k.applied === false);
+  let drawing: Markup | undefined;
+  try {
+    drawing = problemDrawing(project, best.solution, "drawing-title", input.curve);
+  } catch {
+    drawing = html`<p class="note">The drawing of the solution could not be made from the stored data.</p>`;
+  }
+
+  return html`<section>
 <h2>Result</h2>
 <p class="outcome">${OUTCOME_WORDS[outcomeOf(best)]}.</p>
 ${!feasible && html`<p class="note warning"><strong>Not feasible:</strong> the solution below is the candidate that breaks the constraints least. It is not a solution of the problem.</p>`}
@@ -418,36 +559,7 @@ ${checks.length > 0 && html`<h3>Constraints</h3>
 ${drawing}
 ${historyChart(result, unit, "history-title")}
 </div>
-</section>
-
-${comparison && comparisonSection(comparison, input.charts)}
-
-<section class="definition">
-<h2>Definition</h2>
-<p>This is the project as it was when the run started. Together with the solver at the end, it is everything needed to run the result again.</p>
-
-${definitionParts(project, result.scales ?? [])}
-
-<h3>Solver</h3>
-<dl class="facts">
-${experiment && html`<dt>Name</dt><dd>${experiment}</dd>`}
-<dt>Algorithm</dt><dd>${solverName(result.method)} (<code>${result.method}</code>)</dd>
-<dt>Budget</dt><dd>${count(result.evaluations.budget)} evaluations</dd>
-<dt>Base seed</dt><dd>${seed.base}</dd>
-<dt>Run</dt><dd>${seed.runIndex}</dd>
-<dt>Seed of this run, derived from the two</dt><dd>${seed.run}</dd>
-</dl>
-${Object.keys(result.settings ?? {}).length > 0 && settingsTable(result.method, result.settings, "Every setting of the solver in this run, with the defaults that were not changed.")}
-</section>
-
-<footer>
-<p>To get this result again, open the project file in YPEA Studio and run this solver with the same base seed. The same seed gives the same run in the same version of the app.</p>
-</footer>
-</main>
-</body>
-</html>
-`;
-  return page.text;
+</section>`;
 }
 
 /** What an experiment report reads: the definition, the summary, and what ran. */
@@ -455,6 +567,8 @@ export interface ExperimentReportInput {
   /** The definition that every run used. Its own `run` is not read. */
   project: Project;
   comparison: DescribedComparison;
+  /** Several objectives: every indicator compared, which the report shows instead of `comparison`. */
+  fronts?: DescribedFronts;
   /** Each solver as it ran: its name, algorithm, settings, base seed and the seed of every run. */
   ran: { name: string; method: string; settings: Record<string, unknown>; seed: number; seeds: number[]; reference?: boolean }[];
   finished?: number | string | Date;
@@ -486,7 +600,7 @@ ${project.description && html`<p class="lead">${project.description}</p>`}
 <p class="meta">Report of ${title}: ${ran.length === 1 ? "one solver" : `${count(ran.length)} solvers`}, each run ${count(ran[0]?.seeds.length ?? 0)} ${ran[0]?.seeds.length === 1 ? "time" : "times"}. ${finished ? `It finished on ${finished}.` : "The date was not recorded."} Made with YPEA Studio ${input.versions.app}, whose exports are tested with ypea ${input.versions.ypeaTested}.</p>
 </header>
 
-${comparisonSection(comparison, input.charts)}
+${input.fronts ? frontsSections(input.fronts, input.charts) : comparisonSection(comparison, input.charts)}
 
 <section>
 <h2>What Ran</h2>

@@ -427,6 +427,43 @@ def neighborhood_cases():
     write_lines("neighborhoods.json", {"variables": variables, "problems": problems})
 
 
+def indicator_cases():
+    """ypea's indicators (indicators.py) on random point sets with ties, repeats and points beyond the reference
+    point, and the experiment's rule (experiment/runner.py) with and without a true front, with a maximized objective."""
+    ypea = load_ypea()
+    from ypea import indicators
+    from ypea.experiment.runner import front_indicators, indicator_setup
+
+    rng = np.random.default_rng(2026)
+    sets = []
+    for m in (1, 2, 3):
+        for n in (1, 2, 7, 40, 150):
+            points = rng.random((n, m)).round(rng.choice([2, 15]))
+            if n > 2:
+                points[1] = points[0]  # a repeated point
+            front = rng.random((30, m)).round(3)
+            ref = np.full(m, 0.9)
+            sets.append({"points": points.tolist(), "front": front.tolist(), "ref": ref.tolist(),
+                         "hypervolume": indicators.hypervolume(points, ref), "gd": indicators.gd(points, front),
+                         "igd": indicators.igd(points, front), "gd_plus": indicators.gd_plus(points, front),
+                         "igd_plus": indicators.igd_plus(points, front),
+                         "spacing": None if n < 2 else indicators.spacing(points)})
+    runs = []
+    for senses, front, ref in ((["min", "max"], True, None), (["min", "min", "max"], True, None),
+                               (["max", "min"], False, [3.0, 2.5]), (["min", "min"], True, [1.5, 1.2])):
+        m = len(senses)
+        true_front = (rng.random((50, m)) * 2).tolist() if front else None
+        info = {k: v for k, v in (("pareto_front", true_front), ("ref_point", ref)) if v is not None}
+        problem = ypea.Problem([ypea.Real("x")], lambda s: [0.0] * m, sense=senses, info=info)
+        values = (rng.random((60, m)) * 2).round(4)
+        violations = np.where(rng.random(60) < 0.2, rng.random(60), 0.0)
+        values[3, 0] = np.inf if senses[0] == "min" else -np.inf  # the worst value, left out
+        out = front_indicators(indicator_setup(problem), values, violations)
+        runs.append({"senses": senses, "front": true_front, "ref_point": ref, "values": [[v if np.isfinite(v) else "inf" if v > 0 else "-inf" for v in r] for r in values.tolist()],
+                     "violations": violations.tolist(), "igd": out["igd"], "hypervolume": out["hypervolume"]})
+    write("indicators.json", {"sets": sets, "runs": runs})
+
+
 def data_scope(project):
     """The project's data by name, as an exported script defines it."""
     scope = {}
@@ -455,7 +492,9 @@ def python_objective(project, scales):
     scope.update(data_scope(project))
     exec(project.get("functions", ""), scope)  # noqa: S102
     names = [v["name"] for v in project["variables"]]
-    objective = compile(project["objective"]["source"], "objective", "eval")
+    # one objective, or a list of several (a list, never a tuple, which would mean (f, g))
+    many = "objectives" in project
+    objectives = [compile(o["source"], "objective", "eval") for o in project.get("objectives", [project.get("objective")])]
     # one scale for every constraint of the project. A constraint that is off ("enabled": false)
     # has null there and is left out, so a project with none that is on returns f alone.
     constraints = [(c["op"], compile(c["left"], "left", "eval"), compile(c["right"], "right", "eval"),
@@ -472,7 +511,8 @@ def python_objective(project, scales):
 
     def evaluate(sol):
         values = {name: getattr(sol, name) for name in names}
-        f = eval(objective, scope, values)  # noqa: S307
+        f = [eval(o, scope, values) for o in objectives]  # noqa: S307
+        f = f if many else f[0]
         if not constraints:
             return f
         g = [gap(op, eval(left, scope, values), eval(right, scope, values), tol, rel) / scale  # noqa: S307
@@ -480,6 +520,28 @@ def python_objective(project, scales):
         return f, g
 
     return evaluate
+
+
+def solver_kwargs(ypea, kwargs, project):
+    """The keyword arguments of a solver, with another solver inside written as {"class": ..., "kwargs": {...}}:
+    the local search of a memetic run, and the stages of a Sequence. The setting "heuristic" of the ant colony
+    solvers and GRASP, for example {"route": "1 / distance"}, is computed from the project's data."""
+    def make(value):
+        if isinstance(value, dict) and "class" in value:
+            # a class of ypea, or of one of its modules, for example "operators.SBX"
+            cls = ypea
+            for part in value["class"].split("."):
+                cls = getattr(cls, part)
+            return cls(**solver_kwargs(ypea, value.get("kwargs", {}), project))
+        if isinstance(value, list) and value and all(isinstance(v, dict) and "class" in v for v in value):
+            return [make(v) for v in value]
+        return value
+    out = {key: make(value) for key, value in kwargs.items()}
+    if isinstance(out.get("heuristic"), dict):
+        with np.errstate(divide="ignore"):
+            out["heuristic"] = {name: eval(text, {"__builtins__": {}}, data_scope(project))  # noqa: S307
+                                for name, text in out["heuristic"].items()}
+    return out
 
 
 def method_cases(only):
@@ -492,15 +554,11 @@ def method_cases(only):
         for run in json.loads(path.read_text(encoding="utf-8"))["runs"]:
             project = run["project"]
             scales = run.get("scales", [])
+            senses = [o["sense"] for o in project.get("objectives", [project.get("objective")])]
             problem = ypea.Problem([to_ypea_variable(ypea, v) for v in project["variables"]],
-                                   python_objective(project, scales), sense=project["objective"]["sense"],
+                                   python_objective(project, scales), sense=senses if len(senses) > 1 else senses[0],
                                    constraint_scaling=False)  # the scales of the run are Studio's
-            kwargs = dict(run["ypea"]["kwargs"])
-            if isinstance(kwargs.get("heuristic"), dict):
-                # the setting "heuristic" of the ant colony solvers and GRASP, for example {"route": "1 / distance"}
-                with np.errstate(divide="ignore"):
-                    kwargs["heuristic"] = {name: eval(text, {"__builtins__": {}}, data_scope(project))  # noqa: S307
-                                           for name, text in kwargs["heuristic"].items()}
+            kwargs = solver_kwargs(ypea, run["ypea"]["kwargs"], project)
             if project["run"]["settings"].get("x0") == "baseline":
                 # the baseline as decoded values, which ypea encodes itself with Problem.encode
                 kwargs["x0"] = project["baseline"]["solution"]
@@ -509,6 +567,22 @@ def method_cases(only):
                 warnings.simplefilter("ignore")  # division by zero gives inf or nan, as the language says
                 result = algorithm.solve(problem, seed=ypea.StudioRng(ypea.derive_seed(project["run"]["seed"], 0)))
             h = result.history
+            if result.front is not None:
+                # several objectives: every entry of the front's exact trace, with the evaluation it left at, and the final front
+                finite = lambda rows: [[v if np.isfinite(v) else "inf" if v > 0 else "-inf" for v in row] for row in rows]  # noqa: E731
+                write(f"traces/{run['name']}.json", {
+                    "ypea": label,
+                    "project": project,
+                    "scales": scales,
+                    "nfe": result.nfe,
+                    "traceNfe": h.trace_nfe.tolist(),
+                    "traceF": finite(h.trace_obj_value.tolist()),
+                    "traceV": [v if np.isfinite(v) else "inf" for v in h.trace_violation.tolist()],
+                    "traceRemoved": h.trace_removed_nfe.tolist(),
+                    "frontCodes": result.front.positions.tolist(),
+                    "frontF": finite(result.front.obj_values.tolist()),
+                })
+                continue
             write(f"traces/{run['name']}.json", {
                 "ypea": label,
                 "project": project,
@@ -524,7 +598,7 @@ def method_cases(only):
 
 (HERE / "traces").mkdir(exist_ok=True)
 FILES = {"rng": rng_cases, "numpy": numpy_cases, "variables": variable_cases, "encode": encode_cases, "operators": operator_cases,
-         "neighborhoods": neighborhood_cases}
+         "neighborhoods": neighborhood_cases, "indicators": indicator_cases}
 for name, make in FILES.items():
     if not sys.argv[1:] or name in sys.argv[1:]:
         make()

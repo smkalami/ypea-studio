@@ -3,12 +3,13 @@
 
 import { roundHalfEven } from "../operators.ts";
 import { adaptiveDE, historyMemory } from "./adaptive_de.ts";
-import { argsort, type Method, take } from "./common.ts";
+import { argsort, type Method, plannedIterations, take } from "./common.ts";
 
 export const lshade: Method = {
   id: "lshade",
   name: "Success History based Adaptive Differential Evolution with Linear Population Size Reduction",
   ypea: "LSHADE",
+  autoPopSize: true,
   suits: ["real"],
   params: {
     pop_size: { kind: "number", default: null, min: 4, max: 1e6, integer: true, nullable: true, help: "Number of candidates at the start. Empty gives 18 times the number of codes." },
@@ -31,7 +32,9 @@ export const lshade: Method = {
       archiveSize: (n) => roundHalfEven(archive_rate * n),
       // the size falls in a straight line with the share of the budget used, and the worst members go
       resize(pop) {
-        const n = roundHalfEven(first + (min_pop_size - first) * Math.min(ev.nfe / ctx.budget, 1));
+        // ypea's planned_size(): (nfe - nfe0) / max_nfe, or without max_nfe (a stage of a Sequence) iter / planned_iterations
+        const progress = ctx.maxNfe !== null ? (ev.nfe - ctx.nfe0) / ctx.maxNfe : ctx.iter / plannedIterations(ctx, first);
+        const n = roundHalfEven(first + (min_pop_size - first) * Math.min(progress, 1));
         return n < pop.n ? take(pop, argsort(ev, pop).subarray(0, n), ctx.dim) : pop;
       },
     });

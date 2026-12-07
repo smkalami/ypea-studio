@@ -9,7 +9,7 @@
 // language cannot do.
 //
 // Multiple objectives: ypea's ZDT, DTLZ and WFG functions, shown with their true Pareto front
-// (fronts.json, written by web/scripts/make_benchmark_data.py). Studio cannot solve them yet.
+// (fronts.json, written by web/scripts/make_benchmark_data.py), each of which opens as a project.
 // No browser code.
 
 import { buildProblem, FORMAT, FORMAT_VERSION, type Project } from "../../engine/project.ts";
@@ -395,5 +395,248 @@ export interface Front {
   points: number[][];
 }
 
-/** The true Pareto fronts, loaded when they are first needed, because the file is about 45 KB. */
+/** The true Pareto fronts, loaded when they are first needed, because the file is about 110 KB. */
 export const loadFronts = async (): Promise<Record<string, Front>> => (await import("./fronts.json")).default; // Vite turns a JSON file into a script module, so a dynamic import must not ask for JSON
+
+/**
+ * Each ZDT and DTLZ function of ypea's benchmarks.multi in Studio's language, with NumPy's order of operations: its
+ * objectives as expressions of the variable `x`, and the helper functions they call. DTLZ has 3 objectives, as ypea's
+ * default. WFG follows below, with pieces of its own.
+ */
+const ZDT_G = "def g(x):\n    return 1 + 9 * ops.mean(x[1:])\n";
+const DTLZ_SPHERE = "def g(x):\n    d = x[2:] - 0.5\n    return ops.sum(d * d)\n";
+const DTLZ_RASTRIGIN = "def g(x):\n    d = x[2:] - 0.5\n    return 100 * (len(d) + ops.sum(d * d - ops.cos(20 * ops.pi * d)))\n";
+/** The three objectives of the spherical DTLZ shape from two angles, (1 + g) times cos and sin as ypea's _shape builds them. */
+const sphere = (theta0: string, theta1: string): string[] => [
+  `(1 + g(x)) * (ops.cos(${theta0}) * ops.cos(${theta1}))`,
+  `(1 + g(x)) * (ops.cos(${theta0}) * ops.sin(${theta1}))`,
+  `(1 + g(x)) * ops.sin(${theta0})`,
+];
+const DTLZ5_THETA = "def theta(x):\n    return ops.pi / (4 * (1 + g(x))) * (1 + 2 * g(x) * x[1])\n";
+
+/**
+ * The pieces of WFG (Huband et al. 2006) as ypea's benchmarks.multi writes them, element by element in NumPy's order of
+ * operations: the transformations, the reductions, the shapes of the front, and ypea's objectives x_M + 2 m h_m.
+ * `m` is the number of objectives and `k` the number of position variables, the defaults of ypea (3 and 4).
+ */
+const WFG_PIECES = `def scaled(x):
+    return x / (2 * (ops.arange(len(x)) + 1))
+
+def s_linear(y):
+    t = ops.abs(y - 0.35) / ops.abs(ops.floor(0.35 - y) + 0.35)
+    return ops.where(t < 1e-12, 0.0, t)
+
+def s_decept(y):
+    t1 = ops.floor(y - 0.35 + 0.001) * (1 - 0.05 + (0.35 - 0.001) / 0.001) / (0.35 - 0.001)
+    t2 = ops.floor(0.35 + 0.001 - y) * (1 - 0.05 + (1 - 0.35 - 0.001) / 0.001) / (1 - 0.35 - 0.001)
+    return 1 + (ops.abs(y - 0.35) - 0.001) * (t1 + t2 + 1 / 0.001)
+
+def s_multi(y, a, b, c):
+    t = ops.abs(y - c) / (2 * (ops.floor(c - y) + c))
+    return (1 + ops.cos((4 * a + 2) * ops.pi * (0.5 - t)) + 4 * b * (t * t)) / (b + 2)
+
+def b_flat(y):
+    out = 0.8 + ops.minimum(0, ops.floor(y - 0.75)) * 0.8 * (0.75 - y) / 0.75 - ops.minimum(0, ops.floor(0.85 - y)) * (1 - 0.8) * (y - 0.85) / (1 - 0.85)
+    return ops.clip(out, 0, 1)
+
+def b_param(y, u):
+    return y ** (0.02 + (50.0 - 0.02) * (0.98 / 49.98 - (1 - 2 * u) * ops.abs(ops.floor(0.5 - u) + 0.98 / 49.98)))
+
+def mean_after(y):
+    n = len(y)
+    out = ops.zeros(n - 1)
+    s = 0.0
+    for j in range(n - 1, 0, -1):
+        s = s + y[j]
+        out[j - 1] = s / (n - j)
+    return out
+
+def mean_before(y, start):
+    n = len(y)
+    out = ops.zeros(n - start)
+    s = 0.0
+    for j in range(n - 1):
+        s = s + y[j]
+        if j >= start - 1:
+            out[j - start + 1] = s / (j + 1)
+    return out
+
+def r_nonsep(y, a):
+    total = ops.sum(y)
+    for k in range(1, a):
+        total = total + ops.sum(ops.abs(y - ops.roll(y, -k)))
+    ca = ops.ceil(a / 2)
+    return total / (len(y) / a * ca * (1 + 2 * a - 2 * ca))
+
+def mean_pairs(y):
+    p = ops.zeros(len(y) // 2)
+    for i in range(len(y) // 2):
+        p[i] = r_nonsep(y[2 * i:2 * i + 2], 2)
+    return ops.mean(p)
+
+def reduced(y, m, k, nonsep):
+    g = k // (m - 1)
+    t = ops.zeros(m)
+    for i in range(m - 1):
+        t[i] = r_nonsep(y[i * g:(i + 1) * g], g) if nonsep else ops.mean(y[i * g:(i + 1) * g])
+    t[m - 1] = r_nonsep(y[k:], len(y) - k) if nonsep else ops.mean(y[k:])
+    return t
+
+def place(t, degenerate):
+    m = len(t)
+    p = ops.zeros(m - 1)
+    for i in range(m - 1):
+        a = 0.0 if degenerate and i > 0 else 1.0
+        p[i] = max(t[m - 1], a) * (t[i] - 0.5) + 0.5
+    return p
+
+def shape(a, b):
+    m = len(a) + 1
+    c = ops.ones(m)
+    for i in range(1, m):
+        c[i] = c[i - 1] * a[i - 1]
+    h = ops.zeros(m)
+    for j in range(m):
+        h[j] = c[m - 1 - j] * (1.0 if j == 0 else b[m - 1 - j])
+    return h
+
+def objectives(t, h):
+    m = len(t)
+    f = ops.zeros(m)
+    for j in range(m):
+        f[j] = t[m - 1] + 2 * (j + 1) * h[j]
+    return f
+
+def concave(t):
+    p = place(t, False)
+    return objectives(t, shape(ops.sin(p * ops.pi / 2), ops.cos(p * ops.pi / 2)))
+`;
+
+/** WFG1 to WFG9 with ypea's defaults: the transformations of each before its shape. */
+const WFG_PROBLEMS: Record<string, string> = {
+  wfg1: `def wfg(x, m, k):
+    y = scaled(x)
+    n = len(y)
+    z = ops.where(ops.arange(n) < k, y, b_flat(s_linear(y))) ** 0.02
+    w = 2.0 * (ops.arange(n) + 1)
+    g = k // (m - 1)
+    t = ops.zeros(m)
+    for i in range(m - 1):
+        t[i] = ops.sum(z[i * g:(i + 1) * g] * w[i * g:(i + 1) * g]) / ops.sum(w[i * g:(i + 1) * g])
+    t[m - 1] = ops.sum(z[k:] * w[k:]) / ops.sum(w[k:])
+    p = place(t, False)
+    h = shape(1 - ops.cos(p * ops.pi / 2), 1 - ops.sin(p * ops.pi / 2))
+    h[m - 1] = 1 - p[0] - ops.cos(10 * ops.pi * p[0] + ops.pi / 2) / (10 * ops.pi)
+    return objectives(t, h)
+`,
+  wfg2: `def wfg(x, m, k):
+    y = scaled(x)
+    z = ops.where(ops.arange(len(y)) < k, y, s_linear(y))
+    t = reduced(z, m, k, False)
+    t[m - 1] = mean_pairs(z[k:])
+    p = place(t, False)
+    h = shape(1 - ops.cos(p * ops.pi / 2), 1 - ops.sin(p * ops.pi / 2))
+    c = ops.cos(5 * ops.pi * p[0])
+    h[m - 1] = 1 - p[0] * (c * c)
+    return objectives(t, h)
+`,
+  wfg3: `def wfg(x, m, k):
+    y = scaled(x)
+    z = ops.where(ops.arange(len(y)) < k, y, s_linear(y))
+    t = reduced(z, m, k, False)
+    t[m - 1] = mean_pairs(z[k:])
+    p = place(t, True)
+    return objectives(t, shape(p, 1 - p))
+`,
+  wfg4: `def wfg(x, m, k):
+    return concave(reduced(s_multi(scaled(x), 30, 10, 0.35), m, k, False))
+`,
+  wfg5: `def wfg(x, m, k):
+    return concave(reduced(s_decept(scaled(x)), m, k, False))
+`,
+  wfg6: `def wfg(x, m, k):
+    y = scaled(x)
+    return concave(reduced(ops.where(ops.arange(len(y)) < k, y, s_linear(y)), m, k, True))
+`,
+  wfg7: `def wfg(x, m, k):
+    y = scaled(x)
+    n = len(y)
+    after = mean_after(y)
+    u = ops.zeros(n)
+    for i in range(n - 1):
+        u[i] = after[i]
+    return concave(reduced(ops.where(ops.arange(n) < k, b_param(y, u), s_linear(y)), m, k, False))
+`,
+  wfg8: `def wfg(x, m, k):
+    y = scaled(x)
+    n = len(y)
+    u = ops.zeros(n)
+    before = mean_before(y, k)
+    for i in range(k, n):
+        u[i] = before[i - k]
+    return concave(reduced(ops.where(ops.arange(n) < k, y, s_linear(b_param(y, u))), m, k, False))
+`,
+  wfg9: `def wfg(x, m, k):
+    y = scaled(x)
+    n = len(y)
+    after = mean_after(y)
+    u = ops.zeros(n)
+    for i in range(n - 1):
+        u[i] = after[i]
+    z = ops.where(ops.arange(n) < n - 1, b_param(y, u), y)
+    return concave(reduced(ops.where(ops.arange(n) < k, s_decept(z), s_multi(z, 30, 95, 0.35)), m, k, True))
+`,
+};
+
+export const MULTI_SOURCES: Record<string, { functions: string; objectives: string[]; lb?: number | number[]; binary?: boolean; wfg?: true }> = {
+  ...Object.fromEntries(Object.entries(WFG_PROBLEMS).map(([id, text]) => [id, { functions: `${WFG_PIECES}\n${text}`, objectives: [0, 1, 2].map((j) => `wfg(x, 3, 4)[${j}]`), wfg: true }])),
+  zdt1: { functions: ZDT_G, objectives: ["x[0]", "g(x) * (1 - ops.sqrt(x[0] / g(x)))"] },
+  zdt2: { functions: `${ZDT_G}\ndef ratio(x):\n    return x[0] / g(x)\n`, objectives: ["x[0]", "g(x) * (1 - ratio(x) * ratio(x))"] },
+  zdt3: { functions: ZDT_G, objectives: ["x[0]", "g(x) * (1 - ops.sqrt(x[0] / g(x)) - x[0] / g(x) * ops.sin(10 * ops.pi * x[0]))"] },
+  zdt4: {
+    functions: "def g(x):\n    y = x[1:]\n    return 1 + 10 * len(y) + ops.sum(y * y - 10 * ops.cos(4 * ops.pi * y))\n",
+    objectives: ["x[0]", "g(x) * (1 - ops.sqrt(x[0] / g(x)))"], lb: -5,
+  },
+  zdt5: {
+    functions: "def v(u):\n    return 2 + u if u < 5 else 1\n\ndef rest(x):\n    total = 0\n    for j in range((len(x) - 30) // 5):\n        total = total + v(ops.sum(x[30 + 5 * j:35 + 5 * j]))\n    return total\n",
+    objectives: ["1 + ops.sum(x[:30])", "rest(x) / (1 + ops.sum(x[:30]))"], binary: true,
+  },
+  zdt6: {
+    functions: "def f1(x):\n    return 1 - ops.exp(-4 * x[0]) * ops.sin(6 * ops.pi * x[0]) ** 6\n\ndef g(x):\n    return 1 + 9 * ops.mean(x[1:]) ** 0.25\n\ndef ratio(x):\n    return f1(x) / g(x)\n",
+    objectives: ["f1(x)", "g(x) * (1 - ratio(x) * ratio(x))"],
+  },
+  dtlz1: { functions: DTLZ_RASTRIGIN, objectives: ["0.5 * (1 + g(x)) * (x[0] * x[1])", "0.5 * (1 + g(x)) * (x[0] * (1 - x[1]))", "0.5 * (1 + g(x)) * (1 - x[0])"] },
+  dtlz2: { functions: DTLZ_SPHERE, objectives: sphere("x[0] * ops.pi / 2", "x[1] * ops.pi / 2") },
+  dtlz3: { functions: DTLZ_RASTRIGIN, objectives: sphere("x[0] * ops.pi / 2", "x[1] * ops.pi / 2") },
+  dtlz4: { functions: DTLZ_SPHERE, objectives: sphere("x[0] ** 100 * ops.pi / 2", "x[1] ** 100 * ops.pi / 2") },
+  dtlz5: { functions: `${DTLZ_SPHERE}\n${DTLZ5_THETA}`, objectives: sphere("x[0] * ops.pi / 2", "theta(x)") },
+  dtlz6: { functions: `def g(x):\n    return ops.sum(x[2:] ** 0.1)\n\n${DTLZ5_THETA}`, objectives: sphere("x[0] * ops.pi / 2", "theta(x)") },
+  dtlz7: {
+    functions: "def g(x):\n    return 1 + 9 * ops.mean(x[2:])\n\ndef h(x):\n    xp = x[:2]\n    return 3 - ops.sum(xp / (1 + g(x)) * (1 + ops.sin(3 * ops.pi * xp)))\n",
+    objectives: ["x[0]", "x[1]", "(1 + g(x)) * h(x)"],
+  },
+};
+
+/** A ZDT, DTLZ or WFG function as a project of several objectives, with its sampled true front as the reference, solved by NSGA-II. */
+export function multiBenchmarkProject(b: MultiBenchmark, front: Front): Project {
+  const source = MULTI_SOURCES[b.id];
+  if (!source) throw new Error(`${b.name} does not open as a project yet.`);
+  const n = front.variables, m = front.objectives;
+  const variable = source.binary
+    ? { name: "x", type: "binary" as const, shape: [n] }
+    : "wfg" in source
+      // WFG: each x_i from 0 to 2 i, i counted from 1
+      ? { name: "x", type: "real" as const, shape: [n], lb: 0, ub: Array.from({ length: n }, (_, i) => 2 * (i + 1)) }
+      : { name: "x", type: "real" as const, shape: [n], lb: source.lb === undefined ? 0 : [0, ...Array(n - 1).fill(source.lb)], ub: source.lb === undefined ? 1 : [1, ...Array(n - 1).fill(5)] };
+  return {
+    format: FORMAT, version: FORMAT_VERSION,
+    name: `${b.name} (${m} objectives, ${n} variables)`,
+    description: `The ${b.name} function of ypea's benchmarks ("${b.id}", ${b.suite}), with ${m} objectives to minimize. ${b.box} Its true Pareto front is ${front.front}: the reference holds ${front.points.length} points of it, which GD and IGD measure against.`,
+    variables: [variable],
+    functions: source.functions,
+    objectives: source.objectives.map((text, k) => ({ name: `f${k + 1}`, sense: "min" as const, source: text })),
+    reference: { label: "True Pareto front", front: front.points },
+    // a front of 200, a common size in papers, keeps a stored run small (WFG fronts reach thousands of solutions)
+    run: { method: "nsga2", settings: { max_archive: 200 }, budget: 20000, seed: 1 },
+  };
+}

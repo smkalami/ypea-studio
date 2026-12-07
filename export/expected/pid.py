@@ -1,5 +1,5 @@
-# Exported from YPEA Studio 0.1.0. Tested with ypea 1.0.0, which needs Python 3.12 or newer.
-# Install it with: pip install ypea==1.0.0
+# Exported from YPEA Studio 0.1.0. Tested with ypea 1.0.1, which needs Python 3.12 or newer.
+# Install it with: pip install ypea==1.0.1
 #
 # PID tuning
 # Tune the three gains of a PID controller for a step of the set point: the smallest ITAE, with at
@@ -14,6 +14,13 @@
 #   restarts came at the same evaluations as in the app in all 40 measured runs.
 # - With FA (ypea.FA) the two runs agree to the last digits, not exactly: about 3e-14 of the
 #   best value after 3000 evaluations, because its attraction uses exp.
+# - With NSGA-II, NSGA-III, SPEA2 and MOEA/D (ypea.NSGAII, ypea.NSGAIII, ypea.SPEA2 and
+#   ypea.MOEAD) the same solutions enter and leave the front at the same evaluations, and their
+#   values agree to the last digits, not exactly, because SBX and polynomial mutation raise
+#   numbers to the powers eta + 1 and 1 / (eta + 1). With both eta at 0 the two runs are the
+#   same, number for number.
+# - With MOPSO (ypea.MOPSO) the same holds, because its mutation probability is the power
+#   (1 - t) ** (5 / mutation_decay). With mutation_decay 0 or 5 the two runs are the same.
 # - With every other solver the two runs are the same, number for number.
 # - Functions such as exp, log, sin, cos and tan, a power other than 2, and the square of a single
 #   number can differ in the last digit between the two languages. A run that uses them can
@@ -139,8 +146,8 @@ def main():
         sys.stdout.reconfigure(errors="replace")
     except AttributeError:  # an output without this setting, as in a notebook
         pass
-    if ypea.__version__ != "1.0.0":
-        print("Note: this script was tested with ypea 1.0.0, and ypea " + ypea.__version__,
+    if ypea.__version__ != "1.0.1":
+        print("Note: this script was tested with ypea 1.0.1, and ypea " + ypea.__version__,
               "is installed. The numbers can differ.", file=sys.stderr)
 
     problem = ypea.Problem(

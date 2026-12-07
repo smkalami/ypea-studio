@@ -73,17 +73,20 @@ export interface Project {
   variables: VariableSpec[];
   /** Function definitions in limited Python syntax, shared by the objective and the constraints. */
   functions?: string;
-  objective: {
-    sense: "min" | "max";
-    unit?: string;
-    /** An expression in the limited Python syntax (spec/language.md) that gives one number. */
-    source: string;
-  };
+  /** The one objective. A project with several has `objectives` instead (`objectivesOf` reads both). */
+  objective?: Objective;
+  /** Two or more objectives, solved together by a multi-objective solver. A project has this or `objective`, never both. */
+  objectives?: (Objective & { name: string })[];
   constraints?: Constraint[];
   /** The solution in use today. */
   baseline?: { label: string; solution: PlainSolution };
-  /** A known answer: a known optimum value, or a known solution. */
-  reference?: { label?: string; objective?: number; solution?: PlainSolution };
+  /**
+   * A known answer: a known optimum value, or a known solution. With several objectives, `front` is a
+   * sample of the true Pareto front, one row of objective values per point, which GD and IGD measure against.
+   */
+  reference?: { label?: string; objective?: number; solution?: PlainSolution; front?: number[][] };
+  /** Several objectives: the reference point of the hypervolume, one value per objective, in the objectives' units. */
+  ref_point?: number[];
   /** The drawing of a solution. Without one, a solution is shown as a table only. */
   view?: View;
   /** The project's first experiment, and the one the command line runs. */
@@ -92,13 +95,35 @@ export interface Project {
   experiments?: (RunSetup & { id: string; name: string })[];
 }
 
+export interface Objective {
+  sense: "min" | "max";
+  unit?: string;
+  /** An expression in the limited Python syntax (spec/language.md) that gives one number. */
+  source: string;
+  /** The objective's name. Every objective of `objectives` has one, and the single `objective` may. */
+  name?: string;
+}
+
+/** Every objective of a project, in its order: the one `objective`, or the list `objectives`. */
+export const objectivesOf = (project: Pick<Project, "objective" | "objectives">): Objective[] =>
+  project.objectives ?? (project.objective ? [project.objective] : []);
+
+/** The name of objective i, as the screen and the script show it: its own name, or f1, f2 and so on, counted from 1 as formulas count them. */
+export const objectiveName = (o: Objective, i: number): string => o.name || `f${i + 1}`;
+
 export type Solution = Record<string, Value>;
 
 export interface Problem {
   /** Total number of codes. */
   dim: number;
-  /** 1 for min, -1 for max. */
+  /** 1 for min, -1 for max. With several objectives, the sign of the first. */
   sign: number;
+  /** Number of objectives. */
+  nObj: number;
+  /** 1 for min and -1 for max, one per objective. */
+  signs: number[];
+  /** With several objectives: the value of each objective, in `out`. */
+  objectives(solution: Solution, out: Float64Array): Float64Array;
   variables: Variable[];
   /** Decodes one row of codes. The values are valid until the next call. */
   decode(codes: Float64Array, offset: number): Solution;
@@ -216,10 +241,23 @@ export function parseProject(json: unknown): Project {
     optionalText(v, "unit", `variable "${v.name}":`);
   }
 
-  const o = p.objective;
-  if (!isObject(o) || (o.sense !== "min" && o.sense !== "max")) fail(`"objective.sense" must be "min" or "max"`);
-  if (!isText(o.source)) fail(`"objective.source" must be text`);
-  optionalText(o, "unit", "the objective's");
+  if ((p.objective === undefined) === (p.objectives === undefined)) fail(`give "objective" for one objective, or "objectives" for several, and not both`);
+  if (p.objectives !== undefined && !(Array.isArray(p.objectives) && p.objectives.length >= 2 && p.objectives.length <= 20)) {
+    fail(`"objectives" must be a list of 2 to 20 objectives (one objective is written as "objective")`);
+  }
+  const objectiveNames = new Set<string>();
+  (p.objectives ?? [p.objective]).forEach((o: unknown, i: number) => {
+    const where = p.objectives ? `"objectives[${i}]` : `"objective`;
+    if (!isObject(o) || (o.sense !== "min" && o.sense !== "max")) fail(`${where}.sense" must be "min" or "max"`);
+    if (!isText((o as any).source)) fail(`${where}.source" must be text`);
+    optionalText(o as any, "unit", `${where}"`);
+    optionalText(o as any, "name", `${where}"`);
+    const name = (o as any).name;
+    if (p.objectives && !(isText(name) && name.trim() !== "")) fail(`${where}.name" must be text that is not empty`);
+    if (p.objectives && objectiveNames.has(name)) fail(`the objective name "${name}" is used twice`);
+    objectiveNames.add(name);
+  });
+  const nObj = (p.objectives ?? [p.objective]).length;
 
   if (p.constraints !== undefined && !Array.isArray(p.constraints)) fail(`"constraints" must be a list`);
   for (const c of p.constraints ?? []) {
@@ -252,7 +290,16 @@ export function parseProject(json: unknown): Project {
     optionalText(p.reference, "label", "the reference's");
     if (p.reference.objective !== undefined && !isFinite(p.reference.objective)) fail(`"reference.objective" must be a number`);
     if (p.reference.solution !== undefined) checkSolution(p.reference, "reference");
-    if (p.reference.objective === undefined && p.reference.solution === undefined) fail(`"reference" needs an "objective" or a "solution"`);
+    if (p.reference.front !== undefined) {
+      const f = p.reference.front;
+      const ok = nObj > 1 && Array.isArray(f) && f.length > 0 && f.length <= 10_000 && f.every((r: unknown) => Array.isArray(r) && r.length === nObj && r.every(isFinite));
+      if (!ok) fail(`"reference.front" must be a list of 1 to 10000 points, each a list of ${nObj} numbers, and only a project with several objectives has one`);
+    }
+    if (nObj > 1 && p.reference.objective !== undefined) fail(`"reference.objective" is one value, so a project with several objectives gives "reference.front" instead`);
+    if (p.reference.objective === undefined && p.reference.solution === undefined && p.reference.front === undefined) fail(`"reference" needs an "objective", a "solution" or a "front"`);
+  }
+  if (p.ref_point !== undefined && !(nObj > 1 && Array.isArray(p.ref_point) && p.ref_point.length === nObj && p.ref_point.every(isFinite))) {
+    fail(`"ref_point" must be a list of ${nObj} numbers, one per objective, and only a project with several objectives has one`);
   }
 
   if (p.view !== undefined) {
@@ -296,10 +343,18 @@ export function parseProject(json: unknown): Project {
   }
 
   // `run` and every entry of `experiments` are checked in the same way
-  const isSetting = (v: unknown) => isFinite(v) || isText(v) || typeof v === "boolean" || v === null;
+  const isScalar = (v: unknown) => isFinite(v) || isText(v) || typeof v === "boolean" || v === null;
+  // another solver inside a setting (a local search, a stage of a Sequence): its own settings are plain values,
+  // and a stage's local search one level further. The solver's own check says the rest before a run.
+  const isSolver = (v: unknown, depth: number): boolean =>
+    isObject(v) && isText(v.method) && isObject(v.settings) && Object.entries(v.settings).every(([k, x]) => isScalar(x) || (depth > 0 && k === "local_search" && isSolver(x, depth - 1)))
+    && Object.keys(v).every((k) => ["method", "settings", "share", "max_iter"].includes(k)) && (v.share === undefined || isFinite(v.share)) && (v.max_iter === undefined || isFinite(v.max_iter));
+  const isSetting = ([k, v]: [string, unknown]) => isScalar(v)
+    || (k === "local_search" && isSolver(v, 0))
+    || (k === "stages" && Array.isArray(v) && v.length <= 20 && v.every((stage) => isSolver(stage, 1)));
   const checkSetup = (r: unknown, key: (field: string) => string): Record<string, any> => {
     if (!isObject(r) || !isText(r.method)) return fail(`${key("method")} must be text`);
-    if (!isObject(r.settings) || !Object.values(r.settings).every(isSetting)) fail(`${key("settings")} must hold numbers, text, true, false or null`);
+    if (!isObject(r.settings) || !Object.entries(r.settings).every(isSetting)) fail(`${key("settings")} must hold numbers, text, true, false or null, and solvers only in "local_search" and "stages"`);
     if (!isCount(r.budget, 1)) fail(`${key("budget")} must be a positive whole number of evaluations`);
     if (!isCount(r.seed, 0) || r.seed > 0xffffffff) fail(`${key("seed")} must be a whole number from 0 to 4294967295`);
     // a file saved before the pin moved to ypea 1.0.0 has the settings' old names, read here as the new ones
@@ -370,23 +425,32 @@ export function buildProblem(project: Project): Problem {
   }
   const solution: Solution = {};
   const constraints = project.constraints ?? [];
+  const objectives = objectivesOf(project), nObj = objectives.length;
   const program = translate({
     functions: project.functions,
     data: dataInputs(project.data),
     variables: variables.map(inputOf),
     expressions: [
-      { label: "the objective", source: project.objective.source },
+      ...objectives.map((o, i) => ({ label: nObj > 1 ? `the objective "${objectiveName(o, i)}"` : "the objective", source: o.source })),
       ...constraints.flatMap((c) => [
         { label: `the left side of "${c.name}"`, source: c.left },
         { label: `the right side of "${c.name}"`, source: c.right },
       ]),
     ],
   });
-  const [objective, ...sides] = program.expressions.map((e) => e.number);
+  const numbers = program.expressions.map((e) => e.number);
+  const fs = numbers.slice(0, nObj), sides = numbers.slice(nObj), [objective] = fs;
+  const signs = objectives.map((o) => (o.sense === "min" ? 1 : -1));
 
   return {
     dim,
-    sign: project.objective.sense === "min" ? 1 : -1,
+    sign: signs[0],
+    nObj,
+    signs,
+    objectives(s, out) {
+      for (let j = 0; j < nObj; j++) out[j] = +fs[j](s);
+      return out;
+    },
     variables,
     decode(codes, offset) {
       variables.forEach((v, i) => (solution[v.spec.name] = v.decode(codes, offset + offsets[i])));

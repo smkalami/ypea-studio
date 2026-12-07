@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Inspection, Member } from "../../engine/run.ts";
+import type { PlainSolution } from "../../engine/project.ts";
 import { ConstraintTable } from "./Candidate.tsx";
 import { checksOf, count, type Experiment, show, withUnit } from "./draft.ts";
 import { Result, solverName } from "./Experiment.tsx";
@@ -28,6 +29,8 @@ interface RunsProps {
   previous?: StoredResult;
   /** Absent while a run is going on, or when the solver is gone. */
   onRerun?: () => void;
+  /** Tests a solution of a front under Test a Candidate. */
+  onCandidate?: (solution: PlainSolution) => void;
   help: Help;
   /** The downloads of a run. */
   downloads: (run: StoredResult) => ReactNode;
@@ -38,7 +41,7 @@ interface RunsProps {
 }
 
 /** The page of one run: the run in full, with Pin and Delete, and its population. Other runs are reached from the tree and from the page of their solver. */
-export function Runs({ run, heading: title, changed, setup, previous, onRerun, help, downloads, onDeleted, onPinned }: RunsProps) {
+export function Runs({ run, heading: title, changed, setup, previous, onRerun, onCandidate, help, downloads, onDeleted, onPinned }: RunsProps) {
   const [failure, setFailure] = useState("");
   const act = (work: () => Promise<void>) => () => work().catch((error) => setFailure(`The run could not be changed. ${messageOf(error)}`));
   const pin = act(async () => {
@@ -76,7 +79,7 @@ export function Runs({ run, heading: title, changed, setup, previous, onRerun, h
         <button type="button" className="btn btn-quiet btn-compact" onClick={reach("result-heading")}>Result</button>
         <button type="button" className="btn btn-quiet btn-compact" onClick={reach("population-heading")}>Population</button>
       </nav>
-      <Result stored={run} heading={title} changed={changed} setup={setup} previous={previous} onRerun={onRerun} picker={picker}>{downloads(run)}</Result>
+      <Result stored={run} heading={title} changed={changed} setup={setup} previous={previous} onRerun={onRerun} onCandidate={onCandidate} picker={picker}>{downloads(run)}</Result>
       <Population key={run.id ?? "unsaved"} run={run} help={help} />
     </>
   );
@@ -147,7 +150,7 @@ function Population({ run, help }: { run: StoredResult; help: Help }) {
     );
   }
   const index = order[Math.min(at, order.length - 1)], member = members[index];
-  const unit = run.project.objective.unit;
+  const unit = run.project.objective?.unit;
   const step = (by: number) => setAt((k) => Math.min(Math.max(k + by, 0), order.length - 1));
   const keys = (event: KeyboardEvent) => {
     const moves: Record<string, () => void> = {
@@ -201,7 +204,7 @@ function Population({ run, help }: { run: StoredResult; help: Help }) {
                       <button type="button" className="btn btn-plain" aria-current={i === index ? "true" : undefined} onClick={() => setAt(k)}>Member {i}</button>
                     </th>
                     <td className="num">{evaluated(m) ? m.rank : <><span aria-hidden="true">–</span><span className="visually-hidden">No rank</span></>}</td>
-                    <td className="num">{evaluated(m) ? show(m.objective) : "Not evaluated"}</td>
+                    <td className="num">{evaluated(m) ? show(m.objectives ?? m.objective) : "Not evaluated"}</td>
                     {constraints.length > 0 && <td>{evaluated(m) ? breachOf(m, constraints) : ""}</td>}
                     <td>{evaluated(m) ? (m.violation === 0 ? "Yes" : "No") : ""}</td>
                   </tr>

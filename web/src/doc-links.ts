@@ -12,6 +12,8 @@ export const DOC_LINKS = {
   codes: `${root}docs/codes/`,
   /** The language of objectives, constraints and functions: what can be written. */
   language: `${root}docs/functions/#values`,
+  /** Sequence: solvers one after another. */
+  sequence: `${root}docs/solvers/#sequence`,
   ecosystem: `${root}docs/ecosystem/`,
   about: `${root}docs/about/`,
 };

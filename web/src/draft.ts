@@ -39,7 +39,7 @@ export function tidy(raw: unknown): Project {
       : t.kind === "vector" ? Array.isArray(t.values)
       : t.kind === "number" ? true
       : Array.isArray(t.columns) && t.columns.every((c: unknown) => isObject(c) && Array.isArray(c.values)))))) &&
-    isObject(p.objective) && typeof p.objective.source === "string" &&
+    ((isObject(p.objective) && typeof p.objective.source === "string") !== (Array.isArray(p.objectives) && p.objectives.every((o) => isObject(o) && typeof o.source === "string"))) &&
     (p.constraints === undefined || (Array.isArray(p.constraints) && p.constraints.every(isObject))) &&
     isObject(p.run) && isObject(p.run.settings) &&
     (p.experiments === undefined || (Array.isArray(p.experiments) && p.experiments.every((e) => isObject(e) && isObject(e.settings) && typeof e.id === "string"))) &&
@@ -55,7 +55,10 @@ export function tidy(raw: unknown): Project {
       : t.kind === "vector" ? { ...t, values: Array.isArray(t.values) ? t.values : [] }
       : t.kind === "number" ? t
       : { ...t, columns: objects(t.columns).map((c) => ({ ...c, values: Array.isArray(c.values) ? c.values : [] })) })),
-    objective: { sense: "min", ...(isObject(p.objective) ? p.objective : {}), source: typeof p.objective?.source === "string" ? p.objective.source : "" },
+    // several objectives stay several, each with a text, and the check names what else is wrong
+    ...(Array.isArray(p.objectives)
+      ? { objective: undefined, objectives: objects(p.objectives).map((o) => ({ sense: "min", ...o, source: typeof o.source === "string" ? o.source : "" })) }
+      : { objective: { sense: "min", ...(isObject(p.objective) ? p.objective : {}), source: typeof p.objective?.source === "string" ? p.objective.source : "" } }),
     constraints: objects(p.constraints),
     run: setup(p.run),
     experiments: objects(p.experiments).filter((e) => typeof e.id === "string").map(setup),

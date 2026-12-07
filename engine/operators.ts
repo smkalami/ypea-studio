@@ -7,6 +7,7 @@
 // The draws follow ypea: an operator draws each kind of random number for the whole batch
 // before the next kind, and it draws them even when a row ends up not using them.
 
+import { npPow } from "./numpy.ts";
 import type { Rng } from "./rng.ts";
 import { argsort, type Value, type Variable } from "./variables.ts";
 
@@ -410,10 +411,11 @@ export class NativeOperators {
   private readonly dim: number;
   private readonly defaults: (Operators<Value> | null)[];
 
-  constructor(variables: Variable[], params: OperatorParams = {}) {
+  /** `codeTypes`: types that keep the solver's code operators (ypea's code_types), as Real in NSGA-II. */
+  constructor(variables: Variable[], params: OperatorParams = {}, codeTypes: string[] = []) {
     this.variables = variables;
     this.dim = variables.reduce((sum, v) => sum + v.codeSize, 0);
-    this.defaults = variables.map((v) => defaultOperators(v, params));
+    this.defaults = variables.map((v) => (codeTypes.includes(v.spec.type) ? null : defaultOperators(v, params)));
   }
 
   setSigma(sigma: number): void {
@@ -462,4 +464,54 @@ export class NativeOperators {
     });
     return out;
   }
+}
+
+/**
+ * ypea's SBX (operators/library.py): simulated binary crossover of `rows` pairs of `d` codes, bounded to [0, 1].
+ * Draw order: a number per pair, then per component the crossing flag, u and the swap, each kind for the whole
+ * batch before the next, drawn whether used or not.
+ */
+export function sbx(x1: Float64Array, x2: Float64Array, rows: number, d: number, rng: Rng, eta: number, prob: number, probVar = 0.5): [Float64Array, Float64Array] {
+  const size = rows * d;
+  const pair = draws(rows, () => rng.random()), cross = draws(size, () => rng.random()), u = draws(size, () => rng.random()), swap = draws(size, () => rng.random());
+  const y1 = new Float64Array(size), y2 = new Float64Array(size), e = eta + 1;
+  const spread = (beta: number, ui: number) => {
+    const alpha = 2 - npPow(beta, -e);
+    return ui <= 1 / alpha ? npPow(ui * alpha, 1 / e) : npPow(1 / (2 - ui * alpha), 1 / e);
+  };
+  for (let i = 0; i < size; i++) {
+    const a = clip(x1[i], 0, 1), b = clip(x2[i], 0, 1), lo = Math.min(a, b), hi = Math.max(a, b), diff = hi - lo;
+    if (!(pair[(i / d) | 0] <= prob && cross[i] <= probVar && diff > 1e-14)) {
+      y1[i] = a;
+      y2[i] = b;
+      continue;
+    }
+    const c1 = clip(0.5 * (lo + hi - spread(1 + (2 * lo) / diff, u[i]) * diff), 0, 1);
+    const c2 = clip(0.5 * (lo + hi + spread(1 + (2 * (1 - hi)) / diff, u[i]) * diff), 0, 1);
+    y1[i] = swap[i] <= 0.5 ? c2 : c1;
+    y2[i] = swap[i] <= 0.5 ? c1 : c2;
+  }
+  return [y1, y2];
+}
+
+/**
+ * ypea's PolynomialMutation: each of the `d` codes of `rows` rows changes with probability `prob` (1 / d when
+ * null), by a polynomial spread with index `eta`, kept in [0, 1]. Draw order: all flags, then all u.
+ */
+export function polynomialMutation(x: Float64Array, rows: number, d: number, rng: Rng, eta: number, prob: number | null): Float64Array {
+  const size = rows * d, p = prob === null ? 1 / d : prob, e = eta + 1;
+  const flag = draws(size, () => rng.random()), u = draws(size, () => rng.random());
+  const y = new Float64Array(size);
+  for (let i = 0; i < size; i++) {
+    const xi = clip(x[i], 0, 1);
+    if (!(flag[i] <= p)) {
+      y[i] = xi;
+      continue;
+    }
+    const ui = u[i], low = ui <= 0.5;
+    const val = low ? 2 * ui + (1 - 2 * ui) * npPow(1 - xi, e) : 2 * (1 - ui) + 2 * (ui - 0.5) * npPow(xi, e);
+    const delta = low ? npPow(val, 1 / e) - 1 : 1 - npPow(val, 1 / e);
+    y[i] = clip(xi + delta, 0, 1);
+  }
+  return y;
 }

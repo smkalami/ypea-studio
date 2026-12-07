@@ -8,6 +8,7 @@ export const tabu: Method = {
   id: "tabu",
   name: "Tabu Search",
   ypea: "TabuSearch",
+  memetic: false,
   suits: ALL_KINDS,
   params: {
     tenure_min: { kind: "number", default: 7, min: 1, max: 1e6, integer: true, help: "Fewest iterations a made move stays tabu. The number is drawn for every move, from this to tenure_max." },

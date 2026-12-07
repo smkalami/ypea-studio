@@ -8,8 +8,20 @@ import type { Evaluator, Population } from "../evaluator.ts";
 import { npSum } from "../numpy.ts";
 import type { Rng } from "../rng.ts";
 
-export type SettingValue = number | string | boolean | null;
-export type Settings = Record<string, SettingValue>;
+/**
+ * Another solver inside a setting: the local search of a memetic run (`local_search`), or one stage of a
+ * Sequence (`stages`). A stage may also have its share of the budget and its iteration limit.
+ */
+export interface SolverValue {
+  method: string;
+  settings: Settings;
+  /** A stage's fraction of the run's budget (ypea's `shares`, one per stage, summing to 1). */
+  share?: number;
+  /** A stage's iteration limit (ypea's max_iter of the stage's algorithm). */
+  max_iter?: number;
+}
+export type SettingValue = number | string | boolean | null | SolverValue | SolverValue[];
+export type Settings = { [key: string]: SettingValue };
 
 /** One setting of a method. Forms, checks and documentation are built from these. */
 export type ParamSpec =
@@ -17,7 +29,9 @@ export type ParamSpec =
   | { kind: "choice"; default: string; options: string[]; help: string }
   | { kind: "boolean"; default: boolean; help: string }
   /** A data item of the project, or 1 / it, as the text "1 / distance" (construction.ts, resolveHeuristic). Null for none. */
-  | { kind: "heuristic"; default: null; help: string };
+  | { kind: "heuristic"; default: null; help: string }
+  /** The stages of a Sequence: solvers run one after another. */
+  | { kind: "stages"; default: SolverValue[]; help: string };
 
 export type VariableKind = "real" | "integer" | "binary" | "ordering";
 
@@ -28,17 +42,54 @@ export interface Context {
   dim: number;
   /** The method's settings: its defaults with the project's values on top, already checked. */
   settings: Settings;
-  /** The evaluation budget of the run (ypea's max_nfe). */
-  budget: number;
+  /**
+   * ypea's max_nfe of this solver: the run's budget, or in a stage of a Sequence (and in the local search
+   * of a memetic run) the stage's own allowance. Null for a stage that has none.
+   */
+  maxNfe: number | null;
+  /** ypea's _nfe0: the evaluations already used when this solver started, 0 for a run and the count at its start for a stage or a local search. */
+  nfe0: number;
+  /** ypea's max_iter: the iteration limit of a stage, or null for none. A run of a solver alone has none. */
+  maxIter: number | null;
+  /** ypea's self.iter: the iteration under way, counted by the driver before each call of iterate() (0 in start()). */
+  iter: number;
+  /** ypea's request_stop(): the run, or the stage, ends after this iteration. */
+  stop: (reason: string) => void;
   /**
    * Set by the method in start(): what it keeps as ypea's self.pop, read once after the run for
    * the explorer of the population. It only reads, so it changes no draw and no result.
    */
   population?: () => Population;
-  /** ypea's x0: the codes of one starting solution (the project's baseline), or undefined for a random start. */
+  /**
+   * ypea's x0: the codes of k starting solutions, k rows of `dim` one after another (the project's baseline,
+   * or what the stage before handed on in a Sequence), or undefined for a random start.
+   */
   x0?: Float64Array;
   /** The table of the setting "heuristic" of the solvers that build solutions (construction.ts), or undefined without one. */
   heuristic?: Heuristic;
+  /** The reason given to stop(), or null while the solver goes on. */
+  stopped: string | null;
+  /**
+   * The context of another solver inside this run, a stage of a Sequence or the local search of a memetic run:
+   * the method `id` with its settings checked, the same generator and problem, `evaluator` for its evaluations,
+   * and no limits until the caller sets them.
+   */
+  child: (id: string, settings: Settings, evaluator: Evaluator) => Context;
+  /** The method this context runs. */
+  method: Method;
+  /** Set by a Sequence in start(): its stages as they ran (ypea's Result.extra["stages"]). */
+  stages?: () => StageLog[];
+}
+
+/** One stage of a Sequence as it ran: where it started and ended in evaluations and iterations, and why it ended. */
+export interface StageLog {
+  stage: number;
+  method: string;
+  startNfe: number;
+  startIteration: number;
+  endNfe?: number;
+  endIteration?: number;
+  stopReason?: string | null;
 }
 
 export interface Method {
@@ -50,9 +101,21 @@ export interface Method {
   suits: VariableKind[];
   /** The method builds discrete solutions and refuses decimal numbers and fixed sums (checkConstruction), as GRASP does. */
   discrete?: true;
+  /** ypea's class attribute `objectives`: "multi" for the solvers of several objectives only, "both" for either. One objective when absent. */
+  objectives?: "multi" | "both";
+  /** False where ypea's class attribute `memetic` is False: the single-solution methods and Sequence take no local_search. */
+  memetic?: false;
+  /** ypea's auto_pop_size: the method chooses its own population size, so a Sequence hands it the one best solution. */
+  autoPopSize?: true;
   params: Record<string, ParamSpec>;
   /** ypea arguments that take two settings as one pair, for example tenure=(tenure_min, tenure_max). */
   pairs?: Record<string, [string, string]>;
+  /**
+   * ypea arguments that take an operator object built from settings: the argument, then the class (under ypea)
+   * and each of its arguments with the setting it comes from, for example
+   * crossover=ypea.operators.SBX(eta=crossover_eta, prob=crossover_prob).
+   */
+  objects?: Record<string, [string, Record<string, string>]>;
   /**
    * Settings that ypea 1.0.0 renamed, as its class attribute `renamed`: the old name, then the new
    * name and, where the values changed too, the new value of each old one (keyed by the old value as
@@ -79,10 +142,30 @@ export function randomPopulation(ctx: Context, n: number): Population {
  */
 export function initialPopulation(ctx: Context, n: number): Population {
   if (!ctx.x0) return randomPopulation(ctx, n);
+  const k = ctx.x0.length / ctx.dim;
+  if (k > n) throw new Error(`x0 has ${k} solutions, more than the ${n} of the initial population`);
   const X = new Float64Array(n * ctx.dim);
   X.set(ctx.x0);
-  ctx.rng.fill(X.subarray(ctx.dim));
+  ctx.rng.fill(X.subarray(k * ctx.dim));
   return ctx.evaluator.evaluate(X);
+}
+
+/** ypea's iter_limit: max_iter, or 100 when no limit at all is set (only a stage of a Sequence can have none). */
+export function iterLimit(ctx: Context): number | null {
+  return ctx.maxIter ?? (ctx.maxNfe === null ? 100 : null);
+}
+
+/**
+ * ypea's progress(): the share of the run used before the current iteration, from 0 to 1, the largest of
+ * (nfe - nfe0) / max_nfe and (iter - 1) / (iteration limit - 1). In a stage or a local search both count
+ * from its own start, as in ypea 1.0.1.
+ */
+export function progress(ctx: Context): number {
+  const parts: number[] = [];
+  if (ctx.maxNfe !== null) parts.push((ctx.evaluator.nfe - ctx.nfe0) / ctx.maxNfe);
+  const limit = iterLimit(ctx);
+  if (limit !== null) parts.push((ctx.iter - 1) / Math.max(limit - 1, 1));
+  return parts.length ? Math.min(Math.max(...parts), 1) : 0;
 }
 
 /** ypea's argsort(): indices from best to worst by Deb's rule. Stable, so ties keep their order. */
@@ -119,9 +202,11 @@ export function minKeys(ev: Evaluator, pop: Population): Float64Array {
   return pop.F.map((f) => ev.problem.sign * f);
 }
 
-/** ypea's planned_iterations() when only the budget limits the run. */
+/** ypea's planned_iterations(): the expected number of iterations, from whichever limit binds first. */
 export function plannedIterations(ctx: Context, evalsPerIteration: number): number {
-  return Math.max(Math.ceil(ctx.budget / Math.max(evalsPerIteration, 1)), 1);
+  const limit = iterLimit(ctx), limits = limit === null ? [] : [limit];
+  if (ctx.maxNfe !== null) limits.push(Math.ceil(ctx.maxNfe / Math.max(evalsPerIteration, 1)));
+  return limits.length ? Math.max(Math.min(...limits), 1) : 100;
 }
 
 /** The rows `index` of a population, copied (ypea's pop[index]). */

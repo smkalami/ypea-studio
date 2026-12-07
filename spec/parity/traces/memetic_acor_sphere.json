@@ -1,0 +1,75 @@
+{
+ "ypea": "1.0.1",
+ "project": {
+  "format": "ypea-studio-project",
+  "version": 1,
+  "name": "memetic_acor_sphere parity",
+  "variables": [
+   {
+    "name": "x",
+    "type": "real",
+    "shape": [
+     5
+    ],
+    "lb": -10,
+    "ub": 10
+   }
+  ],
+  "objective": {
+   "sense": "min",
+   "source": "sum(x ** 2)"
+  },
+  "run": {
+   "method": "acor",
+   "settings": {
+    "local_search": {
+     "method": "hill_climbing",
+     "settings": {
+      "restart": false,
+      "step": 0.05
+     }
+    },
+    "local_search_prob": 0.2,
+    "local_search_nfe": 40
+   },
+   "budget": 3001,
+   "seed": 511
+  }
+ },
+ "scales": [],
+ "nfe": 3001,
+ "traceNfe": [
+  1,
+  17,
+  41,
+  74,
+  528,
+  532,
+  2420
+ ],
+ "traceF": [
+  123.22298906209495,
+  64.82763169660146,
+  31.522895838547385,
+  18.55170046462299,
+  17.84515348100608,
+  16.38556908936726,
+  14.335449863424351
+ ],
+ "traceV": [
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0
+ ],
+ "bestCodes": [
+  0.45432825588632186,
+  0.5482022461469518,
+  0.6511162725687176,
+  0.5784441881752164,
+  0.45060727360195096
+ ]
+}

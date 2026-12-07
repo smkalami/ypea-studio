@@ -181,6 +181,7 @@ export const cmaes: Method = {
   id: "cmaes",
   name: "Covariance Matrix Adaptation Evolution Strategy",
   ypea: "CMAES",
+  autoPopSize: true,
   suits: ["real"],
   params: {
     pop_size: {

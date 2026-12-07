@@ -25,15 +25,16 @@ try {
   await page.getByRole("button", { name: "Calibration line fit" }).click();
   // a project opens on its Overview: Run is on the page of the setup that the run bar names
   const setup = (await page.locator(".runbar .setup strong").innerText()).trim();
-  await page.locator(".sidebar").getByRole("button", { name: new RegExp(`^${setup}`) }).first().click();
+  await page.locator(".sidebar").getByRole("treeitem", { name: new RegExp(`^${setup}`) }).first().click();
   await page.getByRole("button", { name: "Run", exact: true }).click();
   const result = page.locator(".result");
   await result.waitFor();
   const text = await result.innerText();
   assert.match(text, /Best feasible solution found/);
   assert.match(text, /Reference solution: Least-squares line/);
-  await page.getByRole("link", { name: "Documentation", exact: true }).click();
-  await page.getByRole("heading", { name: "What YPEA Studio is" }).waitFor();
+  // the documentation is its own set of pages, at /docs/
+  await page.goto(new URL("docs/", address).href, { waitUntil: "networkidle" });
+  await page.getByRole("heading", { name: "Start here" }).first().waitFor();
   assert.deepEqual(problems, []);
   console.log(`${address}: the line fit ran, and the guide opens. ${text.split("\n").slice(1, 5).join(" | ")}`);
 } finally {

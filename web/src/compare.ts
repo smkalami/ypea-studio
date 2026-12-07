@@ -5,7 +5,7 @@
 
 import { type ComparableRun, type ExperimentRuns, runSeeds } from "../../engine/compare.ts";
 import { type Project, renamedProject, renamedSetup, type RunSetup } from "../../engine/project.ts";
-import type { RunResult } from "../../engine/run.ts";
+import { isFrontResult, type RunResult } from "../../engine/run.ts";
 import { count, definitionOf, type Experiment, experimentsOf, plural } from "./draft.ts";
 import type { RunRequest } from "./protocol.ts";
 
@@ -37,6 +37,8 @@ export interface Plan {
  */
 export function planComparison(project: Project, chosen: Experiment[], runs: number, budget: number, reference: boolean): Plan {
   const { experiments: _, ...definition } = project;
+  // Random Search solves one objective, so a project of several gets no reference (the form says so)
+  if (project.objectives) reference = false;
   const compared: Compared[] = chosen.map((e) => ({ name: e.name, setup: { method: e.method, settings: e.settings, budget, seed: e.seed } }));
   if (reference && chosen.length > 0) compared.push({ name: REFERENCE.name, setup: { method: REFERENCE.method, settings: {}, budget, seed: chosen[0].seed }, reference: true });
   return { project: definition, runs, budget, experiments: compared };
@@ -101,6 +103,17 @@ export const poolSize = (cores: number | undefined, jobs: number) => Math.max(1,
  * improvements is cut after its first feasible entry, which is the only one the summary needs.
  */
 export function comparableRun(r: RunResult): ComparableRun {
+  if (isFrontResult(r)) {
+    // several objectives: the final front's values and its indicators over the run, not its solutions or its trace
+    return {
+      best: { objective: null, feasible: r.front.feasible.some(Boolean) },
+      evaluations: r.evaluations,
+      history: { nfe: r.history.nfe, best: r.history.nfe.map(() => null) },
+      trace: { nfe: [], violation: [] },
+      seed: r.seed, method: r.method, settings: r.settings,
+      front: { objectives: r.front.objectives, violations: r.front.violations, hypervolume: r.history.hypervolume, igd: r.history.igd, size: r.history.size, indicators: r.indicators },
+    };
+  }
   const first = r.trace.violation.findIndex((v) => v === 0), end = first < 0 ? 0 : first + 1;
   return {
     best: { objective: r.best.objective, feasible: r.best.feasible },
@@ -154,11 +167,16 @@ export function readComparison(record: any, projectId: string): StoredComparison
     numbers(r.history?.nfe) && numbers(r.history.best, true) && r.history.nfe.length === r.history.best.length &&
     numbers(r.trace?.nfe) && numbers(r.trace.violation, true) &&
     typeof r.seed?.base === "number" && typeof r.seed.runIndex === "number" && typeof r.seed.run === "number" &&
-    typeof r.method === "string" && isObject(r.settings);
+    typeof r.method === "string" && isObject(r.settings) &&
+    (r.front === undefined || (Array.isArray(r.front.objectives) && r.front.objectives.every((row: unknown) => numbers(row)) && numbers(r.front.violations) &&
+      numbers(r.front.hypervolume, true) && numbers(r.front.igd, true) && numbers(r.front.size) &&
+      (r.front.indicators == null || (typeof r.front.indicators === "object" && typeof r.front.indicators.points === "number" &&
+        numbers(["hypervolume", "spacing", "gd", "igd", "gdPlus", "igdPlus"].map((k) => r.front.indicators[k] ?? null), true)))));
+  const senses = (list: unknown) => Array.isArray(list) && list.length > 1 && list.every((o) => isObject(o) && (o.sense === "min" || o.sense === "max"));
   const ok =
     record?.v === COMPARISON_VERSION && typeof record.finished === "number" && Number.isFinite(record.finished) &&
     typeof record.versions?.app === "string" && typeof record.versions.ypeaTested === "string" &&
-    isObject(p) && isObject(p.objective) && (p.objective.sense === "min" || p.objective.sense === "max") && Array.isArray(p.variables) &&
+    isObject(p) && ((isObject(p.objective) && (p.objective.sense === "min" || p.objective.sense === "max")) || senses(p.objectives)) && Array.isArray(p.variables) &&
     Array.isArray(record.experiments) && record.experiments.length > 0 &&
     record.experiments.every((e: any) =>
       isObject(e) && typeof e.name === "string" && isObject(e.setup) && typeof e.setup.method === "string" && isObject(e.setup.settings) &&

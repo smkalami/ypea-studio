@@ -26,7 +26,8 @@ export type IconName =
   | "solver-nelder_mead" | "solver-pso" | "solver-random" | "solver-sa" | "solver-shade" | "solver-tabu" | "solver-vns"
   | "solver-tlbo" | "solver-acor" | "solver-bbo" | "solver-fa" | "solver-hs" | "solver-iwo"
   | "solver-abc" | "solver-ba" | "solver-ca" | "solver-grasp" | "solver-ipop_cmaes"
-  | "solver-as" | "solver-acs" | "solver-mmas";
+  | "solver-as" | "solver-acs" | "solver-mmas" | "solver-sequence" | "solver-nsga2"
+  | "solver-nsga3" | "solver-spea2" | "solver-moead" | "solver-mopso";
 
 /** A decorative icon. The control it sits in carries the name. */
 export function Icon({ name, className = "" }: { name: IconName; className?: string }) {

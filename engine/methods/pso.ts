@@ -1,6 +1,6 @@
 // Particle Swarm Optimization, from ypea/algorithms/pso.py.
 
-import { copyRow, type Method, popSize, initialPopulation } from "./common.ts";
+import { copyRow, type Method, popSize, initialPopulation, progress } from "./common.ts";
 
 export const pso: Method = {
   id: "pso",
@@ -29,7 +29,7 @@ export const pso: Method = {
     const r1 = new Float64Array(n * dim), r2 = new Float64Array(n * dim);
     return () => {
       // the share of the budget used before this iteration (ypea's progress())
-      if (wFinal !== null) w = w0 + (wFinal - w0) * Math.min(ev.nfe / ctx.budget, 1);
+      if (wFinal !== null) w = w0 + (wFinal - w0) * progress(ctx);
       // draw order: all of r1, then all of r2
       rng.fill(r1);
       rng.fill(r2);

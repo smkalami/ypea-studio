@@ -4,8 +4,10 @@
 import { Fragment, useId, useState, type ReactNode } from "react";
 import { type ConstructionOptions, heuristicOptions } from "../../engine/construction.ts";
 import { makeVariable } from "../../engine/variables.ts";
-import { METHODS, type ParamSpec, type SettingValue } from "../../engine/methods/index.ts";
-import type { Project } from "../../engine/project.ts";
+import { type Method, METHODS, type ParamSpec, type Settings, type SettingValue, SOLVER_IDS, type SolverValue } from "../../engine/methods/index.ts";
+import { objectivesOf, type PlainSolution, type Project } from "../../engine/project.ts";
+import { type FrontResult, isFrontResult, type RunResult, type SingleResult } from "../../engine/run.ts";
+import { FrontRun } from "./FrontRun.tsx";
 import { dateText } from "../../export/report-html.ts";
 import { difference, type Outcome, OUTCOME_WORDS, outcomeOf } from "../../export/report.ts";
 import { ConstraintTable, OffNote, Value } from "./Candidate.tsx";
@@ -21,6 +23,8 @@ import { SOLVER_SHORT } from "./names.ts";
 import { settingName, unusedSetting } from "../../export/setting-names.ts";
 import { DOC_LINKS } from "./doc-links.ts";
 import { Icon, type IconName } from "./ui/Icon.tsx";
+import { Rows } from "./Problem.tsx";
+import { moved } from "./ui/Reorder.tsx";
 
 const methodOf = (id: string) => (Object.hasOwn(METHODS, id) ? METHODS[id] : undefined);
 export const solverName = (id: string) => methodOf(id)?.name ?? id;
@@ -71,9 +75,25 @@ const FAMILIES: [string, string, [string, string][]][] = [
   ["Direct search", "A few points move by fixed geometric rules.", [
     ["nelder_mead", "A simplex that reflects and shrinks. For a few decimal numbers."],
   ]],
+  ["Multiple objectives", "Several objectives at once: the result is a front of trade-offs, not one best value.", [
+    ["nsga2", "Sorts the population into fronts and keeps the least crowded solutions of each. The usual first choice for two or three objectives."],
+    ["nsga3", "NSGA-II with reference points that spread the front evenly. Made for three or more objectives."],
+    ["spea2", "Scores each solution by how many others dominate it and how crowded it is, and keeps an archive of the best."],
+    ["moead", "Splits the problem into many single-objective subproblems, one per weight vector, solved side by side."],
+    ["mopso", "A particle swarm whose leaders come from a repository of non-dominated positions, preferring sparse regions."],
+  ]],
   ["Reference", "What every other solver should beat.", [
     ["random", "Uniform sampling. A reference to compare other solvers with, not a method of its own."],
   ]],
+  // not a solver of its own, so it is not counted with them
+  ["Solvers in Turn", "Several solvers run one after another on one budget. Not a solver of its own.", [
+    ["sequence", "Runs its stages in turn, each from the best solutions of the stage before: for example a broad search, then a local one."],
+  ]],
+];
+/** The options of a select of an algorithm, short name first (decision 37), without the ids in `leave`. */
+const algorithmOptions = (current: string, leave: string[] = []) => [
+  ...(methodOf(current) ? [] : [{ value: current, label: `${current} (not known)` }]),
+  ...SOLVER_ORDER.filter((id) => !leave.includes(id)).map((id) => METHODS[id]).map((m) => ({ value: m.id, label: SOLVER_SHORT[m.id]?.[0] ?? m.name, detail: SOLVER_SHORT[m.id]?.[1], icon: `solver-${m.id}` as IconName })),
 ];
 /** The usual first choices, marked on their cards because the families no longer say it. */
 const FIRST_CHOICES = new Set(["ga", "pso", "de", "cmaes"]);
@@ -92,12 +112,14 @@ function SolverChooser({ project, value, onChoose }: { project: Project; value: 
           groups={FAMILIES.map(([title, text, members]) => ({
             title, text,
             choices: members.filter(([id]) => methodOf(id)).map(([id, sentence]) => {
-              const poor = unsuited(project, id);
+              const poor = unsuited(project, id), many = objectivesOf(project).length > 1, kind = METHODS[id].objectives;
+              // a solver of the other kind is listed, and says why it does not run here
+              const misfit = many && kind !== "multi" && kind !== "both" ? " Solves one objective only." : !many && kind === "multi" ? " Needs two or more objectives." : "";
               return {
                 value: id, icon: `solver-${id}` as IconName, title: METHODS[id].name, badge: FIRST_CHOICES.has(id) ? "Common first choice" : undefined,
                 text: <>{sentence} <code>{METHODS[id].ypea}</code>{poor.length > 0 && (METHODS[id].discrete && poor.includes("real")
                   ? <> Does not take decimal numbers.</>
-                  : <> Not designed for {listed(poor.map((kind) => KIND_WORDS[kind]))}.</>)}</>,
+                  : <> Not designed for {listed(poor.map((kind) => KIND_WORDS[kind]))}.</>)}{misfit}</>,
               };
             }),
           }))}
@@ -125,7 +147,10 @@ interface FormProps {
 export function ExperimentForm({ project, experiment, issues, onChange, onDuplicate, onDelete, locked, suggested, latest }: FormProps) {
   const method = methodOf(experiment.method);
   const poor = unsuited(project, experiment.method);
-  const suited = Object.values(METHODS).filter((m) => unsuited(project, m.id).length === 0).map((m) => m.name);
+  // Sequence is not a solver of its own: what it suits depends on its stages, so it is not offered here
+  const many = objectivesOf(project).length > 1;
+  const fitsCount = (kind?: "multi" | "both") => kind === "both" || (kind === "multi") === many;
+  const suited = Object.values(METHODS).filter((m) => m.id !== "sequence" && fitsCount(m.objectives) && unsuited(project, m.id).length === 0).map((m) => m.name);
   // A problem names the field it is about, as "run.budget", "budget" or the name of a setting.
   const fields = ["method", "budget", "seed", "x0", ...Object.keys(method?.params ?? {})];
   const names = (issue: Issue, key: string) => new RegExp(`[".]${key}"`).test(issue.message) || (key === "method" && /^Unknown solver/.test(issue.message));
@@ -150,16 +175,10 @@ export function ExperimentForm({ project, experiment, issues, onChange, onDuplic
         <Field label="Algorithm" issues={at("method")}>
           {(tie) => (
             // a new solver starts from its own defaults, because settings belong to one solver
-            <Select
-              {...tie} value={experiment.method} onChange={(id) => onChange({ ...experiment, method: id, settings: startOf(experiment.settings) })}
-              options={[
-                ...(method ? [] : [{ value: experiment.method, label: `${experiment.method} (not known)` }]),
-                ...SOLVER_ORDER.map((id) => METHODS[id]).map((m) => ({ value: m.id, label: SOLVER_SHORT[m.id]?.[0] ?? m.name, detail: SOLVER_SHORT[m.id]?.[1], icon: `solver-${m.id}` as IconName })),
-              ]}
-            />
+            <Select {...tie} value={experiment.method} onChange={(id) => onChange({ ...experiment, method: id, settings: keptOf(experiment.settings, id) })} options={algorithmOptions(experiment.method)} />
           )}
         </Field>
-        <SolverChooser project={project} value={experiment.method} onChoose={(id) => onChange({ ...experiment, method: id, settings: startOf(experiment.settings) })} />
+        <SolverChooser project={project} value={experiment.method} onChoose={(id) => onChange({ ...experiment, method: id, settings: keptOf(experiment.settings, id) })} />
         <Field label="Budget (evaluations)" className="narrow" hint="How many candidates the solver may try." issues={at("budget")}>
           {(tie) => <Num {...tie} value={experiment.budget} onChange={(budget) => onChange({ ...experiment, budget: budget as number })} />}
         </Field>
@@ -181,14 +200,161 @@ export function ExperimentForm({ project, experiment, issues, onChange, onDuplic
         </Alert>
       )}
       <StartFrom project={project} settings={experiment.settings} issues={at("x0")} onChange={(settings) => onChange({ ...experiment, settings })} />
-      {/* a preset and the defaults are about the algorithm, so the start from the baseline stays as it is */}
-      {method && <SettingsTable project={project} method={method} settings={experiment.settings} at={at} onChange={(settings) => onChange({ ...experiment, settings: { ...settings, ...startOf(experiment.settings) } })} />}
+      {/* a preset and the defaults are about the algorithm, so the start from the baseline and the local search stay as they are */}
+      {method?.id === "sequence" && <Stages project={project} settings={experiment.settings} issues={issues.filter((issue) => /stage|share/.test(issue.message))} onChange={(settings) => onChange({ ...experiment, settings })} />}
+      {method && method.id !== "sequence" && (
+        <>
+          <SettingsTable project={project} method={method} settings={experiment.settings} at={at} onChange={(settings) => onChange({ ...experiment, settings: { ...settings, ...keptOf(experiment.settings, method.id) } })} />
+          <LocalSearch project={project} methodId={method.id} settings={experiment.settings} issues={issues.filter((issue) => /local.search/.test(issue.message))} onChange={(settings) => onChange({ ...experiment, settings })} />
+        </>
+      )}
     </section>
   );
 }
 
-/** The start from the baseline of a solver's settings, alone, to keep it when the algorithm or its settings are replaced. */
-const startOf = (settings: Experiment["settings"]): Experiment["settings"] => (settings.x0 !== undefined ? { x0: settings.x0 } : {});
+const MEMETIC_KEYS = ["local_search", "local_search_prob", "local_search_nfe"];
+/**
+ * The settings that are not the algorithm's own, alone, to keep them when the algorithm or its settings are replaced:
+ * the start from the baseline, and the local search where the algorithm `id` takes one.
+ */
+const keptOf = (settings: Settings, id: string): Settings =>
+  Object.fromEntries(Object.entries(settings).filter(([key]) => key === "x0" || (MEMETIC_KEYS.includes(key) && methodOf(id)?.memetic !== false && id !== "sequence")));
+
+/**
+ * ypea's local_search: each new solution is improved, with a probability, by a short run of another algorithm started
+ * from it, and a better one takes its place. Off by default. Offered where ypea offers it: not on the solvers that move one
+ * solution, nor on Sequence, whose stages take one each.
+ */
+function LocalSearch({ project, methodId, settings, issues, onChange }: { project: Project; methodId: string; settings: Settings; issues: Issue[]; onChange: (settings: Settings) => void }) {
+  if (methodOf(methodId)?.memetic === false) return null;
+  const given = settings.local_search, on = typeof given === "object" && given !== null && !Array.isArray(given);
+  const own = on ? (given as SolverValue) : undefined, inner = own && methodOf(own.method);
+  const rest = Object.fromEntries(Object.entries(settings).filter(([key]) => !MEMETIC_KEYS.includes(key)));
+  const set = (key: string, value: SettingValue | undefined) => {
+    const { [key]: old, ...others } = settings;
+    onChange(value === undefined ? others : { ...others, [key]: value });
+  };
+  return (
+    <>
+      <h4>Local Search</h4>
+      <CheckField
+        label="Improve new solutions with a local search" checked={on} issues={on ? [] : issues}
+        onChange={(checked) => onChange(checked ? { ...rest, local_search: { method: "hill_climbing", settings: { restart: false } } } : rest)}
+        hint={<>Makes the run memetic, as <code>local_search</code> does in ypea: a new solution may be improved by a short run of another algorithm that starts from it, and a better result takes its place. Its evaluations count toward the budget.</>}
+      />
+      {own && (
+        <>
+          <Problems issues={issues} />
+          <div className="row">
+            <Field label="Algorithm of the local search">
+              {(tie) => <Select {...tie} value={own.method} options={algorithmOptions(own.method, ["sequence"])} onChange={(id) => set("local_search", { method: id, settings: {} })} />}
+            </Field>
+            <Field label="Probability" className="narrow" hint={<>For each new solution. The default is 0.1. <code className="setting-key">local_search_prob</code></>}>
+              {(tie) => <Num {...tie} value={settings.local_search_prob ?? 0.1} onChange={(value) => set("local_search_prob", value === undefined ? undefined : (value as number))} />}
+            </Field>
+            <Field label="Evaluations per local search" className="narrow" hint={<>At most. The default is 100. <code className="setting-key">local_search_nfe</code></>}>
+              {(tie) => <Num {...tie} value={settings.local_search_nfe ?? 100} onChange={(value) => set("local_search_nfe", value === undefined ? undefined : (value as number))} />}
+            </Field>
+          </div>
+          {inner && <SettingsTable project={project} method={inner} heading={`Settings of the Local Search (${SOLVER_SHORT[inner.id]?.[0] ?? inner.name})`} settings={own.settings} at={() => []} onChange={(next) => set("local_search", { method: own.method, settings: next })} />}
+        </>
+      )}
+    </>
+  );
+}
+
+/**
+ * The stages of a Sequence, in order, with the grip and the Move buttons of every reorderable list. The stage that is
+ * picked in the list is edited below it with the settings table of a solver.
+ */
+function Stages({ project, settings, issues, onChange }: { project: Project; settings: Settings; issues: Issue[]; onChange: (settings: Settings) => void }) {
+  const stages = Array.isArray(settings.stages) ? settings.stages : (METHODS.sequence.params.stages.default as SolverValue[]);
+  const [picked, setPicked] = useState(0);
+  const at = Math.min(picked, stages.length - 1), stage = stages[at], method = methodOf(stage.method);
+  const shared = stages.every((s) => s.share !== undefined);
+  const put = (next: SolverValue[]) => onChange({ ...settings, stages: next });
+  const change = (patch: Partial<SolverValue>) => {
+    const next = { ...stage, ...patch };
+    for (const key of ["share", "max_iter"] as const) if (next[key] === undefined) delete next[key];
+    put(stages.map((s, i) => (i === at ? next : s)));
+  };
+  // shares turned on start equal, and the last takes what rounding leaves
+  const evenly = (list: SolverValue[]) => list.map((s, i) => ({ ...s, share: i < list.length - 1 ? Number((1 / list.length).toFixed(4)) : Number((1 - Number((1 / list.length).toFixed(4)) * (list.length - 1)).toFixed(4)) }));
+  const unshared = (list: SolverValue[]) => list.map(({ share, ...s }) => s);
+  return (
+    <>
+      <h4>Stages</h4>
+      <p className="hint">
+        The stages run in this order, as one run on one budget. Each starts from the best solutions of the stage before: as many as its
+        population, or the best one. A stage ends at its share of the budget, at its iteration limit, or where it stops by itself.
+        Without shares, a stage that is not the last runs ypea's default of 100 iterations. <a href={DOC_LINKS.sequence} target="_blank" rel="noopener">How a sequence runs</a>
+      </p>
+      <Problems issues={issues} />
+      <CheckField
+        label="Split the budget by shares" checked={shared}
+        hint={<>Each stage gets a fraction of the budget, and the fractions add up to 1, as <code>shares</code> does in ypea.</>}
+        onChange={(checked) => put(checked ? evenly(stages) : unshared(stages))}
+      />
+      <Rows
+        label="The stages, in the order they run" head={["Stage", "Algorithm", ...(shared ? ["Share"] : []), "Iteration limit"]} numbers={["Share", "Iteration limit"]}
+        onMove={(from, to) => {
+          put(moved(stages, from, to));
+          setPicked(to);
+        }}
+        rows={stages.map((s, i) => ({
+          key: `${i}-${s.method}`, name: <>Stage {i}{i === at && <span className="visually-hidden"> (open below)</span>}</>, label: `Open stage ${i}`, open: () => setPicked(i),
+          cells: [<span className="row" key="m"><Icon name={`solver-${s.method}` as IconName} />{solverName(s.method)}</span>, ...(shared ? [show(s.share)] : []), s.max_iter === undefined ? "none" : count(s.max_iter)],
+          actions: (
+            <button
+              type="button" className="btn btn-quiet btn-icon btn-compact" aria-label={`Remove stage ${i}`} data-tip={stages.length < 2 ? "A sequence needs one stage." : "Remove"}
+              aria-disabled={stages.length < 2 ? true : undefined}
+              onClick={() => {
+                if (stages.length < 2) return;
+                const next = stages.filter((_, k) => k !== i);
+                put(shared ? evenly(next) : next);
+                setPicked(Math.max(0, Math.min(at, next.length - 1)));
+              }}
+            >
+              <Icon name="trash" />
+            </button>
+          ),
+        }))}
+      />
+      <div className="row">
+      <button
+        type="button" className="btn btn-secondary"
+        onClick={() => {
+          const next = [...stages, { method: "hill_climbing", settings: {} }];
+          put(shared ? evenly(next) : next);
+          setPicked(next.length - 1);
+        }}
+      >
+        <Icon name="plus" />Add Stage
+      </button>
+      </div>
+      <h4>Stage {at}: {solverName(stage.method)}</h4>
+      <div className="row">
+        <Field label="Algorithm">
+          {(tie) => <Select {...tie} value={stage.method} options={algorithmOptions(stage.method, ["sequence"])} onChange={(id) => change({ method: id, settings: keptOf(stage.settings, id) })} />}
+        </Field>
+        {shared && (
+          <Field label="Share of the budget" className="narrow" hint={<>A fraction from 0 to 1. <code className="setting-key">shares</code></>}>
+            {(tie) => <Num {...tie} value={stage.share} onChange={(value) => change({ share: value as number })} />}
+          </Field>
+        )}
+        <Field label="Iteration limit" optional className="narrow" hint={<>Empty for none. <code className="setting-key">max_iter</code></>}>
+          {(tie) => <Num {...tie} value={stage.max_iter} onChange={(value) => change({ max_iter: value as number | undefined })} />}
+        </Field>
+      </div>
+      {method && (
+        <>
+          <SettingsTable project={project} method={method} heading={`Settings of Stage ${at} (${SOLVER_SHORT[method.id]?.[0] ?? method.name})`} settings={stage.settings} at={() => []} onChange={(next) => change({ settings: { ...next, ...keptOf(stage.settings, method.id) } })} />
+          <LocalSearch project={project} methodId={method.id} settings={stage.settings} issues={[]} onChange={(next) => change({ settings: next })} />
+        </>
+      )}
+    </>
+  );
+}
 
 /**
  * Where a run starts: at random, or from the project's baseline (ypea's x0, which every solver takes). Offered only when
@@ -223,7 +389,7 @@ function dataFor(project: Project, value: (key: string) => unknown): string[] {
  * The settings of a solver as a table of name, value and description (owner feedback F25), with
  * its presets and a reset to the defaults. In plain view, not behind a fold: a fold was not found.
  */
-function SettingsTable({ project, method, settings, at, onChange }: { project: Project; method: NonNullable<ReturnType<typeof methodOf>>; settings: Experiment["settings"]; at: (key: string) => Issue[]; onChange: (settings: Experiment["settings"]) => void }) {
+function SettingsTable({ project, method, heading, settings, at, onChange }: { project: Project; method: NonNullable<ReturnType<typeof methodOf>>; heading?: string; settings: Experiment["settings"]; at: (key: string) => Issue[]; onChange: (settings: Experiment["settings"]) => void }) {
   const presets = SOLVER_PRESETS[method.id] ?? [];
   const valueOf = (given: Record<string, unknown>, key: string) => (Object.hasOwn(given, key) ? given[key] : method.params[key].default);
   const same = (given: Record<string, unknown>) => Object.keys(method.params).every((key) => valueOf(given, key) === valueOf(settings, key));
@@ -235,7 +401,7 @@ function SettingsTable({ project, method, settings, at, onChange }: { project: P
   const coded = project.variables.some((v) => KIND_OF[v.type] === "ordering") && !(Object.hasOwn(method.params, "space") && valueOf(settings, "space") === "native");
   return (
     <>
-      <h4>Settings of {method.name}</h4>
+      <h4>{heading ?? `Settings of ${method.name}`}</h4>
       <div className="row">
         {presets.length > 0 && (
           <Field label="Preset" hint={preset >= 0 ? presets[preset].source : atDefaults ? DEFAULTS_SOURCE[method.id] : "Your own values. Each changed setting says so in the table."}>
@@ -268,7 +434,7 @@ function SettingsTable({ project, method, settings, at, onChange }: { project: P
           <tbody>
             {Object.entries(method.params).map(([key, spec]) => (
               <SettingRow
-                key={key} name={key} label={settingName(method.id, key) ?? key} spec={spec} value={valueOf(settings, key)} issues={at(key)} data={dataFor(project, (key) => valueOf(settings, key))}
+                key={key} name={key} label={settingName(method.id, key) ?? key} ypea={objectArgument(method, key)} spec={spec} value={valueOf(settings, key)} issues={at(key)} data={dataFor(project, (key) => valueOf(settings, key))}
                 unused={unusedSetting(method.id, key, (other) => valueOf(settings, other))}
                 onSet={(value) => {
                   const { [key]: old, ...rest } = settings;
@@ -284,11 +450,23 @@ function SettingsTable({ project, method, settings, at, onChange }: { project: P
 }
 
 /**
+ * How ypea takes a setting that is an argument of an operator object (owner's answer of 2026-12-07): crossover_eta
+ * of NSGA-II is written crossover=SBX(eta=...). Undefined for a setting that ypea takes by its own name.
+ */
+function objectArgument(method: Method, key: string): string | undefined {
+  for (const [argument, [cls, args]] of Object.entries(method.objects ?? {})) {
+    const arg = Object.keys(args).find((a) => args[a] === key);
+    if (arg) return `${argument}=${cls.split(".").pop()}(${arg}=...)`;
+  }
+  return undefined;
+}
+
+/**
  * One setting: its readable name with the ypea key beside it, the control of its value, and its description with its
  * range and its default when it was changed. A setting that the solver ignores under the other values is shown
  * disabled with the reason, unless it has a problem, which must stay fixable.
  */
-function SettingRow({ name, label, spec, value, issues, unused, data, onSet }: { name: string; label: string; spec: ParamSpec; value: unknown; issues: Issue[]; unused?: string; data: string[]; onSet: (value: SettingValue | undefined) => void }) {
+function SettingRow({ name, label, ypea, spec, value, issues, unused, data, onSet }: { name: string; label: string; ypea?: string; spec: ParamSpec; value: unknown; issues: Issue[]; unused?: string; data: string[]; onSet: (value: SettingValue | undefined) => void }) {
   const id = useId();
   // readable words where the own name of a setting says little. The project file keeps the names.
   const words = spec.kind === "choice" && Object.hasOwn(SETTING_WORDS, name) ? SETTING_WORDS[name] : undefined;
@@ -300,7 +478,7 @@ function SettingRow({ name, label, spec, value, issues, unused, data, onSet }: {
   const tie = { id, disabled: off, "aria-describedby": `${id}-hint${issues.length ? ` ${id}-problems` : ""}`, "aria-invalid": issues.length ? (true as const) : undefined };
   return (
     <tr className={off ? "is-unused" : undefined}>
-      <th scope="row"><label htmlFor={id} id={`${id}-label`}>{words ? words.label : label}</label> <code className="setting-key">{name}</code></th>
+      <th scope="row"><label htmlFor={id} id={`${id}-label`}>{words ? words.label : label}</label> <code className="setting-key">{name}{ypea && `, in ypea ${ypea}`}</code></th>
       <td className="value">
         {spec.kind === "boolean" ? <Checkbox {...tie} checked={value === true} onChange={(event) => onSet(event.target.checked)} />
           : spec.kind === "choice" ? <Select {...tie} value={String(value)} options={spec.options.map((option) => ({ value: option, label: words?.options[option] ?? option }))} onChange={(option) => onSet(option)} />
@@ -313,7 +491,8 @@ function SettingRow({ name, label, spec, value, issues, unused, data, onSet }: {
             />
           )
           // an empty field is "let the solver choose" where that is allowed, and otherwise text that the check refuses
-          : <Num {...tie} value={value} onChange={(next) => onSet(next === undefined ? (spec.nullable ? null : "") : (next as SettingValue))} />}
+          : spec.kind === "number" ? <Num {...tie} value={value} onChange={(next) => onSet(next === undefined ? (spec.nullable ? null : "") : (next as SettingValue))} />
+          : null}
       </td>
       <td>
         {/* said in words, so that a changed setting is told without color */}
@@ -334,6 +513,17 @@ const LOOK: Record<Outcome, [string, IconName]> = {
 /** Said after the objective of a run in a list. */
 export const OUTCOME_AFTER: Record<Outcome, string> = { found: "", infeasible: ", not feasible", "not finite": ", not finite" };
 
+/** The outcome of a run: of its best solution, or with several objectives "found" when its front holds a feasible solution. */
+export const runOutcome = (result: RunResult): Outcome => (isFrontResult(result) ? (result.front.feasible.some(Boolean) ? "found" : "infeasible") : outcomeOf(result.best));
+/** The status of a run in words: the engine's words for a front, or those of its outcome. */
+export const runStatus = (result: RunResult): string => (isFrontResult(result) ? result.status : OUTCOME_WORDS[outcomeOf(result.best)]);
+/** What a run found, in a list: its objective with its unit and outcome, or the size of its front. */
+export const runValue = (stored: Pick<StoredResult, "result" | "project">): string => {
+  const { result } = stored;
+  if (isFrontResult(result)) return `Front of ${count(result.front.objectives.length)}${OUTCOME_AFTER[runOutcome(result)]}`;
+  return `${withUnit(result.best.objective, objectivesOf(stored.project)[0]?.unit)}${OUTCOME_AFTER[outcomeOf(result.best)]}`;
+};
+
 /** The setup of a stored run: its solver, every setting with the defaults filled in, its budget and its base seed. */
 export interface Setup { method: string; settings: Record<string, unknown>; budget: unknown; seed: unknown }
 export const setupOfRun = (stored: StoredResult): Setup => ({ method: stored.result.method, settings: stored.result.settings ?? {}, budget: stored.result.evaluations.budget, seed: stored.result.seed.base });
@@ -342,8 +532,23 @@ export function setupOfExperiment(e: Experiment): Setup {
   const defaults = Object.fromEntries(Object.entries(methodOf(e.method)?.params ?? {}).map(([key, spec]) => [key, spec.default]));
   return { method: e.method, settings: { ...defaults, ...e.settings }, budget: e.budget, seed: e.seed };
 }
+/** Another solver inside a setting in words: "Hill Climbing (restart False, step 0.05)", with a stage's share and limit. */
+const solverWords = (v: SolverValue) => {
+  const parts = [...Object.entries(v.settings ?? {}).map(([k, x]) => `${k} ${typeof x === "object" && x !== null ? "on" : show(x)}`),
+    ...(v.share !== undefined ? [`share ${show(v.share)}`] : []), ...(v.max_iter !== undefined ? [`max_iter ${show(v.max_iter)}`] : [])];
+  return `${solverName(v.method)}${parts.length ? ` (${parts.join(", ")})` : ""}`;
+};
 const valueWords = (value: unknown, key?: string) =>
-  key === "x0" ? (value === "baseline" ? "the baseline" : "random") : value === null ? "chosen by the solver" : show(value);
+  key === "x0" ? (value === "baseline" ? "the baseline" : "random")
+  : key === "stages" && Array.isArray(value) ? value.map(solverWords).join(", then ")
+  : key === "local_search" ? (value === null || value === undefined ? "none" : solverWords(value as SolverValue))
+  : value === null ? "chosen by the solver" : show(value);
+
+/** Why a stage of a Sequence ended, in words (ypea's stop reasons). */
+const STAGE_ENDS: Record<string, string> = {
+  max_nfe: "its share of the budget", max_iter: "its iteration limit", local_optimum: "a local optimum",
+  no_evaluations: "no new solutions", max_restarts: "its limit of restarts",
+};
 /**
  * What differs in `now` from `then`, one entry each, as "Population size 20, was 100". The words of a run's page
  * (against the run before it) and of the note on a result of an earlier setup (the setup now, against the run).
@@ -369,16 +574,16 @@ export function Earlier({ stored, setup }: { stored: StoredResult; setup?: Exper
  * shown in full (owner's answer of 2026-12-06): its outcome, objective, difference from the baseline and evaluations.
  */
 export function LatestRun({ stored, stale, setup, onOpen }: { stored: StoredResult & { number: number }; stale: boolean; setup: Experiment; onOpen: () => void }) {
-  const { best, baseline, evaluations } = stored.result, { sense, unit } = stored.project.objective;
-  const outcome = outcomeOf(best);
+  const result = stored.result, { evaluations } = result, { sense, unit } = objectivesOf(stored.project)[0];
+  const outcome = runOutcome(result), single = isFrontResult(result) ? undefined : result;
   return (
     <>
       <div className="inset row latest-run">
         <p className={LOOK[outcome][0]}>
           <Icon name={LOOK[outcome][1]} />
           <span>
-            <strong>Run {stored.number}</strong>, {dateText(stored.finished)}: {withUnit(best.objective, unit)}{OUTCOME_AFTER[outcome]},{" "}
-            {count(evaluations.used)} evaluations.{baseline && <> Against the baseline: {difference(best.objective, baseline, sense, best.feasible, unit)}.</>}
+            <strong>Run {stored.number}</strong>, {dateText(stored.finished)}: {runValue(stored)},{" "}
+            {count(evaluations.used)} evaluations.{single?.baseline && <> Against the baseline: {difference(single.best.objective, single.baseline, sense, single.best.feasible, unit)}.</>}
           </span>
         </p>
         <button type="button" className="btn btn-secondary" onClick={onOpen}>Open Run {stored.number}<Icon name="chevron-right" /></button>
@@ -406,15 +611,71 @@ interface ResultProps {
   picker?: ReactNode;
   /** The downloads that are offered next to the result. */
   children?: ReactNode;
+  /** Tests a solution of a front under Test a Candidate. */
+  onCandidate?: (solution: PlainSolution) => void;
 }
 
-export function Result({ stored, heading, changed, setup, previous, onRerun, picker, children }: ResultProps) {
-  // everything here comes from the stored snapshot, not from the live project
+/** What one run is, said under every result: one run of a randomized solver with its seed. */
+function rerunWords(result: RunResult) {
+  return (
+    <>
+      This is one run of a randomized solver ({solverName(result.method)}) with a recorded seed (base
+      seed {result.seed.base}{result.seed.runIndex ? `, run ${result.seed.runIndex}` : ""}). A run with another seed can give a different answer. Running again adds a new run and keeps this
+      one, up to the last {RUNS_KEPT} runs of this solver. Pin a run to keep it longer.
+    </>
+  );
+}
+
+/** The result of a run: of one objective with its best solution, or of several with its front. */
+export function Result(props: ResultProps) {
+  const { stored } = props;
+  if (!isFrontResult(stored.result)) return <SingleRun {...props} result={stored.result} />;
+  return (
+    <FrontRun
+      stored={stored as StoredResult & { result: FrontResult }} heading={props.heading} picker={props.picker}
+      earlier={props.changed && <Earlier stored={stored} setup={props.setup} />} onRerun={props.onRerun} onCandidate={props.onCandidate}
+      rerunWords={rerunWords(stored.result)}
+    >
+      <RunSettings stored={stored} previous={props.previous} />
+      {props.children}
+    </FrontRun>
+  );
+}
+
+/** The settings that produced a run, and what changed since the run before it. */
+function RunSettings({ stored, previous }: { stored: StoredResult; previous?: StoredResult }) {
   const { result, project } = stored;
-  const { sense, unit } = project.objective;
+  const own = setupOfRun(stored), since = previous && previous.number !== undefined ? setupChanges(setupOfRun(previous), own) : [];
+  return (
+    <>
+      <h4>Settings of This Run</h4>
+      {/* what produced this run, also after its setup was changed (S1.3) */}
+      <p>{since.length > 0 ? <>Changed since Run {previous!.number}: {since.join("; ")}.</> : previous?.number !== undefined ? <>The same settings as Run {previous.number}.</> : "The first run kept of this solver."}</p>
+      <dl className="facts">
+        {/* the solver as the run knew it: its name then, and the algorithm it really used (owner decision 54) */}
+        {project.run.name && <><dt>Solver, as named then</dt><dd>{project.run.name}</dd></>}
+        <dt>Algorithm</dt><dd>{solverName(own.method)}</dd>
+        <dt>Budget (evaluations)</dt><dd>{count(result.evaluations.budget)}</dd>
+        <dt>Base seed</dt><dd>{String(own.seed)}</dd>
+        {/* the start first, beside the seed, since it is about the run and not about the algorithm */}
+        {Object.entries(own.settings).sort(([a], [b]) => Number(b === "x0") - Number(a === "x0")).map(([key, value]) => (
+          <Fragment key={key}><dt>{settingName(own.method, key) ?? key} <code className="setting-key">{key}</code></dt><dd>{valueWords(value, key)}</dd></Fragment>
+        ))}
+      </dl>
+      <p className="hint">
+        Finished {dateText(stored.finished)}. App version {result.versions.app}, tested with ypea {result.versions.ypeaTested}.
+        The project definition that produced this result is stored with it.
+      </p>
+    </>
+  );
+}
+
+function SingleRun({ stored, result, heading, changed, setup, previous, onRerun, picker, children }: ResultProps & { result: SingleResult }) {
+  // everything here comes from the stored snapshot, not from the live project
+  const { project } = stored;
+  const { sense, unit } = objectivesOf(project)[0];
   const { best, baseline, reference } = result;
   const checks = checksOf(best), outcome = outcomeOf(best);
-  const own = setupOfRun(stored), since = previous && previous.number !== undefined ? setupChanges(setupOfRun(previous), own) : [];
   return (
     <section aria-labelledby="result-heading" className="result">
       <h3 id="result-heading" tabIndex={-1}>{heading}</h3>
@@ -487,33 +748,33 @@ export function Result({ stored, heading, changed, setup, previous, onRerun, pic
         <Drawing project={project} solution={best.solution} curve={stored.curve} />
         <HistoryChart result={result} unit={unit} />
       </div>
+      {result.stages && result.stages.length > 0 && (
+        <>
+          <h4>Stages of This Run</h4>
+          <div className="table-box" tabIndex={0} role="group" aria-label="The stages of the sequence, in the order they ran">
+            <table className="table">
+              <thead><tr><th scope="col">Stage</th><th scope="col">Algorithm</th><th scope="col" className="num">First evaluation</th><th scope="col" className="num">Last evaluation</th><th scope="col">Ended at</th></tr></thead>
+              <tbody>
+                {result.stages.map((s) => (
+                  <tr key={s.stage}>
+                    <th scope="row">Stage {s.stage}</th>
+                    <td>{solverName(s.method)}</td>
+                    <td className="num">{count(s.startNfe + 1)}</td>
+                    <td className="num">{s.endNfe === undefined ? "" : count(s.endNfe)}</td>
+                    <td>{s.stopReason === "max_nfe" && s.stage === result.stages!.length - 1 ? "the end of the budget" : s.stopReason ? (STAGE_ENDS[s.stopReason] ?? s.stopReason) : ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
 
       <div className="inset row">
-        <p>
-          This is one run of a randomized solver ({solverName(result.method)}) with a recorded seed (base
-          seed {result.seed.base}{result.seed.runIndex ? `, run ${result.seed.runIndex}` : ""}). A run with another seed can give a different answer. Running again adds a new run and keeps this
-          one, up to the last {RUNS_KEPT} runs of this solver. Pin a run to keep it longer.
-        </p>
+        <p>{rerunWords(result)}</p>
         {onRerun && <button type="button" className="btn btn-secondary" onClick={onRerun}>Run again with a new seed</button>}
       </div>
-      <h4>Settings of This Run</h4>
-      {/* what produced this run, also after its setup was changed (S1.3) */}
-      <p>{since.length > 0 ? <>Changed since Run {previous!.number}: {since.join("; ")}.</> : previous?.number !== undefined ? <>The same settings as Run {previous.number}.</> : "The first run kept of this solver."}</p>
-      <dl className="facts">
-        {/* the solver as the run knew it: its name then, and the algorithm it really used (owner decision 54) */}
-        {project.run.name && <><dt>Solver, as named then</dt><dd>{project.run.name}</dd></>}
-        <dt>Algorithm</dt><dd>{solverName(own.method)}</dd>
-        <dt>Budget (evaluations)</dt><dd>{count(result.evaluations.budget)}</dd>
-        <dt>Base seed</dt><dd>{String(own.seed)}</dd>
-        {/* the start first, beside the seed, since it is about the run and not about the algorithm */}
-        {Object.entries(own.settings).sort(([a], [b]) => Number(b === "x0") - Number(a === "x0")).map(([key, value]) => (
-          <Fragment key={key}><dt>{settingName(own.method, key) ?? key} <code className="setting-key">{key}</code></dt><dd>{valueWords(value, key)}</dd></Fragment>
-        ))}
-      </dl>
-      <p className="hint">
-        Finished {dateText(stored.finished)}. App version {result.versions.app}, tested with ypea {result.versions.ypeaTested}.
-        The project definition that produced this result is stored with it.
-      </p>
+      <RunSettings stored={stored} previous={previous} />
       {children}
     </section>
   );

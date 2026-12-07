@@ -25,6 +25,7 @@ export const ipopCmaes: Method = {
   id: "ipop_cmaes",
   name: "CMA-ES with Restarts and Increasing Population Size",
   ypea: "IPOPCMAES",
+  autoPopSize: true,
   renamed: { incpopsize: ["pop_size_factor"] },
   suits: ["real"],
   params: {
@@ -78,8 +79,8 @@ export const ipopCmaes: Method = {
 
     return () => {
       if (stopCriterion()) {
-        // nothing is evaluated, which ends the run (ypea names the reason "max_restarts")
-        if (s.max_restarts !== null && restarts >= s.max_restarts) return;
+        // ypea's request_stop("max_restarts")
+        if (s.max_restarts !== null && restarts >= s.max_restarts) return ctx.stop("max_restarts");
         restarts++;
         // grow by at least one, so a factor close to 1 still changes the run
         lam = Math.max(lam + 1, pyRound(lam * (s.pop_size_factor as number)));

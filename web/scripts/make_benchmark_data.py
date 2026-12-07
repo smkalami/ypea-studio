@@ -42,7 +42,7 @@ for name, b in multi.REGISTRY.items():
         "objectives": m,
         "variables": int(b.default_dim(m)),
         "front": b.front,
-        "points": [[round(float(v), 4) for v in row] for row in np.asarray(points)],
+        "points": np.asarray(points, dtype=float).tolist(),  # every digit, so that GD and IGD match ypea (owner, 2026-12-07)
     }
 (HERE / "fronts.json").write_text(json.dumps(fronts, separators=(",", ":")) + "\n", encoding="utf-8")
 

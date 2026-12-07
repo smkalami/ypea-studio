@@ -1,0 +1,72 @@
+{
+ "ypea": "1.0.1",
+ "project": {
+  "format": "ypea-studio-project",
+  "version": 1,
+  "name": "memetic_de_tabu_every_row parity",
+  "variables": [
+   {
+    "name": "x",
+    "type": "real",
+    "shape": [
+     5
+    ],
+    "lb": -10,
+    "ub": 10
+   }
+  ],
+  "objective": {
+   "sense": "min",
+   "source": "sum(x ** 2)"
+  },
+  "run": {
+   "method": "de",
+   "settings": {
+    "pop_size": 10,
+    "local_search": {
+     "method": "tabu",
+     "settings": {
+      "candidate_size": 8
+     }
+    },
+    "local_search_prob": 1.0,
+    "local_search_nfe": 7
+   },
+   "budget": 1003,
+   "seed": 543
+  }
+ },
+ "scales": [],
+ "nfe": 1003,
+ "traceNfe": [
+  1,
+  2,
+  19,
+  24,
+  884,
+  914
+ ],
+ "traceF": [
+  225.56283670877554,
+  7.362409865901297,
+  7.280665059745862,
+  6.967367364635516,
+  2.1234290357016747,
+  2.028075247640812
+ ],
+ "traceV": [
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0,
+  0.0
+ ],
+ "bestCodes": [
+  0.4918584712719317,
+  0.49808437579564596,
+  0.5265730185883103,
+  0.5069192235076079,
+  0.5651631263993437
+ ]
+}

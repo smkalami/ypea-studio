@@ -9,6 +9,7 @@ export const ils: Method = {
   id: "ils",
   name: "Iterated Local Search",
   ypea: "ILS",
+  memetic: false,
   renamed: { strategy: ["improvement"] },
   suits: ALL_KINDS,
   params: {

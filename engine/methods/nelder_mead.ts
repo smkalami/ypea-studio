@@ -8,6 +8,7 @@ export const nelderMead: Method = {
   id: "nelder_mead",
   name: "Nelder-Mead Simplex",
   ypea: "NelderMead",
+  autoPopSize: true,
   suits: ["real"],
   params: {
     reflection: { kind: "number", default: 1, min: 1e-9, max: 10, help: "Reflection coefficient (rho)." },

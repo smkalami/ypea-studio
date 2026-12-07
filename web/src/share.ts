@@ -35,6 +35,15 @@ export function comparisonSvg(comparison: Parameters<typeof experimentFigures>[0
   return chartSvg(stack(figures.map((figure) => ({ heading: figure.title ?? "", figure })), "Charts of an experiment"));
 }
 
+/** The charts of an experiment of several objectives as one SVG file: the four charts of each indicator, one indicator after another. */
+export function frontsSvg(fronts: { indicators: { name: string; comparison: Parameters<typeof experimentFigures>[0] }[] }, options: Parameters<typeof experimentFigures>[1] = {}): string | undefined {
+  const figures = fronts.indicators.flatMap(({ name, comparison }) => {
+    const charts = experimentFigures(comparison, { ...options, what: name });
+    return [charts?.overlay, charts?.box, charts?.means, charts?.ecdf].filter((f) => f !== undefined);
+  });
+  return figures.length ? chartSvg(stack(figures.map((figure) => ({ heading: figure.title ?? "", figure })), "Charts of an experiment of several objectives")) : undefined;
+}
+
 /** Hands a file to the browser, which saves it where the user keeps downloads. */
 export function saveFile(name: string, content: string | Blob, type: string): void {
   const url = URL.createObjectURL(typeof content === "string" ? new Blob([content], { type }) : content);

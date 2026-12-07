@@ -168,3 +168,21 @@ test("runs are numbered across the project, and the runs of a deleted solver sta
   assert.equal(runOfOldPage(runs, "", 2), undefined);
   await deleteProject(id);
 });
+
+test("a run with several objectives is written as a result file and read back with its front", async () => {
+  const { parseResultFile, resultJson } = await import("../../export/data.ts");
+  const { isFrontResult } = await import("../../engine/run.ts");
+  const { objective, reference, ...rest } = structuredClone(benchmark) as Record<string, any>;
+  const project = parseProject({
+    ...rest, objectives: [{ name: "f1", sense: "min", source: "sum(x * x)" }, { name: "f2", sense: "min", source: "sum((x - 1) * (x - 1))" }],
+    run: { method: "nsga2", settings: {}, budget: 500, seed: 3 },
+  });
+  const { population, ...result } = runProject(project);
+  assert.ok(isFrontResult(result));
+  const back = parseResultFile(resultJson({ project, result }));
+  assert.ok(isFrontResult(back.result));
+  assert.deepEqual(back.result.front.objectives, result.front.objectives);
+  // and kept in this browser, then read back as a run
+  const stored = readResult({ v: RESULT_VERSION, result, project, finished: 1 }, "p", "");
+  assert.ok(stored && isFrontResult(stored.result));
+});

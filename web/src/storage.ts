@@ -195,15 +195,17 @@ export function readResult(record: any, projectId: string, experiment: string): 
   const isObject = (v: unknown) => typeof v === "object" && v !== null && !Array.isArray(v);
   const ok =
     record?.v === RESULT_VERSION && isObject(r) && typeof r.status === "string" && typeof r.method === "string" &&
-    isObject(r.best) && typeof r.best.objective === "number" && typeof r.best.feasible === "boolean" &&
-    Array.isArray(r.best.constraints) && isObject(r.best.solution) &&
+    // a run of one objective has its best solution, and a run of several its front
+    ((isObject(r.best) && typeof r.best.objective === "number" && typeof r.best.feasible === "boolean" &&
+      Array.isArray(r.best.constraints) && isObject(r.best.solution) && Array.isArray(r.history?.best)) ||
+      (isObject(r.front) && Array.isArray(r.front.objectives) && Array.isArray(r.front.solutions) && Array.isArray(r.front.feasible))) &&
     typeof r.evaluations?.used === "number" && typeof r.evaluations.budget === "number" &&
-    Array.isArray(r.history?.nfe) && Array.isArray(r.history.best) && typeof r.seed?.base === "number" &&
+    Array.isArray(r.history?.nfe) && typeof r.seed?.base === "number" &&
     typeof r.timeMs === "number" && isObject(r.versions) &&
     // what the chart, the report and the Python script read
     Array.isArray(r.trace?.nfe) && Array.isArray(r.trace.violation) && isObject(r.settings) && Array.isArray(r.scales) &&
     typeof r.seed.runIndex === "number" && typeof r.seed.run === "number" && typeof r.versions.app === "string" && typeof r.versions.ypeaTested === "string" &&
-    isObject(p) && isObject(p.objective) && Array.isArray(p.variables) && isObject(p.run) &&
+    isObject(p) && (isObject(p.objective) || Array.isArray(p.objectives)) && Array.isArray(p.variables) && isObject(p.run) &&
     (record.curve === undefined || Array.isArray(record.curve));
   // a run stored before the pin moved to ypea 1.0.0 is read with the settings' new names, in its snapshot too
   return ok ? { ...record, projectId, experiment, project: renamedProject(p), result: renamedSetup(r) } : undefined;

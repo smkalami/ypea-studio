@@ -7,8 +7,8 @@
 
 import type { Comparison } from "../engine/compare.ts";
 import type { PlainSolution, Project } from "../engine/project.ts";
-import type { RunResult } from "../engine/run.ts";
-import { experimentFigures, historyFigure, solutionFigure } from "./figures/build.ts";
+import type { FrontResult, SingleResult as RunResult } from "../engine/run.ts";
+import { experimentFigures, frontRunFigures, historyFigure, solutionFigure } from "./figures/build.ts";
 import { type Figure, figureSvg, type Words } from "./figures/figure.ts";
 import { html, Markup } from "./report-html.ts";
 
@@ -34,6 +34,11 @@ export function problemDrawing(project: Project, solution: PlainSolution, id: st
   return html`<p class="note">The drawing of the solution could not be made, because the stored data do not fit the view of the project.</p>`;
 }
 
+/** The charts of a run with several objectives: its front, and the hypervolume and IGD during the run. */
+export function frontCharts(project: Project, result: FrontResult, id: string): Markup {
+  return html`${frontRunFigures(project, result).map((drawn, n) => figure(drawn, `${id}-${n}`))}`;
+}
+
 /** The chart of the history of a run. */
 export function historyChart(result: RunResult, unit: string | undefined, id: string): Markup {
   const drawn = historyFigure(result, unit);
@@ -45,7 +50,7 @@ export function historyChart(result: RunResult, unit: string | undefined, id: st
  * every solver on one chart, the box plot of the final values with the mean, the mean with one
  * standard deviation, and the empirical cumulative distribution. `log` is the app's switch.
  */
-export function comparisonCharts(comparison: Parameters<typeof experimentFigures>[0], id: string, options: { series?: number[]; log?: boolean } = {}): Markup {
+export function comparisonCharts(comparison: Parameters<typeof experimentFigures>[0], id: string, options: { series?: number[]; log?: boolean; what?: string } = {}): Markup {
   const charts = experimentFigures(comparison, options);
   if (!charts) return html`<p class="note">No solver has a counted run, so there is no chart.</p>`;
   return html`<div class="figures">${[charts.overlay, charts.box, charts.means, charts.ecdf].map((drawn, n) => drawn && figure(drawn, `${id}-${n}`))}</div>`;

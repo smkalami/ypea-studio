@@ -2,9 +2,10 @@
 // It follows ypea's Evaluator, so a seeded Python run takes the same path.
 
 import { total, violation } from "./constraints.ts";
+import { Archive } from "./pareto.ts";
 import type { Problem } from "./project.ts";
 
-/** n solutions as flat arrays: codes X (n * dim), objective values F, total violations V. */
+/** n solutions as flat arrays: codes X (n * dim), objective values F (n * m with m objectives), total violations V. */
 export interface Population {
   n: number;
   X: Float64Array;
@@ -22,7 +23,10 @@ export class Evaluator {
   private readonly applied: number[];
   private readonly sides: Float64Array;
   private readonly violations: Float64Array;
-  /** True once the budget is used up. */
+  /**
+   * True once the budget is used up (ypea's stop_reason "max_nfe"). Set only in evaluate(), and cleared only by a
+   * Sequence or a memetic local search when their own allowance ended before the run's.
+   */
   done = false;
   bestX: Float64Array | null = null;
   bestF = NaN;
@@ -33,7 +37,10 @@ export class Evaluator {
   traceV: number[] = [];
   private readonly worst: number;
   readonly problem: Problem;
-  readonly budget: number;
+  /** Several objectives: every non-dominated solution found so far, with its trace (ypea's archive). Null with one objective. */
+  readonly archive: Archive | null;
+  /** ypea's evaluator.max_nfe: the run's budget, lowered for a while by a stage of a Sequence or a memetic local search. */
+  budget: number;
 
   constructor(problem: Problem, budget: number, scales: (number | null)[] = problem.constraints.map(() => 1)) {
     const { constraints } = problem;
@@ -49,6 +56,7 @@ export class Evaluator {
     // only the constraints that are on, so that the sum adds the same numbers in the same order as ypea
     this.violations = new Float64Array(this.applied.length);
     this.worst = problem.sign * Infinity;
+    this.archive = problem.nObj > 1 ? new Archive(problem.signs, problem.dim) : null;
   }
 
   /** Deb's rule: is solution 1 strictly better than solution 2? */
@@ -61,6 +69,7 @@ export class Evaluator {
    * evaluated: they get the worst value and infinite violation, so they never win.
    */
   evaluate(X: Float64Array): Population {
+    if (this.archive) return this.evaluateMany(X);
     const { dim } = this.problem;
     const n = X.length / dim;
     const F = new Float64Array(n).fill(this.worst);
@@ -83,6 +92,28 @@ export class Evaluator {
         this.traceV.push(V[i]);
       }
     }
+    if (this.nfe >= this.budget) this.done = true;
+    return { n, X, F, V };
+  }
+
+  /**
+   * evaluate() with several objectives, as ypea's Evaluator does it: a row with any objective that is not finite
+   * is the worst in every objective, and the evaluated rows enter the archive as one batch.
+   */
+  private evaluateMany(X: Float64Array): Population {
+    const { dim, nObj: m, signs } = this.problem;
+    const n = X.length / dim, F = new Float64Array(n * m), V = new Float64Array(n).fill(Infinity), row = new Float64Array(m);
+    for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) F[i * m + k] = signs[k] * Infinity;
+    for (let k = 0; k < X.length; k++) X[k] = Math.min(Math.max(X[k], 0), 1);
+    const count = Math.max(0, Math.min(n, this.budget - this.nfe)), before = this.nfe;
+    for (let i = 0; i < count; i++) {
+      const solution = this.problem.decode(X, i * dim);
+      this.problem.objectives(solution, row);
+      if (row.every(Number.isFinite)) F.set(row, i * m);
+      V[i] = this.constrained ? this.violationOf(solution) : 0;
+      this.nfe++;
+    }
+    if (count) this.archive!.add(X, F, V, count, before);
     if (this.nfe >= this.budget) this.done = true;
     return { n, X, F, V };
   }

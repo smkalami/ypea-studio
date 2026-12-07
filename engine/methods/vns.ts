@@ -8,6 +8,7 @@ export const vns: Method = {
   id: "vns",
   name: "Variable Neighborhood Search",
   ypea: "VNS",
+  memetic: false,
   renamed: { strategy: ["improvement"] },
   suits: ALL_KINDS,
   params: {

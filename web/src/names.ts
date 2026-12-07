@@ -5,7 +5,7 @@
 // `weight_limit` or in a comment. Nothing here translates or runs the code. No browser code.
 
 import { heuristicData } from "../../engine/construction.ts";
-import type { Project } from "../../engine/project.ts";
+import { objectiveName, type Project } from "../../engine/project.ts";
 
 /** What a name belongs to. The three kinds are visible in different places (spec/language.md, section 1). */
 export type NameKind = "variable" | "data" | "function";
@@ -23,6 +23,12 @@ const START = /[A-Za-z_]/, PART = /[A-Za-z0-9_]/;
  * these, and the full name of the solver stays on the cards, in the results and in the report.
  */
 export const SOLVER_SHORT: Record<string, [short: string, words: string]> = {
+  sequence: ["Sequence", "Solvers one after another"],
+  nsga2: ["NSGA-II", "Non-dominated sorting GA"],
+  nsga3: ["NSGA-III", "Reference-point NSGA"],
+  spea2: ["SPEA2", "Strength Pareto EA 2"],
+  moead: ["MOEA/D", "MOEA by decomposition"],
+  mopso: ["MOPSO", "Multi-objective PSO"],
   random: ["RS", "Random Search"], pso: ["PSO", "Particle Swarm Optimization"], de: ["DE", "Differential Evolution"],
   jade: ["JADE", "Adaptive DE with an archive"], shade: ["SHADE", "Success-history adaptive DE"], lshade: ["L-SHADE", "SHADE with a shrinking population"],
   ga: ["GA", "Genetic Algorithm"], sa: ["SA", "Simulated Annealing"], cmaes: ["CMA-ES", "Covariance Matrix Adaptation"],
@@ -95,7 +101,7 @@ export interface Written { block: ReturnType<typeof blocks>[number]; page: strin
  * The functions that are the Python code of the objective and of the left sides of the constraints (owner decision 31). One is a
  * function that a value calls and whose name starts with "objective" or "constraint", the rule by which those pages show code.
  */
-export function writtenOn(project: { functions?: string; objective?: { source?: unknown }; constraints?: { name?: unknown; left?: unknown }[] }): Written[] {
+export function writtenOn(project: { functions?: string; objective?: { source?: unknown }; objectives?: { name?: unknown; source?: unknown }[]; constraints?: { name?: unknown; left?: unknown }[] }): Written[] {
   const all = blocks(typeof project.functions === "string" ? project.functions : ""), found: Written[] = [];
   const take = (source: unknown, base: string, page: string, where: string, owner: string) => {
     const call = typeof source === "string" ? source.match(CALL) : null;
@@ -103,6 +109,8 @@ export function writtenOn(project: { functions?: string; objective?: { source?: 
     if (block && !found.some((w) => w.block === block)) found.push({ block, page, where, owner });
   };
   take(project.objective?.source, "objective", "objective", "objective", "Objective");
+  // several objectives: each on the Objectives page, its problems at its own field
+  (Array.isArray(project.objectives) ? project.objectives : []).forEach((o, k) => take(o?.source, "objective", "objective", `objective.${k}`, `Objective ${String(o?.name ?? k)}`));
   (Array.isArray(project.constraints) ? project.constraints : []).forEach((c, i) => take(c?.left, "constraint", `constraint.${i}`, `constraint.${i}.left`, `Constraint ${String(c?.name ?? i)}`));
   return found;
 }
@@ -172,6 +180,7 @@ const holds = (solution: unknown, name: string) => typeof solution === "object" 
 export function usesOf(project: Project, name: string, kind: NameKind, texts: Record<string, string> = {}): Use[] {
   const found: Use[] = [];
   if (uses(project.objective?.source, name)) found.push({ where: "objective", place: "The objective" });
+  (project.objectives ?? []).forEach((o, k) => uses(o?.source, name) && found.push({ where: `objective.${k}`, place: `The objective "${objectiveName(o, k)}"` }));
   (project.constraints ?? []).forEach((c, i) => {
     if (uses(c?.left, name) || uses(c?.right, name)) found.push({ where: `constraint.${i}`, place: `The constraint "${c.name}"` });
   });
@@ -204,7 +213,9 @@ const renamedKey = <T,>(record: Record<string, T>, from: string, to: string): Re
 
 /** The project with every use of a name carried to the new name. The thing that has the name is not touched. */
 export function renameUses(project: Project, from: string, to: string, kind: NameKind): Project {
-  const next: Record<string, any> = { ...project, objective: { ...project.objective, source: rename(project.objective.source, from, to) } };
+  const next: Record<string, any> = { ...project };
+  if (project.objective) next.objective = { ...project.objective, source: rename(project.objective.source, from, to) };
+  if (project.objectives) next.objectives = project.objectives.map((o) => ({ ...o, source: rename(o.source, from, to) }));
   if (project.constraints) next.constraints = project.constraints.map((c) => ({ ...c, left: rename(c.left, from, to), right: rename(c.right, from, to) }));
   if (project.functions) next.functions = replaceAll(project.functions, inFunctions(project.functions, from, kind), to);
   if (project.view) {

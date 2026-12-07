@@ -3,7 +3,7 @@
 // of that part next to the field they belong to.
 
 import { useRef, useState, type ReactNode } from "react";
-import { type Constraint, type DataTable, MAX_DATA_VALUES, type Project, type View } from "../../engine/project.ts";
+import { type Constraint, type DataTable, MAX_DATA_VALUES, type Objective, objectiveName, objectivesOf, type Project, type View } from "../../engine/project.ts";
 import type { VariableSpec } from "../../engine/variables.ts";
 import type { Texts } from "./Candidate.tsx";
 import { tableFromCsv } from "./csv.ts";
@@ -1013,38 +1013,121 @@ function PresetForm({ heading, presets, project, action, onUse }: { heading: str
 // Objective, constraints, functions
 
 export function ObjectivePanel({ project, set, issues }: PanelProps) {
-  const objective = project.objective;
-  const own = issues.filter((i) => i.where === "objective");
-  const change = (next: object) => set({ ...project, objective: { ...objective, ...next } });
-  const written = useWritten({
-    what: "the objective", base: "objective", label: "Expression", source: objective.source, project, rows: 3, className: "wide",
-    issues: own,
-    hint: "One expression that gives one number. It can use the variables, the data, the functions, and sum, min, max, abs, len and ops. Start a name and the editor offers the ones that fit, and Ctrl+Space lists them all.",
-    write: (source, functions = project.functions, now) => set({ ...project, functions: optional(functions ?? ""), objective: { ...objective, source } }, undefined, now),
-  });
+  const list = objectivesOf(project), multi = list.length > 1;
+  /** The project with objective k changed, and the functions given with it (one change for both). */
+  const withObjective = (k: number, next: Objective, functions = project.functions): Project =>
+    multi ? { ...project, functions, objectives: list.map((o, i) => (i === k ? next : o)) as NamedObjective[] } : { ...project, functions, objective: next };
+  const add = () => {
+    const names = list.map((o, k) => objectiveName(o, k));
+    let name = `f${list.length + 1}`;
+    for (let n = list.length + 2; names.includes(name); n++) name = `f${n}`;
+    const { objective, reference, ...rest } = project;
+    // one value of a known optimum has no meaning for several objectives: a reference keeps its solution only
+    const kept = reference && (({ objective: _, ...r }) => r)(reference);
+    const first = { ...list[0], name: objectiveName(list[0], 0) };
+    set({ ...rest, ...(kept && { reference: kept }), objectives: [...(multi ? list as NamedObjective[] : [first]), { name, sense: "min", source: "" }] },
+      multi || reference?.objective === undefined ? undefined : "The known optimum value of the reference was removed, because it is one value for one objective.");
+  };
+  const remove = (k: number) => {
+    const left = list.filter((_, i) => i !== k), name = objectiveName(list[k], k);
+    if (left.length > 1) return set({ ...project, objectives: left as NamedObjective[] }, `The objective "${name}" was removed.`);
+    // back to one objective, written as before: the front and the reference point belong to several
+    const { objectives, ref_point, reference, ...rest } = project;
+    const { name: _, ...only } = left[0];
+    const kept = reference && (({ front: __, ...r }) => r)(reference);
+    set({ ...rest, ...(kept && Object.keys(kept).length > 0 && { reference: kept }), objective: only }, `The objective "${name}" was removed.`);
+  };
   return (
     <section aria-labelledby="panel-heading">
-      <Heading icon="target">Objective</Heading>
+      <Heading icon="target">{multi ? "Objectives" : "Objective"}</Heading>
+      {multi && <p className="lead">The solver looks for the solutions that no other solution beats in every objective: a front of trade-offs, not one best value.</p>}
+      {list.map((o, k) => (
+        <ObjectiveItem
+          key={k} k={k} multi={multi} objective={o} project={project} issues={issues.filter((i) => i.where === (multi ? `objective.${k}` : "objective"))}
+          write={(next, functions, now) => set(withObjective(k, next, functions), undefined, now)}
+          onRemove={multi ? () => remove(k) : undefined}
+        />
+      ))}
+      <p><button type="button" className="btn btn-secondary" onClick={add}><Icon name="plus" />Add Objective</button></p>
+      {multi && <RefPointField project={project} set={set} />}
+      <p><LanguageGuide /></p>
+      {/* The line is kept when it is empty, so that the check does not move the page. */}
+      <p className="ok">{issues.length === 0 && <><Icon name="circle-check" />Checked: {multi ? `each objective gives one number` : "this gives one number"}.</>}</p>
+      {!multi && (
+        <PresetForm
+          heading="Write the expression from a preset" presets={OBJECTIVE_PRESETS} project={project} action="Write the expression"
+          // one change for the expression and the functions: two would each start from the same project, and the first would be lost
+          onUse={(preset, names, functions) => set(
+            { ...project, functions, objective: { ...list[0], source: preset.write(names) } },
+            list[0].source.trim() === "" ? undefined : "The expression of the objective was replaced by the preset.",
+          )}
+        />
+      )}
+    </section>
+  );
+}
+
+type NamedObjective = Objective & { name: string };
+
+/** One objective: with several, its name and a Remove button, then its goal, unit and its expression or Python code. */
+function ObjectiveItem({ k, multi, objective, project, issues, write, onRemove }: {
+  k: number; multi: boolean; objective: Objective; project: Project; issues: Issue[];
+  write: (next: Objective, functions?: string, now?: boolean) => void; onRemove?: () => void;
+}) {
+  const name = objectiveName(objective, k);
+  const change = (next: Partial<Objective>) => write({ ...objective, ...next });
+  const written = useWritten({
+    what: multi ? `the objective "${name}"` : "the objective", base: "objective", label: "Expression", source: objective.source, project, rows: 3, className: "wide",
+    issues,
+    hint: "One expression that gives one number. It can use the variables, the data, the functions, and sum, min, max, abs, len and ops. Start a name and the editor offers the ones that fit, and Ctrl+Space lists them all.",
+    write: (source, functions = project.functions, now) => write({ ...objective, source }, optional(functions ?? ""), now),
+  });
+  const body = (
+    <>
       <div className="row">
+        {multi && <Text label="Name" required code value={objective.name} className="narrow" onChange={(value) => change({ name: value })} />}
         <Field label="Goal" className="narrow">
-          {(tie) => <Select {...tie} value={objective.sense} options={[{ value: "min", label: "Minimize" }, { value: "max", label: "Maximize" }]} onChange={(sense) => change({ sense })} />}
+          {(tie) => <Select {...tie} value={objective.sense} options={[{ value: "min", label: "Minimize" }, { value: "max", label: "Maximize" }]} onChange={(sense) => change({ sense: sense as Objective["sense"] })} />}
         </Field>
         <Text label="Unit" optional value={objective.unit} className="narrow" onChange={(unit) => change({ unit: optional(unit) })} />
       </div>
       {written.choice}
       {written.field}
-      <p><LanguageGuide /></p>
-      {/* The line is kept when it is empty, so that the check does not move the page. */}
-      <p className="ok">{issues.length === 0 && <><Icon name="circle-check" />Checked: this gives one number.</>}</p>
-      <PresetForm
-        heading="Write the expression from a preset" presets={OBJECTIVE_PRESETS} project={project} action="Write the expression"
-        // one change for the expression and the functions: two would each start from the same project, and the first would be lost
-        onUse={(preset, names, functions) => set(
-          { ...project, functions, objective: { ...objective, source: preset.write(names) } },
-          objective.source.trim() === "" ? undefined : "The expression of the objective was replaced by the preset.",
-        )}
-      />
-    </section>
+    </>
+  );
+  if (!multi) return body;
+  return (
+    <fieldset className="item">
+      <legend className="visually-hidden">Objective {name}</legend>
+      <div className="section-head">
+        <p className="item-title" aria-hidden="true">Objective {k + 1}: <code>{name}</code></p>
+        {onRemove && <button type="button" className="btn btn-quiet btn-compact" onClick={onRemove}><Icon name="trash" />Remove</button>}
+      </div>
+      {body}
+    </fieldset>
+  );
+}
+
+/** The reference point of the hypervolume, typed as numbers separated by commas. It is stored only when it is whole. */
+function RefPointField({ project, set }: { project: Project; set: PanelProps["set"] }) {
+  const m = objectivesOf(project).length;
+  const [text, setText] = useState(project.ref_point?.join(", ") ?? "");
+  const values = text.split(",").map((s) => s.trim()).filter(Boolean).map(Number);
+  const ok = text.trim() === "" || (values.length === m && values.every(Number.isFinite));
+  return (
+    <Text
+      label="Reference point of the hypervolume" optional value={text}
+      hint={<>One value per objective, separated by commas, in the objectives' own units, worse than every solution that counts. Empty uses ypea's rule when the true front is known: its worst point plus a tenth of its range in each objective.</>}
+      issues={ok ? [] : [{ where: "", message: `Give ${m} numbers, separated by commas, or leave it empty.` }]}
+      onChange={(next) => {
+        setText(next);
+        const v = next.split(",").map((s) => s.trim()).filter(Boolean).map(Number);
+        if (next.trim() === "") {
+          const { ref_point, ...rest } = project;
+          if (ref_point) set(rest);
+        } else if (v.length === m && v.every(Number.isFinite)) set({ ...project, ref_point: v });
+      }}
+    />
   );
 }
 

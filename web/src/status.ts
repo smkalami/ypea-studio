@@ -40,5 +40,5 @@ export function barStatus({ id, name, run, other, result, blocked }: BarInput): 
   if (result.stale) return { kind: "stale", text: `Ready. The stored result is of an earlier definition.${elsewhere}` };
   const kind = result.outcome === "found" ? "done" : result.outcome === "infeasible" ? "infeasible" : "error";
   // the end of a run is announced with its objective, so that a screen reader hears the value too (S9.3)
-  return own && run.state === "done" ? { kind, text: `Run finished. ${result.status}. Objective ${result.objective}.` } : { kind, text: `Ready. Last run: ${result.status}.${elsewhere}` };
+  return own && run.state === "done" ? { kind, text: `Run finished. ${result.status}.${result.objective ? ` Objective ${result.objective}.` : ""}` } : { kind, text: `Ready. Last run: ${result.status}.${elsewhere}` };
 }

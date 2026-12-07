@@ -1576,8 +1576,8 @@ async function check(browser, prefix) {
   await openItem(0);
   // remove anyway: nothing else is changed, and the parts that used the column show their problem
   // with the keyboard: Enter on the button opens the dialog, Tab goes from Cancel to "Remove anyway", Enter removes
-  await button("Remove column weight").focus();
-  await page.keyboard.press("Enter");
+  // press on the locator: it waits until the button is ready, so the key is not lost while the page still settles (it failed now and then)
+  await button("Remove column weight").press("Enter");
   await dialog.waitFor();
   await page.keyboard.press("Tab");
   assert.equal(await page.evaluate(() => document.activeElement.textContent), "Remove anyway");

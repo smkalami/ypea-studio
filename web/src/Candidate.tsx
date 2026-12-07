@@ -2,8 +2,8 @@
 // what the problem says about it. Also the two comparison values of a project: the baseline
 // (a solution that the user already has) and the reference solution.
 
-import { useState } from "react";
-import type { PlainSolution, Project } from "../../engine/project.ts";
+import { Fragment, useState } from "react";
+import { objectiveName, objectivesOf, type PlainSolution, type Project } from "../../engine/project.ts";
 import type { Inspection } from "../../engine/run.ts";
 import type { VariableSpec } from "../../engine/variables.ts";
 import { breach, type ConstraintSeen, isNotFinite, NOT_FINITE, ruleWords } from "../../export/report.ts";
@@ -91,7 +91,7 @@ interface Props {
 export function CandidatePanel({ project, set, issues, texts, setTexts, outcome, setOutcome, help, say }: Props) {
   const [busy, setBusy] = useState(false);
   const [baselineLabel, setBaselineLabel] = useState(project.baseline?.label ?? "Current solution");
-  const unit = project.objective.unit;
+  const goals = objectivesOf(project), unit = goals[0]?.unit;
   const blocked = issues.filter((i) => i.where !== "baseline" && i.where !== "reference" && !i.where.startsWith("experiment"));
 
   /** Tests a candidate and gives the solution when it is a valid one. */
@@ -199,8 +199,17 @@ export function CandidatePanel({ project, set, issues, texts, setTexts, outcome,
         <div className="inset tested">
           <h4>What the problem says about this candidate</h4>
           <dl className="facts">
-            <dt>Objective ({project.objective.sense === "min" ? "to minimize" : "to maximize"})</dt>
-            <dd className="value"><Value value={outcome.inspection.objective} unit={unit} /></dd>
+            {goals.length > 1 ? goals.map((o, k) => (
+              <Fragment key={k}>
+                <dt>{objectiveName(o, k)} ({o.sense === "min" ? "to minimize" : "to maximize"})</dt>
+                <dd className="value"><Value value={outcome.inspection.objectives?.[k]} unit={o.unit} /></dd>
+              </Fragment>
+            )) : (
+              <>
+                <dt>Objective ({goals[0]?.sense === "min" ? "to minimize" : "to maximize"})</dt>
+                <dd className="value"><Value value={outcome.inspection.objective} unit={unit} /></dd>
+              </>
+            )}
             <dt>Constraints</dt>
             <dd>{verdict(outcome.inspection.checks)}</dd>
           </dl>

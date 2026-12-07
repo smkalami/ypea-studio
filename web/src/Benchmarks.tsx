@@ -9,7 +9,7 @@ import { createElement, type ReactNode, useEffect, useState } from "react";
 import type { Project } from "../../engine/project.ts";
 import {
   type Benchmark, BENCHMARKS, benchmarkProject, cannotTransform, DIMENSION, type Front, GRID, landscape, LEVELS, loadFronts, loadTransforms, MAX_DIMENSION, ROTATION_DIMENSIONS,
-  MIN_DIMENSION, MULTI_BENCHMARKS, type MultiBenchmark, type Tag, TAGS, type Transform, TRANSFORM_SEEDS,
+  MIN_DIMENSION, MULTI_BENCHMARKS, MULTI_SOURCES, type MultiBenchmark, multiBenchmarkProject, type Tag, TAGS, type Transform, TRANSFORM_SEEDS,
 } from "./benchmarks.ts";
 import { type Engineering, ENGINEERING } from "./engineering.ts";
 import { lines, type MathNode } from "./tex.ts";
@@ -187,17 +187,26 @@ function SingleCard({ b, n, t, onOpen, onFail }: { b: Benchmark; n: unknown; t: 
   );
 }
 
-function MultiCard({ b, front, onView }: { b: MultiBenchmark; front?: Front; onView: () => void }) {
+function MultiCard({ b, front, onView, onOpen }: { b: MultiBenchmark; front?: Front; onView: () => void; onOpen: (project: Project) => void }) {
+  // every card with a front and a text in Studio's language opens as a project
+  const opens = front !== undefined && Object.hasOwn(MULTI_SOURCES, b.id);
   return (
-    <li className="card is-static">
+    <li className={opens ? "card" : "card is-static"}>
       {front ? <FrontPicture front={front} /> : <svg viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden="true" focusable="false" />}
-      {/* not a link: the mark stands where a card that opens has its chevron */}
-      <span className="card-head">
-        <span className="card-title">{b.name}</span>
-        <span className="badge">Studio 1.1</span>
-      </span>
+      {opens ? (
+        <button type="button" className="card-link" aria-describedby={`front-${b.id}-text`} onClick={() => onOpen(multiBenchmarkProject(b, front))}>
+          <span className="card-title">{b.name}</span>
+          <Icon name="chevron-right" />
+        </button>
+      ) : (
+        // not a link: the mark stands where a card that opens has its chevron
+        <span className="card-head">
+          <span className="card-title">{b.name}</span>
+          <span className="badge">Not yet</span>
+        </span>
+      )}
       <span className="card-text hint" id={`front-${b.id}-text`}>{front ? `${front.objectives} objectives · ${front.front} front` : b.suite}</span>
-      {front && <button type="button" className="btn btn-secondary btn-compact" aria-label={`View Front of ${b.name}`} aria-describedby={`front-${b.id}-text`} onClick={onView}>View Front</button>}
+      {front && <button type="button" className="btn btn-secondary btn-compact" aria-label={`View Front of ${b.name}`} onClick={onView}>View Front</button>}
       <Disclosure summary="Formula">
         <Formula source={b.formula} />
         <p className="card-text">
@@ -325,10 +334,10 @@ export function Benchmarks({ onOpen }: { onOpen: (project: Project) => void }) {
 
       <h3 id="benchmarks-multi-heading" tabIndex={-1}>Multiple Objectives</h3>
       {kind === "single" ? filtered : <>
-      <p>ZDT, DTLZ and WFG, each with its true Pareto front. They open as projects from Studio 1.1, which solves several objectives.</p>
+      <p>ZDT, DTLZ and WFG, each with its true Pareto front. Each opens as a project, solved with NSGA-II and measured against the true front.</p>
       {frontsFailed && <p className="hint">The pictures of the fronts could not be loaded.</p>}
       <p className="hint" aria-live="polite">{multi.length < shownMulti.length ? `The first ${multi.length}` : shownMulti.length} of {MULTI_BENCHMARKS.length} functions.</p>
-      <ul className="cards">{multi.map((b) => <MultiCard key={b.id} b={b} front={fronts?.[b.id]} onView={() => setViewing(b)} />)}</ul>
+      <ul className="cards">{multi.map((b) => <MultiCard key={b.id} b={b} front={fronts?.[b.id]} onView={() => setViewing(b)} onOpen={onOpen} />)}</ul>
       {multi.length < shownMulti.length && <div className="row actions">{more("multi", shownMulti.length)}</div>}
       </>}
       {viewing && fronts?.[viewing.id] && <FrontDialog name={viewing.name} front={fronts[viewing.id]} onClose={() => setViewing(undefined)} />}

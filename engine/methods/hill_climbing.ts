@@ -8,6 +8,7 @@ export const hillClimbing: Method = {
   id: "hill_climbing",
   name: "Hill Climbing",
   ypea: "HillClimbing",
+  memetic: false,
   renamed: { strategy: ["improvement"] },
   suits: ALL_KINDS,
   params: {
@@ -34,8 +35,8 @@ export const hillClimbing: Method = {
       // a local optimum: a smaller step, a restart, or the end
       while (next === null) {
         if (search.canHalve(step_min)) nb.step /= 2;
-        // nothing is evaluated, which ends the run (ypea names the reason "local_optimum")
-        else if (!restart) return;
+        // ypea's request_stop("local_optimum"): the run, or the stage of a Sequence, ends here
+        else if (!restart) return ctx.stop("local_optimum");
         else {
           search.resetStep();
           pop = search.random();

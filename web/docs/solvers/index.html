@@ -107,6 +107,11 @@
               <tr><th>Greedy Randomized Adaptive Search Procedure</th><td><code>GRASP</code></td><td>Whole numbers, yes or no values, orderings, selections and groups</td><td></td></tr>
               <tr><th>Nelder-Mead Simplex</th><td><code>NelderMead</code></td><td>Decimal numbers</td><td><a href="./#/example/linefit">Calibration line fit</a></td></tr>
               <tr><th>Random Search</th><td><code>RandomSearch</code></td><td>Every kind of variable</td><td></td></tr>
+              <tr><th>Non-dominated Sorting Genetic Algorithm II (several objectives)</th><td><code>NSGAII</code></td><td>Decimal numbers</td><td></td></tr>
+              <tr><th>Non-dominated Sorting Genetic Algorithm III (several objectives)</th><td><code>NSGAIII</code></td><td>Decimal numbers</td><td></td></tr>
+              <tr><th>Strength Pareto Evolutionary Algorithm 2 (several objectives)</th><td><code>SPEA2</code></td><td>Decimal numbers</td><td></td></tr>
+              <tr><th>Multiobjective Evolutionary Algorithm Based on Decomposition (several objectives)</th><td><code>MOEAD</code></td><td>Decimal numbers</td><td></td></tr>
+              <tr><th>Multi-Objective Particle Swarm Optimization (several objectives)</th><td><code>MOPSO</code></td><td>Decimal numbers</td><td></td></tr>
             </tbody>
           </table>
         </div>
@@ -370,6 +375,63 @@
           comparison with one check box.
         </p>
 
+        <h3 id="multiple-objectives">Several objectives</h3>
+        <p>
+          A project with two or more objectives has no single best value. Its result is a front: the solutions that no other solution
+          beats in every objective. Every solution that was not dominated during the run is kept in the result, whichever solver ran.
+          Five solvers take such a project, and they refuse a project of one objective:
+        </p>
+        <ul>
+          <li><strong>NSGA-II</strong> (<code>ypea.NSGAII</code>) sorts the population into fronts and keeps the least crowded solutions of each. It is the usual first choice for two or three objectives.</li>
+          <li><strong>NSGA-III</strong> (<code>ypea.NSGAIII</code>) keeps the sorting of NSGA-II but spreads the front along reference lines, which suits three or more objectives. With <code>divisions</code> empty, the number of reference points comes from the number of objectives, and so does the population size when it is empty.</li>
+          <li><strong>SPEA2</strong> (<code>ypea.SPEA2</code>) scores each solution by the strength of the solutions that dominate it and by how crowded it is, and keeps an archive of <code>archive_size</code> solutions from which the parents come.</li>
+          <li><strong>MOEA/D</strong> (<code>ypea.MOEAD</code>) splits the problem into one subproblem per weight vector and solves them side by side, each helped by its <code>neighbors</code>. Its population is the number of weight vectors, which can be a little smaller than the population size asked for.</li>
+          <li><strong>MOPSO</strong> (<code>ypea.MOPSO</code>) moves a swarm whose leaders come from a repository of non-dominated positions, preferring the sparse cells of a grid.</li>
+        </ul>
+        <p>
+          NSGA-II, NSGA-III, SPEA2 and MOEA/D cross decimal numbers with simulated binary crossover (SBX) and change them with
+          polynomial mutation. Their operator settings are flat in Studio (<code>crossover_eta</code>, <code>crossover_prob</code>,
+          <code>mutation_eta</code> and <code>mutation_prob</code>), and the settings table shows beside each that ypea takes them as
+          <code>SBX(...)</code> and <code>PolynomialMutation(...)</code>. A run agrees with ypea to the last digits: the same solutions
+          enter and leave the front at the same evaluations, and their values can differ in the last digit, because these operators
+          raise numbers to real powers (MOPSO does the same in its mutation). The run's page draws the front against the true front
+          when that is known, and gives the hypervolume, the spacing, and GD and IGD. The ZDT, DTLZ and WFG functions of the benchmark
+          gallery open as such projects. An experiment runs each solver many times and compares them on the indicators of their
+          final fronts: the hypervolume and the spacing, IGD and GD+ when the true front is known, and the size of the front. All runs
+          are measured against one reference point: the project's own, or the worst point of the true front plus a tenth of its range,
+          or else one derived from the fronts of all the runs together (the worst value of each objective plus 10% of its range).
+          Studio gives the hypervolume for 2 and 3 objectives only.
+        </p>
+
+        <h3 id="local-search">A local search inside a population solver</h3>
+        <p>
+          Every solver that keeps a population can improve its new solutions with a local search, as the setting
+          <code>local_search</code> does in ypea. It is off by default. Turned on under "Local Search" on the solver's page, each new
+          solution is improved, with a probability (<code>local_search_prob</code>, 0.1 by default), by a short run of another
+          algorithm started from it, at most <code>local_search_nfe</code> evaluations long (100 by default). A better solution takes its
+          place. Such a run is often called memetic. Its evaluations count toward the budget, so the run makes fewer generations. Hill
+          Climbing without restarts is the usual choice, and its own settings are edited in the table below the choice. The solvers that
+          move one solution at a time, and Sequence, take no local search.
+        </p>
+
+        <h3 id="sequence">Solvers in turn: Sequence</h3>
+        <p>
+          A Sequence runs several solvers one after another as one run, on one budget, as <code>ypea.Sequence</code> does. It is not a
+          solver of its own, so it is not counted with the twenty-nine. A common use is a broad search first and a local one after it,
+          for example Differential Evolution then Nelder-Mead Simplex, or the Genetic Algorithm then Hill Climbing on a route.
+        </p>
+        <ul>
+          <li><strong>Stages.</strong> Each stage is one algorithm with its own settings. Add, remove and reorder them on the solver's page. Each stage may have a local search of its own.</li>
+          <li><strong>What a stage starts from.</strong> The best solutions of the stage before: as many as its population, or the best one for a stage that keeps one solution or chooses its own size. The first stage starts from the baseline when the solver starts from it.</li>
+          <li><strong>When a stage ends.</strong> At its share of the budget, when the shares are on (they add up to 1), at its iteration limit, or where it stops by itself, as Hill Climbing without restarts does at a local optimum. Without shares, a stage that is not the last runs ypea's default of 100 iterations. The last stage takes what is left.</li>
+          <li><strong>The result.</strong> The run's page lists where each stage began and ended, and the history chart marks the start of each stage.</li>
+        </ul>
+        <p>
+          One detail follows ypea exactly: a stage that adapts a setting over the run, such as the inertia weight of Particle Swarm
+          Optimization or the population size of L-SHADE, measures the run's evaluations against its own share of the budget. In a later
+          stage that schedule reaches its end early.
+        </p>
+
         <h3 id="advice">Advice on choosing</h3>
         <ul>
           <li><strong>Start with the suggestion</strong> and its defaults. Look at the result and at the history chart before you change anything.</li>
@@ -388,8 +450,10 @@
         <ul>
           <li>A setup is one solver with a budget, a seed and its settings, which carry the names and defaults of ypea.</li>
           <li>The app suggests a solver from the kinds of your variables and stops suggesting once you change the setup.</li>
-          <li>The twenty-nine solvers form eight families: evolutionary, differential evolution, swarm intelligence, model-based, inspired by people and music, local search, direct search, and Random Search as the reference.</li>
+          <li>The twenty-nine solvers of one objective form eight families: evolutionary, differential evolution, swarm intelligence, model-based, inspired by people and music, local search, direct search, and Random Search as the reference.</li>
           <li>Seven solvers are designed for every kind of variable and fourteen for decimal numbers, and all of them run on every project through the codes.</li>
+          <li>NSGA-II, NSGA-III, SPEA2, MOEA/D and MOPSO solve problems with several objectives, and their result is a front.</li>
+          <li>A population solver can take a local search, and a Sequence runs several solvers in turn on one budget. Neither is a solver of its own.</li>
         </ul>
         <p>Next, <a href="./docs/run/">chapter 14</a> presses "Run" and reads what comes back.</p>
 

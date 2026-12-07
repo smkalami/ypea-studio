@@ -49,3 +49,53 @@ export function assertSameTrace(name: string, method: Method): void {
   assert.equal(result.trace.nfe.length, trace.traceNfe.length, "number of improvements");
   assert.deepEqual(result.best.codes, trace.bestCodes, "best position");
 }
+
+/** A ypea trace of a run with several objectives: the front's exact log and the final front. */
+export interface FrontTrace extends Omit<Trace, "traceF" | "bestCodes"> {
+  traceF: (number | "inf" | "-inf")[][];
+  traceRemoved: number[];
+  frontCodes: number[][];
+  frontF: (number | "inf" | "-inf")[][];
+}
+
+const number = (v: number | "inf" | "-inf") => (v === "inf" ? Infinity : v === "-inf" ? -Infinity : v);
+
+/**
+ * Level 3 parity with several objectives, exact form: every solution entered the front at the same evaluation with
+ * the same values and violation, left it at the same evaluation, and the final front is the same, row by row.
+ */
+export function assertSameFront(name: string, method: Method): void {
+  const trace = readTrace(name) as unknown as FrontTrace, result = runTrace(trace as unknown as Trace, method);
+  if (!("front" in result)) throw new Error(`${name}: the run gave no front`);
+  assert.equal(result.evaluations.used, trace.nfe, "evaluations used");
+  const t = result.trace;
+  const first = t.nfe.findIndex((n, i) =>
+    n !== trace.traceNfe[i] || t.violation[i] !== number(trace.traceV[i] as number | "inf") || t.removed[i] !== trace.traceRemoved[i]
+    || t.objectives[i].some((f, k) => f !== number(trace.traceF[i][k])));
+  assert.equal(first, -1, first < 0 ? "" :
+    `${name}: entry ${first} of the front's trace differs. Studio: ${t.objectives[first]} at ${t.nfe[first]}, left at ${t.removed[first]}; ` +
+    `ypea: ${trace.traceF[first]} at ${trace.traceNfe[first]}, left at ${trace.traceRemoved[first]} (${trace.traceNfe.length} entries in all)`);
+  assert.equal(t.nfe.length, trace.traceNfe.length, "number of entries");
+  assert.deepEqual(result.front.codes, trace.frontCodes, "the final front's codes");
+  assert.deepEqual(result.front.objectives, trace.frontF.map((r) => r.map(number)), "the final front's values");
+}
+
+/**
+ * Level 3 parity with several objectives, close form (owner decision 60): the same solutions entered and left the
+ * front at the same evaluations, and every value agrees within `bound` relative. Returns the largest relative
+ * difference found, so that a test can report it.
+ */
+export function assertCloseFront(name: string, method: Method, bound: number): number {
+  const trace = readTrace(name) as unknown as FrontTrace, result = runTrace(trace as unknown as Trace, method);
+  if (!("front" in result)) throw new Error(`${name}: the run gave no front`);
+  assert.equal(result.evaluations.used, trace.nfe, "evaluations used");
+  assert.deepEqual(result.trace.nfe, trace.traceNfe, `${name}: the evaluations at which solutions entered the front`);
+  assert.deepEqual(result.trace.removed, trace.traceRemoved, `${name}: the evaluations at which they left it`);
+  let worst = 0;
+  result.trace.objectives.forEach((row, i) => row.forEach((f, k) => {
+    const g = number(trace.traceF[i][k]), d = f === g ? 0 : Math.abs(f - g) / Math.max(Math.abs(f), Math.abs(g));
+    worst = Math.max(worst, d);
+    assert.ok(d <= bound, `${name}: entry ${i}, objective ${k}: ypea ${g}, Studio ${f}, relative difference ${d}`);
+  }));
+  return worst;
+}

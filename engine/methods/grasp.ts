@@ -30,6 +30,7 @@ export const grasp: Method = {
   id: "grasp",
   name: "Greedy Randomized Adaptive Search Procedure",
   ypea: "GRASP",
+  memetic: false,
   renamed: { strategy: ["improvement"] },
   suits: ["integer", "binary", "ordering"],
   discrete: true,

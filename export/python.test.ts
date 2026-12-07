@@ -15,8 +15,8 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { METHODS } from "../engine/methods/index.ts";
 import { parseProject, type Project } from "../engine/project.ts";
-import { runProject, YPEA_TESTED, type RunResult } from "../engine/run.ts";
-import { BENCHMARKS, benchmarkProject, type Transforms } from "../web/src/benchmarks.ts";
+import { type FrontResult, isFrontResult, runProject, YPEA_TESTED, type RunResult } from "../engine/run.ts";
+import { BENCHMARKS, benchmarkProject, MULTI_BENCHMARKS, multiBenchmarkProject, type Transforms } from "../web/src/benchmarks.ts";
 
 const UPDATE = process.env.UPDATE_EXPECTED === "1";
 const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
@@ -31,7 +31,7 @@ if (UPDATE) {
 }
 // loaded here, after the copy above may have been written again
 const { exportPython, exportExperimentPython, pythonLiteral, comment } = await import("./python.ts");
-const { describe: describeRuns } = await import("./data.ts");
+const { describe: describeRuns, describeFronts } = await import("./data.ts");
 const { OPS_PY } = await import("./ops_py.ts");
 const { breach } = await import("./report.ts");
 
@@ -354,12 +354,24 @@ test("every kind of setting is written, with the budget and the seed", () => {
   // every setting of every solver the app has is written, whatever the list is
   for (const method of Object.values(METHODS)) {
     // a solver that builds discrete solutions (GRASP) gets whole numbers
-    const project = small(method.suits.includes("real") ? {} : { variables: [{ name: "x", type: "integer", shape: [3], lb: -5, ub: 5 }] }, { method: method.id });
+    const project = small({
+      ...(method.suits.includes("real") ? {} : { variables: [{ name: "x", type: "integer", shape: [3], lb: -5, ub: 5 }] }),
+      // a solver for several objectives gets two
+      ...(method.objectives === "multi" ? { objective: undefined, objectives: [{ name: "a", sense: "min", source: "x[0]" }, { name: "b", sense: "min", source: "sum(x * x)" }] } : {}),
+    }, { method: method.id });
     const text = exportPython(project, runProject(project));
     assert.ok(text.includes(`    solver = ypea.${method.ypea}(\n`));
-    const pairOf = (key: string) => Object.keys(method.pairs ?? {}).find((argument) => method.pairs![argument].includes(key));
-    for (const key of Object.keys(method.params)) assert.match(text, new RegExp(`^        ${pairOf(key) ?? key}=`, "m"), `${method.id}: ${key}`);
+    const pairOf = (key: string) => Object.keys(method.pairs ?? {}).find((argument) => method.pairs![argument].includes(key))
+      ?? Object.keys(method.objects ?? {}).find((argument) => Object.values(method.objects![argument][1]).includes(key));
+    // NSGA-III's inside layer is the second number of divisions=(p, q), written only when it is set
+    for (const key of Object.keys(method.params).filter((key) => key !== "divisions_inside")) assert.match(text, new RegExp(`^        ${pairOf(key) ?? key}=`, "m"), `${method.id}: ${key}`);
   }
+
+  // NSGA-III's two layers of reference points
+  const layers = small({ objective: undefined, objectives: [{ name: "a", sense: "min", source: "x[0]" }, { name: "b", sense: "min", source: "sum(x * x)" }] }, { method: "nsga3", settings: { divisions: 3, divisions_inside: 2 } });
+  const layered = exportPython(layers, runProject(layers));
+  assert.match(layered, /^ {8}divisions=\(3, 2\),$/m);
+  assert.doesNotMatch(layered, /divisions_inside/);
 
   // two settings that ypea takes as one pair
   const tabu = small({}, { method: "tabu", settings: { tenure_max: 9 } });
@@ -586,6 +598,41 @@ function assertCloseRun(run: PythonRun, result: RunResult, diagnostic: (text: st
     `the solution by at most ${Math.max(...x.map((v, i) => Math.abs(v - y[i]))).toExponential(1)} (absolute)`);
 }
 
+/**
+ * A run with several objectives: the same solutions entered and left the front at the same evaluations, and the
+ * final front is the same. Exact with both distribution indexes of NSGA-II at 0, and otherwise each value within
+ * the relative 1e-15 of engine/methods/nsga2.test.ts.
+ */
+function assertSameFrontRun(run: any, result: FrontResult) {
+  const exact = result.settings.crossover_eta === 0 && result.settings.mutation_eta === 0;
+  const same = (a: number[][], b: number[][], what: string) => {
+    if (exact) return assert.deepEqual(a, b, what);
+    a.forEach((row, i) => row.forEach((x, k) => {
+      const y = b[i][k], d = x === y ? 0 : Math.abs(x - y) / Math.max(Math.abs(x), Math.abs(y));
+      assert.ok(d <= 1e-15, `${what}: row ${i}, objective ${k}: Python ${x}, the app ${y}`);
+    }));
+  };
+  assert.equal(run.nfe, result.evaluations.used, "evaluations used");
+  assert.deepEqual(run.trace.nfe, result.trace.nfe, "the evaluations at which solutions entered the front");
+  assert.deepEqual(run.trace.removed_nfe, result.trace.removed, "the evaluations at which they left it");
+  same(floats(run.trace.obj_value) as number[][], result.trace.objectives, "the values of every entry");
+  assert.deepEqual(floats(run.trace.violation), result.trace.violation, "the violation of every entry");
+  same(floats(run.front.obj_values) as number[][], result.front.objectives, "the final front");
+  if (exact) assert.deepEqual(run.front.positions, result.front.codes, "the codes of the final front");
+}
+
+/** What the script prints for a front agrees with the app: the status, the evaluations and the indicators. */
+function assertSameFrontReport(report: string[], result: FrontResult) {
+  assert.equal(report[0], result.status);
+  assert.ok(report.includes(`Evaluations: ${result.evaluations.used} of ${result.evaluations.budget}`), report.join("\n"));
+  const printed = (name: string) => report.find((line) => line.startsWith(`${name}: `))?.slice(name.length + 2);
+  const ind = result.indicators;
+  for (const [name, value] of [["Hypervolume", ind?.hypervolume], ["Spacing", ind?.spacing], ["GD", ind?.gd], ["IGD", ind?.igd], ["GD+", ind?.gdPlus], ["IGD+", ind?.igdPlus]] as const) {
+    if (value === null || value === undefined) assert.ok([undefined, "not measured"].includes(printed(name)), `${name}: ${printed(name)}`);
+    else assert.equal(Number(printed(name)), value, `${name}: ${printed(name)}`);
+  }
+}
+
 // every test names the reason when it is skipped, so that the summary counts it
 describe("in Python, with the pinned ypea", { concurrency: 8 }, () => {
   for (const name of EXAMPLES) {
@@ -607,6 +654,13 @@ describe("in Python, with the pinned ypea", { concurrency: 8 }, () => {
         const project = parseProject(structuredClone(run.project));
         const result = runProject(project, { scales: run.scales });
         const got = await runScript(exportPython(project, result));
+        if (isFrontResult(result)) {
+          assertSameFrontRun(got.run, result);
+          // the indicators of a front with values that agree only to the last digits may differ there too
+          if (result.settings.crossover_eta === 0 && result.settings.mutation_eta === 0) assertSameFrontReport(got.report, result);
+          else assert.equal(got.report[0], result.status);
+          return;
+        }
         const close = Object.hasOwn(CLOSE_BOUNDS, result.method);
         if (close) assertCloseRun(got.run, result, (text) => t.diagnostic(`${run.name}: ${text}`));
         else assertSameRun(got.run, result);
@@ -616,6 +670,25 @@ describe("in Python, with the pinned ypea", { concurrency: 8 }, () => {
       });
     }
   }
+
+  test("a front measured against a true front or a reference point: the script prints the app's indicators", { skip: SKIP }, async () => {
+    const runs = readJson("../spec/parity/methods/nsga2.json").runs;
+    const zdt1 = structuredClone(runs.find((r: { name: string }) => r.name === "nsga2_zdt1_eta0").project);
+    // the true front of ZDT1, f2 = 1 - sqrt(f1), at 21 points
+    zdt1.reference = { label: "True front", front: Array.from({ length: 21 }, (_, i) => [i / 20, 1 - Math.sqrt(i / 20)]) };
+    const three = structuredClone(runs.find((r: { name: string }) => r.name === "nsga2_three_eta0").project);
+    three.ref_point = [1.5, 1.5, 2];
+    const bnh = structuredClone(runs.find((r: { name: string }) => r.name === "nsga2_bnh_constrained_eta0"));
+    bnh.project.ref_point = [150, -5];
+    for (const [project, scales] of [[zdt1, undefined], [three, undefined], [bnh.project, bnh.scales]]) {
+      const parsed = parseProject(project), result = runProject(parsed, { scales });
+      if (!isFrontResult(result)) throw new Error("no front");
+      assert.ok(result.indicators, "the app computes the indicators");
+      const got = await runScript(exportPython(parsed, result));
+      assertSameFrontRun(got.run, result);
+      assertSameFrontReport(got.report, result);
+    }
+  });
 
   test("every variable type: the script repeats the app's run", { skip: SKIP }, async () => {
     const project = ALL_TYPES();
@@ -818,6 +891,63 @@ test("the script of an experiment repeats every run of every solver and prints t
       best: s.objective.best, median: s.objective.median, mean: s.spread!.mean, standard_deviation: s.spread!.sd ?? null,
       worst: s.spread!.worst, first_quartile: s.objective.q1, third_quartile: s.objective.q3,
     }, `${e.name}: the numbers of the app's table`);
+  });
+});
+
+// Settings without a real power, so that the runs agree exactly.
+for (const [what, made] of [
+  // no true front and no reference point, so the hypervolume is measured against one point derived from all runs,
+  // and a constraint, so that every run has scales of its own
+  ["with a derived reference point", () => small({
+    objective: undefined,
+    objectives: [{ name: "a", sense: "min", source: "x[0] * x[0] + x[1]" }, { name: "b", sense: "max", source: "-(x[1] - 1) * (x[1] - 1) - x[2] * x[2]" }],
+    constraints: [{ name: "Room", left: "x[0] + x[1]", op: "<=", right: "4" }],
+  })],
+  // a true front: IGD and GD+ as well, and the basis of ypea's experiments
+  ["on ZDT1 with its true front", () => multiBenchmarkProject(MULTI_BENCHMARKS.find((b) => b.id === "zdt1")!, JSON.parse(readFileSync(path("../web/src/fronts.json"), "utf8")).zdt1)],
+] as [string, () => Project][]) test(`the script of an experiment of several objectives ${what} repeats every run and prints the app's indicators`, { skip: SKIP }, async () => {
+  const project = made();
+  const budget = 400, runs = 2, eta0 = { crossover_eta: 0, mutation_eta: 0 };
+  const solvers = [
+    { name: "NSGA-II", method: "nsga2", settings: { pop_size: 20, ...eta0 }, seed: 5 },
+    { name: "NSGA-III", method: "nsga3", settings: { pop_size: 20, divisions: 9, ...eta0 }, seed: 5 },
+    { name: "SPEA2", method: "spea2", settings: { pop_size: 20, ...eta0 }, seed: 6 },
+    { name: "MOEA/D", method: "moead", settings: { pop_size: 20, ...eta0 }, seed: 7 },
+    { name: "MOPSO", method: "mopso", settings: { pop_size: 20, mutation_decay: 5 }, seed: 8 },
+  ];
+  const app = solvers.map((s) => {
+    const p = { ...project, run: { method: s.method, settings: s.settings, budget, seed: s.seed } };
+    return {
+      name: s.name, project: p, results: Array.from({ length: runs }, (_, runIndex) => {
+        const r = runProject(p, { runIndex }) as FrontResult;
+        return { ...r, best: { objective: null, feasible: r.front.feasible.some(Boolean) }, front: { ...r.front, hypervolume: r.history.hypervolume, igd: r.history.igd, size: r.history.size } };
+      }),
+    };
+  });
+  const script = exportExperimentPython(project, { solvers, runs, budget, versions: app[0].results[0].versions });
+  const { code, stdout, stderr } = await python(script);
+  assert.equal(code, 0, stderr);
+  assert.equal(stderr, "");
+  const inPython = JSON.parse(stdout.trimEnd().split(/\r?\n/).find((l) => l.startsWith("[{"))!);
+  const fronts = describeFronts(app as never);
+  assert.equal(fronts.derived, !project.reference?.front, "the reference point is derived without a true front");
+  const keys: Record<string, string> = { hypervolume: "hypervolume", igd: "igd", gdPlus: "gd_plus", spacing: "spacing", size: "front_size" };
+  assert.deepEqual(fronts.indicators.map((i) => i.key).sort(), Object.keys(keys).filter((k) => project.reference?.front || !k.match(/igd|gdPlus/)).sort());
+  app.forEach((e, i) => {
+    assert.equal(inPython[i].name, e.name);
+    e.results.forEach((r, k) => {
+      const p = inPython[i].runs[k];
+      assert.equal(p.seed, r.seed.run, `${e.name} run ${k}: seed`);
+      assert.equal(p.evaluations, r.evaluations.used, `${e.name} run ${k}: evaluations`);
+      for (const { key } of fronts.indicators) assert.equal(p[keys[key]], fronts.perRun[key as "size"][i][k], `${e.name} run ${k}: ${keys[key]}, to every digit`);
+    });
+    for (const ind of fronts.indicators) {
+      const s = ind.comparison.experiments[i], n = inPython[i].numbers[keys[ind.key]];
+      assert.deepEqual(n, s.objective ? {
+        ...(ind.sense && { best: s.objective.best }), median: s.objective.median, mean: s.spread!.mean, standard_deviation: s.spread!.sd ?? null,
+        ...(ind.sense && { worst: s.spread!.worst }), first_quartile: s.objective.q1, third_quartile: s.objective.q3,
+      } : null, `${e.name}: the numbers of ${ind.name}`);
+    }
   });
 });
 

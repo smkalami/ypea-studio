@@ -9,10 +9,15 @@ import linefitJson from "../../examples/linefit.json" with { type: "json" };
 import { checkComparable, summarize } from "../../engine/compare.ts";
 import { parseProject, type Project } from "../../engine/project.ts";
 import { deriveSeed } from "../../engine/rng.ts";
-import { runProject, type RunResult } from "../../engine/run.ts";
-import { experimentFigures, historyFigure } from "../../export/figures/build.ts";
+import { type FrontResult, runProject, type RunResult } from "../../engine/run.ts";
+import { experimentFigures, frontRunFigures, historyFigure } from "../../export/figures/build.ts";
 import { figureSvg } from "../../export/figures/figure.ts";
 import { comparisonCharts } from "../../export/report-drawings.ts";
+import { describeFronts, frontComparisonCsv, frontCsv, frontHistoryCsv, frontRunsCsv } from "../../export/data.ts";
+import { experimentReportHtml } from "../../export/report.ts";
+import { exportExperimentPython } from "../../export/python.ts";
+import { MULTI_BENCHMARKS, multiBenchmarkProject } from "./benchmarks.ts";
+import frontsJson from "./fronts.json" with { type: "json" };
 import { comparableRun, comparisonChanged, jobsOf, keptWords, planComparison, plannedWords, poolSize, readComparison, REFERENCE, runsOf, type StoredComparison } from "./compare.ts";
 import { experimentsOf, projectFor, withExperiment, withoutExperiment } from "./draft.ts";
 import { handleHelp, handleRun, runJobs, type RunMessage, type RunRequest, type WorkerLike } from "./protocol.ts";
@@ -283,4 +288,78 @@ test("file names hold no character that a file system refuses", () => {
   assert.equal(fileName("My knapsack", "GA run"), "My-knapsack-GA-run");
   assert.equal(fileName('a/b\\c:d*e?f"g<h>i|j', "  "), "a-b-c-d-e-f-g-h-i-j");
   assert.equal(fileName("", "?"), "ypea-studio");
+});
+
+test("an experiment of several objectives: kept, read back, compared on every indicator, and written to every file", () => {
+  const zdt1 = multiBenchmarkProject(MULTI_BENCHMARKS.find((b) => b.id === "zdt1")!, frontsJson.zdt1);
+  const small = withExperiment({ ...zdt1, run: { ...zdt1.run, settings: { pop_size: 20 }, name: "NSGA-II 1" } }, { id: "s", name: "SPEA2 1", method: "spea2", settings: { pop_size: 20 }, budget: 400, seed: 3 });
+  const plan = planComparison(small, experimentsOf(small), 3, 400, true);
+  assert.equal(plan.experiments.length, 2, "no Random Search for several objectives");
+  const stored: StoredComparison = {
+    v: 1, projectId: "p", finished: 5, versions: runProject(small).versions, project: plan.project,
+    experiments: plan.experiments.map((e) => ({ ...e, results: Array.from({ length: plan.runs }, (_, runIndex) => comparableRun(runProject({ ...plan.project, run: e.setup }, { runIndex }))) })),
+  };
+  assert.deepEqual(readComparison(structuredClone(stored), "p"), stored);
+  const runs = runsOf(stored);
+  assert.deepEqual(checkComparable(runs), []);
+  const fronts = describeFronts(runs);
+  assert.deepEqual(fronts.indicators.map((i) => [i.key, i.sense]), [["hypervolume", "max"], ["igd", "min"], ["gdPlus", "min"], ["spacing", "min"], ["size", null]]);
+  assert.equal(fronts.derived, false);
+  for (const i of fronts.indicators) assert.equal(i.comparison.experiments.length, 2);
+  // the CSV files: one row per indicator and solver, and one per run
+  assert.equal(frontComparisonCsv(fronts).trimEnd().split(/\r?\n/).length, 1 + 5 * 2);
+  assert.equal(frontRunsCsv(runs, fronts).trimEnd().split(/\r?\n/).length, 1 + 2 * 3);
+  // the charts name the indicator, and the report has a section for each
+  const svg = comparisonSvg(fronts.indicators[1].comparison, { what: "IGD" });
+  assert.ok(svg && svg.includes("Median IGD"));
+  const report = experimentReportHtml({ project: stored.project, comparison: fronts.indicators[0].comparison, fronts, ran: stored.experiments.map((e) => ({ name: e.name, method: e.setup.method, settings: {}, seed: e.setup.seed, seeds: [0, 1, 2] })), versions: stored.versions });
+  assert.ok(["Hypervolume", "IGD", "GD+", "Spacing", "Front size"].every((name) => report.includes(`<h2>${name}</h2>`)));
+  assert.ok(!/<script/i.test(report));
+  const script = exportExperimentPython(stored.project, { solvers: stored.experiments.map((e) => ({ name: e.name, method: e.setup.method, settings: e.setup.settings, seed: e.setup.seed })), runs: 3, budget: 400, versions: stored.versions });
+  assert.ok(script.includes("ypea.indicators.igd(F, true_front)"));
+  // in a project file with results, a run of the front and the experiment read back, and give the same numbers
+  const run = runProject({ ...small, run: { ...small.run, budget: 400 } }) as FrontResult;
+  const { file, leftOut } = projectWithResults(small, [{ v: RESULT_VERSION, projectId: "p", experiment: "", finished: 1, project: small, result: run }], stored);
+  assert.equal(leftOut, 0);
+  const [read] = readProjectFile(JSON.stringify(file));
+  assert.deepEqual(read.results[0].result, JSON.parse(JSON.stringify(run)));
+  assert.deepEqual(describeFronts(runsOf(read.comparison!)).perRun, fronts.perRun);
+  // a point derived from all runs: every front is measured again against it
+  const free = { ...stored, project: { ...stored.project, reference: undefined } };
+  const derived = describeFronts(runsOf(free));
+  assert.equal(derived.derived, true);
+  assert.deepEqual(derived.indicators.map((i) => i.key), ["hypervolume", "spacing", "size"]);
+});
+
+test("an experiment of six objectives has no hypervolume, and its report and script say why", () => {
+  const six: Project = {
+    format: "ypea-studio-project", version: 1, name: "Six objectives",
+    variables: [{ name: "x", type: "real", shape: [8], lb: 0, ub: 1 }],
+    objectives: Array.from({ length: 6 }, (_, i) => ({ name: `f${i + 1}`, sense: "min" as const, source: `x[${i}] + ops.sum(x[6:] * x[6:])` })),
+    run: { method: "nsga3", settings: {}, budget: 600, seed: 2 },
+  };
+  const plan = planComparison(six, experimentsOf(six), 2, 600, false);
+  const kept: StoredComparison = {
+    v: 1, projectId: "p", finished: 5, versions: runProject(six).versions, project: plan.project,
+    experiments: plan.experiments.map((e) => ({ ...e, results: [0, 1].map((runIndex) => comparableRun(runProject({ ...plan.project, run: e.setup }, { runIndex }))) })),
+  };
+  const fronts = describeFronts(runsOf(kept));
+  assert.deepEqual(fronts.indicators.map((i) => i.key), ["spacing", "size"]);
+  const report = experimentReportHtml({ project: kept.project, comparison: fronts.indicators[0].comparison, fronts, ran: [], versions: kept.versions });
+  assert.ok(report.includes("No hypervolume: Studio computes it exactly for 2 and 3 objectives only."));
+  const script = exportExperimentPython(kept.project, { solvers: [{ name: "NSGA-III", method: "nsga3", settings: {}, seed: 2 }], runs: 2, budget: 600, versions: kept.versions });
+  assert.ok(!script.includes("hypervolume(") && script.includes("ypea.indicators.spacing(F)"));
+});
+
+test("a run with several objectives has a report, its front and its indicators as CSV, and its charts", () => {
+  const zdt1 = multiBenchmarkProject(MULTI_BENCHMARKS.find((b) => b.id === "zdt1")!, frontsJson.zdt1);
+  const project = { ...zdt1, run: { ...zdt1.run, settings: { pop_size: 20 }, budget: 400 } };
+  const result = runProject(project) as FrontResult;
+  const report = handleHelp({ type: "report", input: { project, result, finished: 0, experiment: "NSGA-II 1" } });
+  assert.ok(report.type === "text" && report.text.includes("<h3>Solutions of the Front</h3>") && report.text.includes("<h3>Objectives</h3>") && !/<script/i.test(report.text));
+  const rows = frontCsv(project, result).trimEnd().split(/\r?\n/);
+  assert.equal(rows.length, 1 + result.front.objectives.length);
+  assert.equal(rows[0], ["solution", "f1", "f2", "feasible", "violation", ...Array.from({ length: 30 }, (_, i) => `x[${i}]`)].join(","));
+  assert.equal(frontHistoryCsv(result).trimEnd().split(/\r?\n/).length, 1 + result.history.nfe.length);
+  assert.deepEqual(frontRunFigures(project, result).map((f) => f.title), ["f1 against f2", "Hypervolume against evaluations", "IGD against evaluations"]);
 });

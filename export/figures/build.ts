@@ -6,8 +6,9 @@
 // filled and checked, and every figure with more than one kind of mark has a legend.
 
 import { type Comparison, feasibleAt } from "../../engine/compare.ts";
-import { buildCurve, type PlainSolution, type Project } from "../../engine/project.ts";
-import type { RunResult } from "../../engine/run.ts";
+import { buildCurve, objectiveName, objectivesOf, type PlainSolution, type Project } from "../../engine/project.ts";
+import { METHODS } from "../../engine/methods/index.ts";
+import type { FrontResult, SingleResult as RunResult } from "../../engine/run.ts";
 import { count, show } from "../report-html.ts";
 import { type Figure, type Paint, pathOf, seriesStyle, type Shape, type Words } from "./figure.ts";
 import { crosses, everyNth, LabelPlacer, type Mark, type Placed, type Segment, textWidth } from "./labels.ts";
@@ -559,16 +560,32 @@ export function historyFigure(result: RunResult, unit: string | undefined, at?: 
     handleEntry("Not a result: breaks a constraint", "muted", DASHED),
   ], [probes.map((p) => [p.x, p.y])]) : [];
   const marked = at === undefined ? undefined : probes[at];
+  // a Sequence: a dashed line where each stage after the first began, with its number and solver at the top
+  const stageName = (id: string) => (Object.hasOwn(METHODS, id) ? METHODS[id].name : id);
+  const stageX = (nfe: number) => Math.round(plot.px(nfe) * 100) / 100;
+  const stages = (result.stages ?? []).filter((s) => s.stage > 0 && stageX(s.startNfe) > plot.left && stageX(s.startNfe) < plot.right);
+  const stageMarks = stages.flatMap((s): Shape[] => {
+    const x = stageX(s.startNfe);
+    return [
+      { kind: "line", x1: x, x2: x, y1: plot.top, y2: bottom, stroke: "axis", dash: DASHED },
+      // on the right of its line, or on the left where it would run past the frame
+      ((text: string) => (x + 3 + textWidth(text) > plot.right
+        ? { kind: "text", x: x - 3, y: plot.top + ASC + 2, text, anchor: "end", fill: "ink", halo: true }
+        : { kind: "text", x: x + 3, y: plot.top + ASC + 2, text, fill: "ink", halo: true }) as Shape)(`Stage ${s.stage}: ${stageName(s.method)}`),
+    ];
+  });
+  const stageWords = stages.length ? ` The dashed vertical lines mark where stages began: ${stages.map((s) => `stage ${s.stage} (${stageName(s.method)}) after ${evaluations(s.startNfe)}`).join(", ")}.` : "";
   return {
-    width: W, height: CHART_H, title: "Best value against evaluations", words, probes,
+    width: W, height: CHART_H, title: "Best value against evaluations", words: words + stageWords, probes,
     caption: [
-      words, " The line moves in steps, because the best value stays as it is until a better candidate is found.",
+      words + stageWords, " The line moves in steps, because the best value stays as it is until a better candidate is found.",
       logWords(plot.y),
     ],
     shapes: [
       ...plot.shapes,
       ...(results ? [{ kind: "path", d: results, stroke: "accent", width: LW } as Shape] : []),
       ...(others ? [{ kind: "path", d: others, stroke: "muted", width: LW, dash: DASHED } as Shape] : []),
+      ...stageMarks,
       ...(marked ? [{ kind: "line", x1: marked.x, x2: marked.x, y1: plot.top, y2: bottom, stroke: "axis", dash: "2 3" } as Shape, hollowAt(marked.x, marked.y, 4)] : []),
       ...key,
     ],
@@ -670,8 +687,10 @@ export interface ExperimentCharts {
  * and its name is in the legend or beside its row, so color is never the only sign. `log` asks for
  * a logarithmic value axis. Undefined when no solver has a counted run.
  */
-export function experimentFigures(comparison: Comparison & { experiments: { spread?: { mean: number; sd?: number } }[] }, options: { series?: number[]; log?: boolean } = {}): ExperimentCharts | undefined {
+export function experimentFigures(comparison: Comparison & { experiments: { spread?: { mean: number; sd?: number } }[] }, options: { series?: number[]; log?: boolean; what?: string } = {}): ExperimentCharts | undefined {
   const unit = comparison.unit, suffix = unit ? ` ${unit}` : "";
+  // `what`: an indicator of a front (several objectives), named in the titles instead of the objective
+  const what = options.what && (/^[A-Z][a-z]/.test(options.what) ? options.what.toLowerCase() : options.what); // "hypervolume" in a sentence, "IGD" as it is
   const series = (n: number) => options.series?.[n] ?? n;
   const shown = comparison.experiments.map((e, n) => ({ e, n })).filter(({ e }) => e.values.length > 0);
   if (shown.length === 0) return undefined;
@@ -681,14 +700,18 @@ export function experimentFigures(comparison: Comparison & { experiments: { spre
   const values = [...shown.flatMap(({ e }) => [...e.curve.median, ...e.values])].filter(finite);
   const left = comparison.experiments.length - shown.length;
   const leftWords = left > 0 ? ` ${plural(left, "solver has", "solvers have")} no counted run and ${left === 1 ? "is" : "are"} not drawn.` : "";
-  const drawn = linesFigure(lines, unit, options.log, false, "Median of the best value during the runs", "Median best value");
+  const drawn = linesFigure(lines, unit, options.log, false, what ? `Median of the ${what} during the runs` : "Median of the best value during the runs", what ? `Median ${options.what}` : "Median best value");
   const overlayWords = `${shown.map(({ e }) => {
     const start = e.curve.median.findIndex(finite), end = e.curve.median.length - 1;
     return start < 0 ? `${e.name}: the median is not a finite number.` : `${e.name}: the median went from ${show(e.curve.median[start])}${suffix} after ${evaluations(e.curve.nfe[start])} to ${show(e.curve.median[end])}${suffix} after ${count(e.curve.nfe[end])}.`;
   }).join(" ")}${leftWords}`;
   const overlay: Figure | undefined = drawn && {
     width: drawn.width, height: drawn.height, title: drawn.title, shapes: drawn.shapes, words: overlayWords,
-    caption: [
+    caption: what ? [
+      `Each line is the median of the ${what} of the front found so far, over every run of one solver. `,
+      "A line starts where more than half of the runs of its solver have a value. ",
+      "Each solver has its own color, line and mark, and the legend names it.", drawn.logWords, leftWords,
+    ] : [
       "Each line is the median of the best value so far over the counted runs of one solver (feasible at the end, with a finite value). ",
       "A run counts from the evaluation at which it first had a feasible candidate, so a line starts where more than half of its runs have one. ",
       "Each solver has its own color, line and mark, and the legend names it.", drawn.logWords, leftWords,
@@ -716,7 +739,7 @@ export function experimentFigures(comparison: Comparison & { experiments: { spre
     return { kind: "path", d: `${pathOf([[x, y - r], [x + r, y], [x, y + r], [x - r, y]])} Z`, fill: "surface", stroke: "ink", width: PT };
   };
   const boxAxis = askedAxis(finals.length ? finals : [0], log);
-  const xTitle = `Final value${unitOf(unit)}${isLog(resolve(boxAxis, W, "x")) ? ", log scale" : ""}`;
+  const xTitle = `${what ? `Final ${what}` : "Final value"}${unitOf(unit)}${isLog(resolve(boxAxis, W, "x")) ? ", log scale" : ""}`;
 
   // The box plot, with its rows from half a row below the last to half a row above the first, as
   // matplotlib's boxplot sets them: boxes half a row high, caps half as wide, the dots of the runs 0.35 of a row below.
@@ -746,7 +769,7 @@ export function experimentFigures(comparison: Comparison & { experiments: { spre
     { text: "One run", width: 24, swatch: (x, y) => [{ kind: "circle", cx: x + 12, cy: y, r: 1.25 * PT, fill: "ink", stroke: "ink", width: PT }] },
   ], drawnBoxes));
   const box: Figure = {
-    width: W, height, title: "Final values of the counted runs", words: `${boxWords.join(" ")}${leftWords}`, shapes,
+    width: W, height, title: what ? `Final ${what} of the counted runs` : "Final values of the counted runs", words: `${boxWords.join(" ")}${leftWords}`, shapes,
     caption: [
       "One row for each solver. The box holds the middle half of the final values of its counted runs, from the first to the third quartile, the thick line in it is the median, the diamond is the mean, and the whiskers reach the lowest and the highest value. Each dot under a box is one run.",
       logWords(boxPlot.plot.x), leftWords,
@@ -776,7 +799,7 @@ export function experimentFigures(comparison: Comparison & { experiments: { spre
     meanWords.push(`${e.name}: mean ${show(mean)}${suffix}${sd === undefined ? ", one run" : `, standard deviation ${show(sd)}`}.`);
   });
   const means: Figure = {
-    width: W, height, title: "Mean and standard deviation of the final values", words: `${meanWords.join(" ")}${leftWords}`, shapes: meanShapes,
+    width: W, height, title: what ? `Mean and standard deviation of the final ${what}` : "Mean and standard deviation of the final values", words: `${meanWords.join(" ")}${leftWords}`, shapes: meanShapes,
     caption: [
       "One row for each solver: the mark is the mean of the final values of its counted runs, and the bar reaches one sample standard deviation on each side. A solver with one run, or with no spread, has no bar.",
       logWords(meanPlot.plot.x), leftWords,
@@ -798,7 +821,7 @@ export function experimentFigures(comparison: Comparison & { experiments: { spre
   });
   ecdfShapes.push(...legendInside(ecdfPlot, ecdfBottom, ecdfLines.map((l) => handleEntry(nameOf(l), seriesStyle(l.series).paint, seriesStyle(l.series).dash, l.series, l.series)), ecdfDrawn));
   const ecdf: Figure = {
-    width: W, height: CHART_H, title: "Empirical cumulative distribution of the final values", shapes: ecdfShapes,
+    width: W, height: CHART_H, title: what ? `Empirical cumulative distribution of the final ${what}` : "Empirical cumulative distribution of the final values", shapes: ecdfShapes,
     words: shown.map(({ e }) => `${e.name}: ${e.values.length} of ${e.runs} runs counted, from ${show(e.values[0])} to ${show(e.values.at(-1)!)}${suffix}.`).join(" ") + leftWords,
     caption: [
       `Each line rises by one run at the final value of that run, so its height at a value is the share of all runs of the solver that ended at or below it. ${comparison.sense === "min" ? "When minimizing, a line further up and to the left is better." : "When maximizing, a line further down and to the right is better."} Runs that are not counted never appear, so such a line stops below 1.`,
@@ -841,6 +864,16 @@ export function runsFigure(runs: { name: string; series: number; result: RunResu
 export interface FrontData { objectives: number; front: string; points: number[][] }
 /** The name of objective j on an axis, counted from 1 as the formulas count them. */
 const fName = (j: number) => `f${j + 1}`;
+
+/** The pieces of a front of two objectives drawn as a line, in screen points sorted by x: a step much longer than the usual one is a gap of the front (ZDT3). */
+function linePieces(points: number[][]): number[][][] {
+  const order = points.map((_, k) => k).sort((a, b) => points[a][0] - points[b][0]);
+  const steps = order.slice(1).map((k, n) => Math.hypot(points[k][0] - points[order[n]][0], points[k][1] - points[order[n]][1]));
+  const usual = [...steps].sort((a, b) => a - b)[Math.floor(steps.length / 2)];
+  const pieces: number[][][] = [[points[order[0]]]];
+  order.slice(1).forEach((k, n) => (steps[n] > 4 * usual ? pieces.push([points[k]]) : pieces.at(-1)!.push(points[k])));
+  return pieces;
+}
 // one series and no legend, so the marks carry no series tag: there is nothing to tell apart
 const dot = (cx: number, cy: number, opacity?: number): Shape => ({ kind: "circle", cx, cy, r: 2.4 * PT, fill: "series-1", opacity });
 const rangeWords = (front: FrontData, j: number) => {
@@ -861,13 +894,7 @@ export function frontFigure(name: string, front: FrontData, [x, y]: [number, num
   const line = front.objectives === 2 && front.front !== "discrete" && points.length > 2;
   const shapes: Shape[] = [...plot.shapes];
   if (line) {
-    // a step much longer than the usual one is a gap of the front (ZDT3)
-    const order = points.map((_, k) => k).sort((a, b) => points[a][0] - points[b][0]);
-    const steps = order.slice(1).map((k, n) => Math.hypot(points[k][0] - points[order[n]][0], points[k][1] - points[order[n]][1]));
-    const usual = [...steps].sort((a, b) => a - b)[Math.floor(steps.length / 2)];
-    const pieces: number[][][] = [[points[order[0]]]];
-    order.slice(1).forEach((k, n) => (steps[n] > 4 * usual ? pieces.push([points[k]]) : pieces.at(-1)!.push(points[k])));
-    for (const piece of pieces) shapes.push(piece.length > 1 ? { kind: "path", d: pathOf(piece), stroke: "series-1", width: LW, cap: "round" } : dot(piece[0][0], piece[0][1]));
+    for (const piece of linePieces(points)) shapes.push(piece.length > 1 ? { kind: "path", d: pathOf(piece), stroke: "series-1", width: LW, cap: "round" } : dot(piece[0][0], piece[0][1]));
   } else for (const [px, py] of points) shapes.push(dot(px, py));
   const pair = front.objectives > 2 ? ` This shows ${fName(x)} against ${fName(y)} of a front of ${front.objectives} objectives.` : "";
   const words = `The true Pareto front of ${name}: ${plural(front.points.length, "point")} of a ${front.front} front, ${rangeWords(front, x)} and ${rangeWords(front, y)}.${pair}`;
@@ -905,12 +932,13 @@ const W3 = 440, H3 = 420, BOX = [1, 1, 0.75], UNIT3 = 185;
  * title on an outer edge for each objective, and the points shaded by depth (matplotlib's
  * `depthshade`), so that farther points are fainter and nearer ones are drawn over them.
  */
-export function front3dFigure(name: string, front: FrontData, view: View3d = HOME_VIEW): Figure {
+export function front3dFigure(name: string, front: FrontData, view: View3d = HOME_VIEW, about?: { title: string; subject: string; names: string[] }): Figure {
+  const axisName = (j: number) => about?.names[j] ?? fName(j);
   const { toward, at } = projection(view), cx = W3 / 2, cy = H3 / 2;
   const axes = [0, 1, 2].map((j) => {
     const values = front.points.map((p) => p[j]), [low, high] = viewOf(Math.min(...values), Math.max(...values));
     const ticks = maxNTicks(low, high, 4, 3), { labels, offset } = scalarLabels(ticks, low, high);
-    return { low, high, ticks, labels, title: `${fName(j)}${offset ? ` (${offset})` : ""}` };
+    return { low, high, ticks, labels, title: `${axisName(j)}${offset ? ` (${offset})` : ""}` };
   });
   /** A place in the box, each coordinate from -1/2 to 1/2 of its side, on the screen. */
   const box = (q: number[]) => q.map((v, j) => v * BOX[j]);
@@ -966,9 +994,81 @@ export function front3dFigure(name: string, front: FrontData, view: View3d = HOM
     shapes.push(dot(p.x, p.y, 0.3 + 0.7 * ((p.depth - far) / (near - far || 1))));
   }
   const angles = `Seen from azimuth ${Math.round(view.azim)}° and elevation ${Math.round(view.elev)}°.`;
-  const words = `The true Pareto front of ${name} in three dimensions: ${plural(front.points.length, "point")} of a ${front.front} front, ${[0, 1, 2].map((j) => rangeWords(front, j)).join(", ")}. ${angles}`;
+  const ranges = [0, 1, 2].map((j) => rangeWords(front, j).replace(/^f\d+/, axisName(j))).join(", ");
+  const words = about
+    ? `${about.subject} in three dimensions: ${plural(front.points.length, "point")}, ${ranges}. ${angles}`
+    : `The true Pareto front of ${name} in three dimensions: ${plural(front.points.length, "point")} of a ${front.front} front, ${ranges}. ${angles}`;
   return {
-    width: W3, height: H3, title: `True Pareto front of ${name} in 3-D`, words, shapes,
-    caption: [words, " Farther points are fainter, as matplotlib shades a 3-D scatter. Every objective is minimized."],
+    width: W3, height: H3, title: about?.title ?? `True Pareto front of ${name} in 3-D`, words, shapes,
+    caption: [words, ` Farther points are fainter, as matplotlib shades a 3-D scatter.${about ? "" : " Every objective is minimized."}`],
+  };
+}
+
+// ---------------------------------------------------------------- the front of a run
+
+/** A mark of the legend alone, without a line, for a series drawn as marks only. */
+const markEntry = (text: string, series: number): Entry => ({ text, width: 24, series, swatch: (x, y) => [markAt(series, x + 12, y)] });
+const axisTitle = (name: string, unit?: string) => `${name}${unit ? ` (${unit})` : ""}`;
+
+/**
+ * The front of a run, objective `x` against objective `y`: each solution of the front a mark, and the true front,
+ * when it is known, as a line of its own color (with its gaps) for two objectives and as small marks for more.
+ * The legend names both, so color is never the only sign.
+ */
+export function runFrontFigure(names: string[], points: number[][], truth: number[][] | undefined, [x, y]: [number, number] = [0, 1], units: (string | undefined)[] = []): Figure {
+  const all = [...points, ...(truth ?? [])];
+  const bottom = bottomOf(CHART_H);
+  const plot = frame(auto(all.map((p) => p[x])), auto(all.map((p) => p[y])), axisTitle(names[x], units[x]), axisTitle(names[y], units[y]), PAD, bottom, { grid: "xy" });
+  const shapes: Shape[] = [...plot.shapes], drawn: number[][][] = [];
+  // the marks of the run first and the true front over them, so that a run on the true front does not hide it
+  const marks = points.map((p) => [plot.px(p[x]), plot.py(p[y])]);
+  for (const [px, py] of marks) shapes.push(markAt(0, px, py, 4));
+  drawn.push(...marks.map((m) => [m]));
+  if (truth?.length) {
+    const screen = truth.map((p) => [plot.px(p[x]), plot.py(p[y])]), style = seriesStyle(1);
+    if (names.length === 2 && screen.length > 2) {
+      for (const piece of linePieces(screen)) {
+        shapes.push(piece.length > 1 ? { kind: "path", d: pathOf(piece), stroke: style.paint, width: LW, dash: DASHED, series: 1 } : markAt(1, piece[0][0], piece[0][1], 3));
+        drawn.push(piece);
+      }
+    } else for (const [px, py] of screen) shapes.push(markAt(1, px, py, 3));
+  }
+  shapes.push(...legendInside(plot, bottom, [markEntry("Front of this run", 0), ...(truth?.length ? [names.length === 2 ? handleEntry("True front", seriesStyle(1).paint, DASHED, 1) : markEntry("True front", 1)] : [])], drawn));
+  const range = (j: number) => {
+    const values = points.map((p) => p[j]);
+    return `${names[j]} from ${short(Math.min(...values))} to ${short(Math.max(...values))}`;
+  };
+  const words = points.length
+    ? `The front of this run: ${plural(points.length, "solution")}, ${range(x)} and ${range(y)}.${truth?.length ? ` The true front is drawn with it, ${plural(truth.length, "point")}.` : ""}`
+    : "This run found no feasible solution with finite values, so its front has nothing to draw.";
+  const pair = names.length > 2 ? ` This shows ${names[x]} against ${names[y]} of ${names.length} objectives.` : "";
+  return { width: W, height: CHART_H, title: `${names[x]} against ${names[y]}`, words: words + pair, shapes, caption: [words + pair, " Each mark is one solution of the front."] };
+}
+
+/** The charts of a run with several objectives: its front against the true front (the first two objectives), and the hypervolume and IGD during the run. */
+export function frontRunFigures(project: Project, result: FrontResult): Figure[] {
+  const objectives = objectivesOf(project), names = objectives.map((o, k) => objectiveName(o, k)), { front, history } = result;
+  const points = front.objectives.filter((_, i) => front.feasible[i]);
+  return [
+    runFrontFigure(names, points, project.reference?.front, [0, 1], objectives.map((o) => o.unit)),
+    indicatorFigure(history.nfe, history.hypervolume, "Hypervolume"),
+    indicatorFigure(history.nfe, history.igd, "IGD"),
+  ].filter((f) => f !== undefined);
+}
+
+/** An indicator of the front against evaluations, as a line: the hypervolume or IGD at each checkpoint of a run. */
+export function indicatorFigure(nfe: number[], values: (number | null)[], name: string): Figure | undefined {
+  const points = nfe.flatMap((n, k) => (finite(values[k]) ? [{ n, v: values[k] as number }] : []));
+  if (points.length < 2) return undefined;
+  const bottom = bottomOf(CHART_H);
+  const plot = frame(auto(points.map((p) => p.n)), auto(points.map((p) => p.v)), "Evaluations", name, PAD, bottom, { grid: "xy" });
+  const xy = points.map((p) => [plot.px(p.n), plot.py(p.v)]);
+  const first = points[0], last = points.at(-1)!;
+  const words = `The ${name === "Hypervolume" ? "hypervolume" : name} of the front went from ${show(first.v)} after ${evaluations(first.n)} to ${show(last.v)} after ${count(last.n)}.`;
+  return {
+    width: W, height: CHART_H, title: `${name} against evaluations`, words,
+    probes: points.map((p, k) => ({ x: xy[k][0], y: xy[k][1], text: `After ${evaluations(p.n)}: ${show(p.v)}` })),
+    caption: [words, " Each point is the front as it stood after that many evaluations."],
+    shapes: [...plot.shapes, { kind: "path", d: pathOf(xy), stroke: "accent", width: LW }],
   };
 }

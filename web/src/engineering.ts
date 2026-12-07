@@ -63,7 +63,7 @@ export const ENGINEERING: Engineering[] = [
       functions: VESSEL_COST,
       objective: { sense: "min", source: "cost(plate * thickness[0], plate * thickness[1], R, L)", unit: "$" },
       constraints: vesselConstraints("plate * thickness[0]", "plate * thickness[1]"),
-      reference: { label: `Best known, ${VESSEL_SOURCE}`, objective: 6059.714335048434, solution: { thickness: [13, 7], R: 42.09844559585492, L: 176.63659584243936 } },
+      reference: { label: `Best known, ${VESSEL_SOURCE}`, objective: 6059.714335048436, solution: { thickness: [13, 7], R: 42.09844559585492, L: 176.63659584243945 } },
     }),
   },
   {
@@ -130,8 +130,8 @@ export const ENGINEERING: Engineering[] = [
         le("Outer diameter", "(d + D) / 1.5", "1"),
       ],
       reference: {
-        label: "Best known, Belegundu (1982), Arora (1989)", objective: 0.012665232788319181,
-        solution: { d: 0.051689060909504585, D: 0.3567177356312907, N: 11.288965995978813 },
+        label: "Best known, Belegundu (1982), Arora (1989)", objective: 0.012665232788319424,
+        solution: { d: 0.05168906090950479, D: 0.35671773563129294, N: 11.288965995978879 },
       },
     }),
   },
@@ -167,8 +167,8 @@ export const ENGINEERING: Engineering[] = [
         le("Shaft 2 length", "(1.1 * x7 + 1.9) / x5", "1"),
       ],
       reference: {
-        label: "Best known, Golinski (1973), Mezura-Montes and Coello (2005)", objective: 2994.47106614682,
-        solution: { x1: 3.5, x2: 0.7, x3: 17, x4: 7.3, x5: 7.715319911478245, x6: 3.3502146660964467, x7: 5.286654464980222 },
+        label: "Best known, Golinski (1973), Mezura-Montes and Coello (2005)", objective: 2994.4710661468202,
+        solution: { x1: 3.500000000000001, x2: 0.7, x3: 17, x4: 7.3, x5: 7.7153199114782485, x6: 3.350214666096448, x7: 5.286654464980222 },
       },
     }),
   },

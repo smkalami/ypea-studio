@@ -15,16 +15,19 @@
 //   out of the way of the project's names (`free` below).
 
 import { type ConstructionOptions, heuristicData, resolveHeuristic } from "../engine/construction.ts";
-import { METHODS, oldSettings, renameSettings, resolveSettings, type SettingValue } from "../engine/methods/index.ts";
-import { buildProblem, parseProject, type Project } from "../engine/project.ts";
+import { METHODS, oldSettings, renameSettings, resolveSettings, type Method, type SettingValue, type SolverValue } from "../engine/methods/index.ts";
+import { isSolverValue } from "../engine/methods/sequence.ts";
+import { buildProblem, objectiveName, objectivesOf, parseProject, type Project } from "../engine/project.ts";
 import { deriveSeed } from "../engine/rng.ts";
-import { type RunResult, sampleScales } from "../engine/run.ts";
+import { type FrontResult, type RunResult, sampleScales, type SingleResult } from "../engine/run.ts";
 import { SPREAD_NOISE } from "./data.ts";
 import { OPS_PY } from "./ops_py.ts";
 
 /** What the exporter reads from a result of `runProject`. A stored result has all of it. */
-export type ExportedRun = Pick<RunResult, "method" | "settings" | "seed" | "scales" | "versions" | "evaluations"> & {
+export type ExportedRun = Pick<SingleResult | FrontResult, "method" | "settings" | "seed" | "scales" | "versions" | "evaluations"> & {
   best?: { objective?: number | null };
+  /** A run with several objectives: its front. */
+  front?: { objectives?: unknown[] };
   baseline?: { objective?: number | null };
   reference?: { objective?: number | null };
 };
@@ -69,6 +72,7 @@ export function comment(x: unknown): string {
 /** A setting value as a Python literal. */
 export function pythonLiteral(value: SettingValue): string {
   if (value === null) return "None";
+  if (typeof value === "object") return fail("a solver inside a setting is written as a call of its class");
   if (typeof value === "boolean") return value ? "True" : "False";
   return typeof value === "string" ? str(value) : num(value);
 }
@@ -179,26 +183,53 @@ function expression(source: string, where: string, indent: string, before: strin
  * A solver that starts from the baseline gets x0, the script's name of the baseline, given to `lines`.
  * For a ypea release before 1.0.0 (`ypeaVersion`), the settings that 1.0.0 renamed keep their old names.
  */
-function solverOf(project: Project, methodId: string, given: Record<string, unknown>, ypeaVersion?: unknown) {
+interface Solver {
+  method: Method;
+  lines: (indent: string, baseline: string, inverse: string) => string[];
+  x0: boolean;
+  inverse: boolean;
+}
+
+function solverOf(project: Project, methodId: string, given: Record<string, unknown>, ypeaVersion?: unknown): Solver {
   const method = Object.hasOwn(METHODS, methodId) ? METHODS[methodId] : fail("the result names an unknown solver");
   // Checked like a run, then only the settings the result holds are written. A result stored by
   // an earlier version lacks the settings that were added since, and the ypea release it names
   // does not know them.
   const resolved = resolveSettings(method, given as Parameters<typeof resolveSettings>[1]);
   // Two settings that ypea takes as one pair are written as that pair, when the result holds either.
-  const pairs = Object.entries(method.pairs ?? {}), paired = pairs.flatMap(([, keys]) => keys);
+  const pairs = Object.entries(method.pairs ?? {}), objects = Object.entries(method.objects ?? {});
+  const paired = [...pairs.flatMap(([, keys]) => keys), ...objects.flatMap(([, [, args]]) => Object.values(args))];
   // `given` may still have old names, which resolveSettings reads as the new ones
   const named = renameSettings(methodId, given as Parameters<typeof resolveSettings>[1]);
-  let settings = Object.fromEntries(Object.entries(resolved).filter(([key]) => Object.hasOwn(named, key) && !paired.includes(key) && key !== "x0"));
+  let settings = Object.fromEntries(Object.entries(resolved).filter(([key]) => Object.hasOwn(named, key) && !paired.includes(key) && key !== "x0" && key !== "stages"));
   if (typeof ypeaVersion === "string" && Number(ypeaVersion.split(".")[0]) < 1) settings = oldSettings(methodId, settings);
   const x0 = resolved.x0 === "baseline";
+  // another solver inside a setting: a memetic local search, or a stage of a Sequence, as one call of its class
+  const inner = (value: SolverValue) => ({ value, solver: solverOf(project, value.method, value.settings, ypeaVersion) });
+  const local = isSolverValue(resolved.local_search) ? inner(resolved.local_search) : undefined;
+  const stages = Array.isArray(resolved.stages) ? resolved.stages.map(inner) : [];
+  const call = ({ value, solver }: ReturnType<typeof inner>, inverse: string) => {
+    const args = [...solver.lines("", "", inverse).map((line) => line.replace(/,$/, "")), ...(value.max_iter !== undefined ? [`max_iter=${num(value.max_iter)}`] : [])];
+    return `ypea.${ident(solver.method.ypea)}(${args.join(", ")})`;
+  };
   const lines = (indent: string, baseline: string, inverse: string) => [
-    ...Object.entries(settings).map(([key, value]) => (key === "heuristic" && value !== null ? heuristicLine(project, resolved, indent, inverse) : `${indent}${ident(key)}=${pythonLiteral(value)},`)),
+    ...(stages.length ? [
+      `${indent}stages=[`, ...stages.map((stage) => `${indent}    ${call(stage, inverse)},`), `${indent}],`,
+      ...(stages.every(({ value }) => value.share !== undefined) ? [`${indent}shares=[${stages.map(({ value }) => num(value.share)).join(", ")}],`] : []),
+    ] : []),
+    // NSGA-III's two layers of reference points are one argument in ypea, divisions=(boundary, inside)
+    ...Object.entries(settings).filter(([key]) => key !== "divisions_inside").map(([key, value]) => (key === "heuristic" && value !== null ? heuristicLine(project, resolved, indent, inverse)
+      : key === "divisions" && isNumber(resolved.divisions_inside) ? `${indent}divisions=(${pythonLiteral(value)}, ${pythonLiteral(resolved.divisions_inside)}),`
+      : key === "local_search" && local ? `${indent}local_search=${call(local, inverse)},` : `${indent}${ident(key)}=${pythonLiteral(value)},`)),
     ...(x0 ? [`${indent}x0=${baseline},  # starts from the baseline, which ypea encodes into codes as the app does`] : []),
     ...pairs.filter(([, keys]) => keys.some((key) => Object.hasOwn(given, key)))
       .map(([argument, keys]) => `${indent}${ident(argument)}=(${keys.map((key) => pythonLiteral(resolved[key])).join(", ")}),`),
+    // an operator object, written with every one of its settings, on the codes only: ypea refuses one with space "native"
+    ...objects.filter(() => resolved.space !== "native").map(([argument, [cls, args]]) =>
+      `${indent}${ident(argument)}=ypea.${cls.split(".").map(ident).join(".")}(${Object.entries(args).map(([arg, key]) => `${ident(arg)}=${pythonLiteral(resolved[key])}`).join(", ")}),`),
   ];
-  return { method, lines, x0, inverse: typeof resolved.heuristic === "string" && resolved.heuristic.startsWith("1 /") };
+  const inverse: boolean = (typeof resolved.heuristic === "string" && resolved.heuristic.startsWith("1 /")) || [local, ...stages].some((s) => s?.solver.inverse);
+  return { method, lines, x0, inverse };
 }
 
 /**
@@ -279,6 +310,7 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
   parseProject(project);
   const problem = buildProblem(project);
   const { result, experiment } = mode;
+  const objectives = objectivesOf(project), many = objectives.length > 1;
 
   const all = project.constraints ?? [];
   const off = all.filter((c) => c.enabled === false);
@@ -360,7 +392,24 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
   if (comment(project.name)) add(...commentLines(project.name));
   if (project.description !== undefined && comment(project.description)) add(...commentLines(project.description));
   if (out.length > before) add("#");
-  if (experiment) {
+  if (experiment && many) {
+    add(
+      "# Running this file repeats an experiment of the app: every solver below, each run the same number",
+      "# of times with the same budget, run k of a solver with the seed derived from its base seed and k.",
+      "# It prints the quality indicators of the final front of every run and the statistics that the app",
+      "# shows for each indicator. The charts are drawn in the app.",
+      "# How closely the Python runs follow the app:",
+      "# - With NSGA-II, NSGA-III, SPEA2 and MOEA/D the same solutions enter and leave the front at the",
+      "#   same evaluations, and their values agree to the last digits, not exactly, because SBX and",
+      "#   polynomial mutation raise numbers to the powers eta + 1 and 1 / (eta + 1). With both eta at",
+      "#   0 the runs are the same, number for number.",
+      "# - With MOPSO the same holds, because its mutation probability is the power",
+      "#   (1 - t) ** (5 / mutation_decay). With mutation_decay 0 or 5 the runs are the same.",
+      "# - Functions such as exp, log, sin, cos and tan, a power other than 2, and the square of a single",
+      "#   number can differ in the last digit between the two languages. A run that uses them can",
+      "#   then take a slightly different path. Write x * x for a square that must be exact.",
+    );
+  } else if (experiment) {
     add(
       "# Running this file repeats an experiment of the app: every solver below, each run the same number",
       "# of times with the same budget, run k of a solver with the seed derived from its base seed and k.",
@@ -388,6 +437,13 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
     "#   restarts came at the same evaluations as in the app in all 40 measured runs.",
     "# - With FA (ypea.FA) the two runs agree to the last digits, not exactly: about 3e-14 of the",
     "#   best value after 3000 evaluations, because its attraction uses exp.",
+    "# - With NSGA-II, NSGA-III, SPEA2 and MOEA/D (ypea.NSGAII, ypea.NSGAIII, ypea.SPEA2 and",
+    "#   ypea.MOEAD) the same solutions enter and leave the front at the same evaluations, and their",
+    "#   values agree to the last digits, not exactly, because SBX and polynomial mutation raise",
+    "#   numbers to the powers eta + 1 and 1 / (eta + 1). With both eta at 0 the two runs are the",
+    "#   same, number for number.",
+    "# - With MOPSO (ypea.MOPSO) the same holds, because its mutation probability is the power",
+    "#   (1 - t) ** (5 / mutation_decay). With mutation_decay 0 or 5 the two runs are the same.",
     "# - With every other solver the two runs are the same, number for number.",
     "# - Functions such as exp, log, sin, cos and tan, a power other than 2, and the square of a single",
     "#   number can differ in the last digit between the two languages. A run that uses them can",
@@ -397,6 +453,9 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
   );
   if (result && isNumber(result.best?.objective) && whole(result.evaluations.used, Number.MAX_SAFE_INTEGER)) {
     add(`# In the app it gave the objective value ${num(result.best.objective)} after ${num(result.evaluations.used)} evaluations.`);
+  }
+  if (result && Array.isArray(result.front?.objectives) && whole(result.evaluations.used, Number.MAX_SAFE_INTEGER)) {
+    add(`# In the app it found a front of ${num(result.front.objectives.length)} solutions after ${num(result.evaluations.used)} evaluations.`);
   }
   if (experiment) add("", importLine("json", N.json), importLine("math", N.math), importLine("os", N.os), importLine("sys", N.sys), "", "import numpy as np", "import ypea");
   else add("", importLine("json", N.json), importLine("os", N.os), importLine("sys", N.sys), "", "import numpy as np", "import ypea");
@@ -454,13 +513,36 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
 
   section("The problem");
   const bind = variables.map((name) => `    ${name} = sol.${name}`);
-  const sense = project.objective.sense === "max" ? "max" : "min";
-  add(
+  const senseOf = (o: { sense: string }) => (o.sense === "max" ? "max" : "min");
+  const sense = senseOf(objectives[0]);
+  if (many) {
+    add(
+      `def ${N.objective}(sol):`,
+      "    # The values of the objectives, in this order, as a list (a tuple would mean values and constraints):",
+      ...objectives.map((o, i) => `    # ${comment(objectiveName(o, i))}, to ${senseOf(o) === "max" ? "maximize" : "minimize"}${comment(o.unit ?? "") ? `, in ${comment(o.unit!)}` : ""}`),
+      ...bind,
+      "    return [",
+      ...objectives.flatMap((o, i) => expression(o.source, `the objective "${objectiveName(o, i)}"`, "        ", "", ",")),
+      "    ]",
+    );
+  } else add(
     `def ${N.objective}(sol):`,
-    `    # The value to ${sense === "max" ? "maximize" : "minimize"}${comment(project.objective.unit ?? "") ? `, in ${comment(project.objective.unit!)}` : ""}.`,
+    `    # The value to ${sense === "max" ? "maximize" : "minimize"}${comment(objectives[0].unit ?? "") ? `, in ${comment(objectives[0].unit!)}` : ""}.`,
     ...bind,
-    ...expression(project.objective.source, "the objective", "    ", "return ", ""),
+    ...expression(objectives[0].source, "the objective", "    ", "return ", ""),
   );
+  if (many && (result || experiment)) {
+    // what the app measures the front against: the true front and the hypervolume's reference point, when the project has them
+    const front = project.reference?.front, ref = project.ref_point;
+    add(
+      "", "",
+      "# The names of the objectives and their senses, as the front is printed and measured.",
+      `NAMES = [${objectives.map((o, i) => str(objectiveName(o, i))).join(", ")}]`,
+      `SIGNS = np.array([${objectives.map((o) => (senseOf(o) === "max" ? "-1.0" : "1.0")).join(", ")}])  # 1 to minimize, -1 to maximize`,
+    );
+    if (front) add("", "", "# A sample of the true Pareto front, one row of objective values per point.", "TRUE_FRONT = np.array([", ...front.map((r) => `    [${r.map(num).join(", ")}],`), "])");
+    if (ref) add("", "", "# The reference point of the hypervolume, one value per objective.", `REF_POINT = np.array([${ref.map(num).join(", ")}])`);
+  }
 
   if (constraints.length) {
     const opOf = (c: { op: string }) => str(["<=", ">=", "=="].find((op) => op === c.op) ?? fail("unknown operator"));
@@ -583,11 +665,11 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
   }
 
   section("The run");
-  const objectiveUnit = comment(project.objective.unit ?? "") ? `, ${str(project.objective.unit)}` : "";
+  const objectiveUnit = comment(objectives[0].unit ?? "") ? `, ${str(objectives[0].unit)}` : "";
   if (experiment) {
     const { solvers, runs } = experiment;
-    const sense0 = project.objective.sense === "max" ? "max" : "min";
-    const unitText = comment(project.objective.unit ?? "") ? str(project.objective.unit) : `""`;
+    const sense0 = sense;
+    const unitText = comment(objectives[0].unit ?? "") ? str(objectives[0].unit) : `""`;
     // the scales of every run, from the same sample of random candidates as in the app
     const keys = [...new Set(solvers.map((s) => s.seed))].flatMap((seed) => Array.from({ length: runs }, (_, k) => [seed, k]));
     const scaleLines = constraints.length
@@ -661,6 +743,104 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
       `    if ypea.__version__ != ${str(ypeaVersion)}:`,
       `        print("Note: this script was tested with ypea ${ypeaVersion}, and ypea " + ypea.__version__,`,
       `              "is installed. The numbers can differ.", file=${N.sys}.stderr)`,
+    );
+    if (many) {
+      const front = project.reference?.front, ref = project.ref_point, m = objectives.length;
+      add(
+        `    print("Experiment:", len(${N.solvers}), "solvers, each run", ${N.runs}, "times with", ${num(budget)}, "evaluations per run")`,
+        "    summary = []",
+        `    for name, base_seed, make_solver in ${N.solvers}:`,
+        "        runs = []",
+        `        for run_index in range(${N.runs}):`,
+        "            problem = ypea.Problem(",
+        "                [",
+        ...project.variables.map((v) => `                    ${variableCall(v)},${note("unit" in v ? v.unit : undefined)}`),
+        "                ],",
+        `                ${constraints.length ? `${N.evaluateWith}(${N.scales}[(base_seed, run_index)])` : N.objective},`,
+        `                sense=[${objectives.map((o) => str(senseOf(o))).join(", ")}],`,
+        ...(constraints.length && ypeaScales ? ["                constraint_scaling=False,  # the scales are the app's, so ypea must not scale again"] : []),
+        "            )",
+        "            seed = ypea.derive_seed(base_seed, run_index)",
+        "            # as in the app, a candidate that divides by zero counts as the worst, without a warning",
+        `            with np.errstate(all="ignore"):`,
+        "                result = make_solver().solve(problem, seed=ypea.StudioRng(seed))",
+        "            # the final front: only feasible solutions with finite values are measured, every objective minimized",
+        "            F = SIGNS * result.front.obj_values",
+        "            F = F[(result.front.violations <= 0) & np.all(np.isfinite(F), axis=1)]",
+        `            runs.append({"run_index": run_index, "seed": seed, "evaluations": result.nfe, "feasible": len(F) > 0,`,
+        `                         "front_size": len(result.front), "F": F})`,
+        `        summary.append({"name": name, "runs": runs})`,
+        "",
+        "    # One basis for every run, so that the runs can be compared, as in the app.",
+        ...(front ? [
+          "    # The objectives are scaled by the range of the true front, from its best to its worst value.",
+          "    true_front = SIGNS * TRUE_FRONT",
+          "    ideal, nadir = true_front.min(axis=0), true_front.max(axis=0)",
+          "    scale = np.where(nadir > ideal, nadir - ideal, 1.0)",
+          `    ref = ${ref ? "SIGNS * REF_POINT" : "ideal + 1.1 * scale"}`,
+        ] : ref ? [
+          `    ideal, scale = np.zeros(${num(m)}), np.ones(${num(m)})`,
+          "    ref = SIGNS * REF_POINT",
+        ] : m > 3 ? [
+          "    # no hypervolume above 3 objectives, so no reference point",
+        ] : [
+          "    # Neither a true front nor a reference point is known, so the reference point is derived from the",
+          "    # final fronts of all runs together: the worst value of each objective plus 10% of its range (10% of",
+          "    # the size of the worst value when the range is 0, or 0.1 when that is 0 too).",
+          `    ideal, scale = np.zeros(${num(m)}), np.ones(${num(m)})`,
+          `    every = [r["F"] for s in summary for r in s["runs"] if len(r["F"])]`,
+          "    ref = None",
+          "    if every:",
+          "        every = np.vstack(every)",
+          "        worst, least = every.max(axis=0), every.min(axis=0)",
+          "        spread = worst - least",
+          "        ref = worst + 0.1 * np.where(spread > 0, spread, np.where(np.abs(worst) > 0, np.abs(worst), 1.0))",
+          `        print("Reference point of the hypervolume, derived from all runs:", *(SIGNS * ref))`,
+        ]),
+        "    # each indicator: whether a larger or a smaller value is better (None: neither), and its value for each run",
+        "    indicators = [",
+        ...(m <= 3 ? [`        ("hypervolume", "max", lambda F: ypea.indicators.hypervolume((F - ideal) / scale, (ref - ideal) / scale) if ref is not None and len(F) else None),`] : []),
+        ...(front ? [
+          `        ("igd", "min", lambda F: ypea.indicators.igd(F, true_front) if len(F) else None),`,
+          `        ("gd_plus", "min", lambda F: ypea.indicators.gd_plus(F, true_front) if len(F) else None),`,
+        ] : []),
+        `        ("spacing", "min", lambda F: ypea.indicators.spacing(F) if len(F) > 1 else None),`,
+        "    ]",
+        ...(front || ref ? [] : []),
+        "    for s in summary:",
+        "        print()",
+        `        print(s["name"] + ":")`,
+        `        for r in s["runs"]:`,
+        "            for key, better, measure in indicators:",
+        "                value = measure(r[\"F\"])",
+        "                r[key] = None if value is None else float(value)",
+        `            print("  run", r["run_index"], "seed", r["seed"], ":", r["front_size"], "solutions in the front,",`,
+        `                  *(key + " " + str(r[key]) for key, better, measure in indicators), "," if r["feasible"] else ", no feasible solution,", r["evaluations"], "evaluations")`,
+        `        s["numbers"] = {}`,
+        `        for key, better in [(key, better) for key, better, measure in indicators] + [("front_size", None)]:`,
+        `            finals = [r[key] for r in s["runs"] if r[key] is not None]`,
+        `            numbers = ${N.describe}(finals, better or "max") if finals else None`,
+        "            if numbers and better is None:",
+        "                # the size of a front has no better direction, so it has no best and no worst value",
+        `                del numbers["best"], numbers["worst"]`,
+        `            s["numbers"][key] = numbers`,
+        `            print("  " + key + (" (larger is better)" if better == "max" else " (smaller is better)" if better == "min" else "") + ":",`,
+        `                  "not defined for any run" if numbers is None else ", ".join(k.replace("_", " ") + " " + str(v) for k, v in numbers.items()))`,
+        "",
+        "    # for programs that read the result: set the environment variable YPEA_STUDIO_JSON to get",
+        "    # one more line, every run and the numbers as JSON with every digit",
+        `    if ${N.os}.environ.get("YPEA_STUDIO_JSON"):`,
+        `        print(${N.json}.dumps([{"name": s["name"], "numbers": s["numbers"], "runs": [{k: r[k] for k in r if k != "F"} for r in s["runs"]]} for s in summary]))`,
+        `    print("The charts of an experiment of several objectives are drawn in the app.")`,
+        ...ops,
+        "", "",
+        `if __name__ == "__main__":`,
+        `    ${N.main}()`,
+        "",
+      );
+      return out.join("\n");
+    }
+    add(
       `    sense = ${str(sense0)}`,
       `    unit = ${unitText}`,
       `    print("Experiment:", len(${N.solvers}), "solvers, each run", ${N.runs}, "times with", ${num(budget)}, "evaluations per run")`,
@@ -878,7 +1058,7 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
     ...project.variables.map((v) => `            ${variableCall(v)},${note("unit" in v ? v.unit : undefined)}`),
     "        ],",
     `        ${constraints.length ? N.evaluate : N.objective},`,
-    `        sense=${str(sense)},`,
+    `        sense=${many ? `[${objectives.map((o) => str(senseOf(o))).join(", ")}]` : str(sense)},`,
     ...(constraints.length && ypeaScales ? ["        constraint_scaling=False,  # the scales above are the app's, so ypea must not scale again"] : []),
     "    )",
     `    solver = ypea.${ident(method.ypea)}(`,
@@ -892,6 +1072,74 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
     `    with np.errstate(all="ignore"):`,
     "        result = solver.solve(problem, seed=seed)",
     "",
+  );
+  if (many) {
+    const front = project.reference?.front, ref = project.ref_point;
+    add(
+      "    front = result.front",
+      `    print(f"Front of {len(front)} solutions" if front.feasible.any() else "No feasible solution found")`,
+      "    # every solution of the front, sorted by the first objective: its objective values and its violation",
+      `    print("Front:", *NAMES, "violation", sep="  ")`,
+      "    for values, violation in zip(front.obj_values, front.violations):",
+      `        print(" ", *(f"{v:.6g}" for v in values), f"{violation:.3g}", sep="  ")`,
+      `    print("Evaluations:", result.nfe, "of", ${num(budget)})`,
+    );
+    if (front || ref) add(
+      "",
+      "    # The indicators, as the app computes them: only feasible solutions with finite values count,",
+      "    # every objective turned into minimization. The hypervolume is of the objectives normalized by",
+      "    # the true front (from its best to its worst value in each objective), against the reference",
+      `    # point${ref ? "" : " 1.1 in every normalized objective"}. The distances are in the objectives' own units.`,
+      "    F = SIGNS * front.obj_values",
+      "    F = F[(front.violations <= 0) & np.all(np.isfinite(F), axis=1)]",
+      ...(front ? [
+        "    true_front = SIGNS * TRUE_FRONT",
+        "    ideal, nadir = true_front.min(axis=0), true_front.max(axis=0)",
+        "    scale = np.where(nadir > ideal, nadir - ideal, 1.0)",
+      ] : ["    ideal, scale = np.zeros(len(NAMES)), np.ones(len(NAMES))"]),
+      `    ref = ${ref ? "SIGNS * REF_POINT" : "ideal + 1.1 * scale"}`,
+    );
+    else add(
+      "",
+      "    # The indicators, as the app computes them: only feasible solutions with finite values count,",
+      "    # every objective turned into minimization. Neither a true front nor a reference point is known,",
+      "    # so the reference point of the hypervolume is derived from this front: the worst value of each",
+      "    # objective plus 10% of its range (10% of the size of the worst value when the range is 0, or 0.1",
+      "    # when that is 0 too).",
+      "    F = SIGNS * front.obj_values",
+      "    F = F[(front.violations <= 0) & np.all(np.isfinite(F), axis=1)]",
+      "    ideal, scale = np.zeros(len(NAMES)), np.ones(len(NAMES))",
+      "    if len(F):",
+      "        worst, least = F.max(axis=0), F.min(axis=0)",
+      "        spread = worst - least",
+      "        ref = worst + 0.1 * np.where(spread > 0, spread, np.where(np.abs(worst) > 0, np.abs(worst), 1.0))",
+      `        print("Reference point of the hypervolume, derived from this front:", *(SIGNS * ref))`,
+    );
+    add(
+      ...(objectives.length <= 3 ? [`    print("Hypervolume:", ypea.indicators.hypervolume((F - ideal) / scale, (ref - ideal) / scale) if len(F) else "not measured")`] : []),
+      `    print("Spacing:", ypea.indicators.spacing(F) if len(F) > 1 else "not measured")`,
+      ...(front ? [
+        `    print("GD:", ypea.indicators.gd(F, true_front))`,
+        `    print("IGD:", ypea.indicators.igd(F, true_front))`,
+        `    print("GD+:", ypea.indicators.gd_plus(F, true_front))`,
+        `    print("IGD+:", ypea.indicators.igd_plus(F, true_front))`,
+      ] : []),
+    );
+    add(
+      "",
+      "    # for programs that read the result: set the environment variable YPEA_STUDIO_JSON to get",
+      "    # one more line, the whole result as JSON with every digit",
+      `    if ${N.os}.environ.get("YPEA_STUDIO_JSON"):`,
+      `        print(${N.json}.dumps(result.to_dict()))`,
+      ...ops,
+      "", "",
+      `if __name__ == "__main__":`,
+      `    ${N.main}()`,
+      "",
+    );
+    return out.join("\n");
+  }
+  add(
     "    best = result.best.solution",
     "    f = result.best.obj_value",
   );

@@ -1,6 +1,6 @@
 // Invasive Weed Optimization, from ypea/algorithms/iwo.py.
 
-import { argsort, concat, type Method, minKeys, popSize, initialPopulation, ranks, take } from "./common.ts";
+import { argsort, concat, type Method, minKeys, popSize, initialPopulation, progress, ranks, take } from "./common.ts";
 
 export const iwo: Method = {
   id: "iwo",
@@ -58,7 +58,7 @@ export const iwo: Method = {
         // guaranteed to match Python's in the last digit: with exponent 3, 8 of 17,718 measured values
         // differed (Python on Windows was the side that was not correctly rounded), and then a run can
         // drift. 60 seeded runs of 20,000 evaluations at the defaults were all identical.
-        const frac = 1 - Math.min(ev.nfe / ctx.budget, 1);
+        const frac = 1 - progress(ctx);
         const step = frac ** s.modulation_index * (s.step_size - s.final_step_size) + s.final_step_size;
         const X = new Float64Array(parents.length * d);
         for (let k = 0; k < X.length; k++) X[k] = pop.X[parents[Math.floor(k / d)] * d + (k % d)] + step * rng.standardNormal();

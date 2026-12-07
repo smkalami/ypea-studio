@@ -6,10 +6,11 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Comparison } from "../../engine/compare.ts";
-import type { Project } from "../../engine/project.ts";
-import { historyCsv, resultJson, solutionCsv } from "../../export/data.ts";
-import { historyFigure } from "../../export/figures/build.ts";
-import { figureSvg } from "../../export/figures/figure.ts";
+import { objectivesOf, type Project } from "../../engine/project.ts";
+import { isFrontResult, type SingleResult } from "../../engine/run.ts";
+import { frontCsv, frontHistoryCsv, historyCsv, resultJson, solutionCsv } from "../../export/data.ts";
+import { frontRunFigures, historyFigure } from "../../export/figures/build.ts";
+import { figureSvg, stack } from "../../export/figures/figure.ts";
 import { dateText } from "../../export/report-html.ts";
 import { comparisonChanged, sameProblem, type StoredComparison } from "./compare.ts";
 import { comparisonFiles, seriesOf, summaryOf } from "./Compare.tsx";
@@ -34,15 +35,18 @@ async function written(help: Help, request: HelpRequest): Promise<string> {
 
 /** The files of one stored result. `comparison` goes into the report and the result file when it is given. */
 export function resultFiles(help: Help, stored: StoredResult, name: string, comparison?: Comparison) {
-  const base = fileName(stored.project.name, name), { project, result } = stored, unit = project.objective.unit;
-  const report = () => written(help, { type: "report", input: { project, result, finished: stored.finished, experiment: name, curve: stored.curve, comparison } });
-  const drawing = async () => (await written(help, { type: "drawing", project, solution: result.best.solution, curve: stored.curve })) || fail("This result has no drawing that can be saved.");
+  const base = fileName(stored.project.name, name), { project, result: run } = stored, unit = objectivesOf(project)[0]?.unit;
+  // a run with several objectives has a front and no single best solution to draw
+  const single = (): SingleResult => (isFrontResult(run) ? fail("A run with several objectives has no single solution to draw. The report and the charts show its front.") : run);
+  const report = () => written(help, { type: "report", input: { project, result: run, finished: stored.finished, experiment: name, curve: stored.curve, comparison } });
+  const drawing = async () => (await written(help, { type: "drawing", project, solution: single().best.solution, curve: stored.curve })) || fail("This result has no drawing that can be saved.");
   const history = () => {
-    const figure = historyFigure(result, unit);
+    if (isFrontResult(run)) return figureSvg(stack(frontRunFigures(project, run).map((figure) => ({ heading: figure.title ?? "", figure })), "Charts of a run with several objectives"), "file", "history");
+    const figure = historyFigure(run, unit);
     return figure ? figureSvg(figure, "file", "history") : fail("This run recorded too few values for a chart.");
   };
   return {
-    python: async () => saveFile(`${base}.py`, await written(help, { type: "python", project, result }), "text/x-python"),
+    python: async () => saveFile(`${base}.py`, await written(help, { type: "python", project, result: run }), "text/x-python"),
     report: async () => saveFile(`${base}-report.html`, await report(), "text/html"),
     async print() {
       // The tab is opened at once, while the click still counts as the user's, and the report is shown in it when it is ready.
@@ -55,9 +59,9 @@ export function resultFiles(help: Help, stored: StoredResult, name: string, comp
         throw error;
       }
     },
-    json: () => saveFile(`${base}-result.json`, resultJson({ project, result, finished: stored.finished, experiment: name, comparison }), "application/json"),
-    solution: () => saveFile(`${base}-solution.csv`, solutionCsv(project, result), "text/csv"),
-    history: () => saveFile(`${base}-history.csv`, historyCsv(result), "text/csv"),
+    json: () => saveFile(`${base}-result.json`, resultJson({ project, result: run, finished: stored.finished, experiment: name, comparison }), "application/json"),
+    solution: () => (isFrontResult(run) ? saveFile(`${base}-front.csv`, frontCsv(project, run), "text/csv") : saveFile(`${base}-solution.csv`, solutionCsv(project, run), "text/csv")),
+    history: () => saveFile(`${base}-history.csv`, isFrontResult(run) ? frontHistoryCsv(run) : historyCsv(run), "text/csv"),
     historySvg: () => saveFile(`${base}-history.svg`, history(), "image/svg+xml"),
     historyPng: async () => saveFile(`${base}-history.png`, await pngOf(history()), "image/png"),
     drawingSvg: async () => saveFile(`${base}-drawing.svg`, await drawing(), "image/svg+xml"),
@@ -88,7 +92,8 @@ const Save = ({ label, onClick }: { label: ReactNode; onClick: () => void }) => 
 );
 
 /** The comparison, when it ran on the problem of this result. Another state of the project does not belong in the same report. */
-const fitting = (stored: StoredResult, comparison?: StoredComparison) => (comparison && sameProblem(stored.project, comparison.project) ? summaryOf(comparison).comparison : undefined);
+// An experiment of several objectives has a report of its own, with every indicator, and stays out of the report of a run.
+const fitting = (stored: StoredResult, comparison?: StoredComparison) => (comparison && !comparison.project.objectives && sameProblem(stored.project, comparison.project) ? summaryOf(comparison).comparison : undefined);
 
 interface DownloadsProps {
   help: Help;
@@ -155,10 +160,11 @@ export function SharePanel({ project, results, comparison, experimentId, setExpe
   const withResult: Experiment[] = experimentsOf(project).filter((e) => results[e.id]);
   const experiment = withResult.find((e) => e.id === experimentId) ?? withResult[0];
   const stored = experiment && results[experiment.id];
-  const summary = useMemo(() => summaryOf(comparison).comparison, [comparison]);
-  const compared = useMemo(() => comparison && summary && comparisonFiles(help, comparison, summary, { series: seriesOf(comparison.experiments.map((e) => e.name), project) }), [help, comparison, summary, project]);
+  const { comparison: summary, fronts } = useMemo(() => summaryOf(comparison), [comparison]);
+  const compared = useMemo(() => comparison && summary && comparisonFiles(help, comparison, summary, { series: seriesOf(comparison.experiments.map((e) => e.name), project) }, fronts), [help, comparison, summary, fronts, project]);
   const fits = useMemo(() => stored && fitting(stored, comparison), [stored, comparison]);
   const files = stored && resultFiles(help, stored, experiment.name, include ? fits : undefined);
+  const front = stored !== undefined && isFrontResult(stored.result);
   // every run kept in this browser, of every solver, oldest first: the folder and the project with results hold them all
   const projectId = Object.values(results)[0]?.projectId ?? comparison?.projectId;
   const [runs, setRuns] = useState<StoredResult[]>([]);
@@ -236,7 +242,11 @@ export function SharePanel({ project, results, comparison, experimentId, setExpe
                 hint={staleComparison ? "The experiment is of an earlier definition too." : undefined}
               />
             ) : comparison && (
-              <p className="hint">The experiment ran on another state of the project than this result, so the report leaves it out.</p>
+              <p className="hint">
+                {comparison.project.objectives
+                  ? "The experiment has a report of its own, with every indicator, under The Experiment below."
+                  : "The experiment ran on another state of the project than this result, so the report leaves it out."}
+              </p>
             )}
             <div className="row actions">
               <Save label={<>Report (<code>.html</code>)</>} onClick={work("The report", files.report)} />
@@ -257,17 +267,17 @@ export function SharePanel({ project, results, comparison, experimentId, setExpe
           <Group heading="Results as data">
             <div className="row actions">
               <Save label="Result (JSON)" onClick={work("The result file", files.json)} />
-              <Save label="Solution (CSV)" onClick={work("The solution file", files.solution)} />
-              <Save label="History of the run (CSV)" onClick={work("The history file", files.history)} />
+              <Save label={front ? "Front (CSV)" : "Solution (CSV)"} onClick={work("The solution file", files.solution)} />
+              <Save label={front ? "Indicators during the run (CSV)" : "History of the run (CSV)"} onClick={work("The history file", files.history)} />
             </div>
           </Group>
 
           <Group heading="Charts as pictures">
             <div className="row actions">
-              <Save label="History chart (SVG)" onClick={work("The chart", files.historySvg)} />
-              <Save label="History chart (PNG)" onClick={work("The chart", files.historyPng)} />
-              {stored.project.view && <Save label="Solution visualization (SVG)" onClick={work("The solution visualization", files.drawingSvg)} />}
-              {stored.project.view && <Save label="Solution visualization (PNG)" onClick={work("The solution visualization", files.drawingPng)} />}
+              <Save label={front ? "Front and indicator charts (SVG)" : "History chart (SVG)"} onClick={work("The chart", files.historySvg)} />
+              <Save label={front ? "Front and indicator charts (PNG)" : "History chart (PNG)"} onClick={work("The chart", files.historyPng)} />
+              {stored.project.view && !front && <Save label="Solution visualization (SVG)" onClick={work("The solution visualization", files.drawingSvg)} />}
+              {stored.project.view && !front && <Save label="Solution visualization (PNG)" onClick={work("The solution visualization", files.drawingPng)} />}
             </div>
             <p className="hint">Pictures are saved in the light theme, whatever theme the app has, so that they read well in a document.</p>
           </Group>

@@ -1,7 +1,7 @@
 // The registry of methods. A method is added here when its parity test passes.
 
 import { heuristicData } from "../construction.ts";
-import type { Method, Settings } from "./common.ts";
+import type { Method, Settings, SettingValue, SolverValue } from "./common.ts";
 import { abc } from "./abc.ts";
 import { antColonySystem, antSystem, maxMinAntSystem } from "./aco.ts";
 import { acor } from "./acor.ts";
@@ -22,17 +22,26 @@ import { iwo } from "./iwo.ts";
 import { jade } from "./jade.ts";
 import { lshade } from "./lshade.ts";
 import { nelderMead } from "./nelder_mead.ts";
+import { moead } from "./moead.ts";
+import { mopso } from "./mopso.ts";
+import { nsga2 } from "./nsga2.ts";
+import { nsga3 } from "./nsga3.ts";
+import { spea2 } from "./spea2.ts";
 import { pso } from "./pso.ts";
 import { random } from "./random.ts";
 import { sa } from "./sa.ts";
+import { isSolverValue, sequence } from "./sequence.ts";
 import { shade } from "./shade.ts";
 import { tabu } from "./tabu.ts";
 import { tlbo } from "./tlbo.ts";
 import { vns } from "./vns.ts";
 
-export type { Method, ParamSpec, Settings, SettingValue } from "./common.ts";
+export type { Method, ParamSpec, Settings, SettingValue, SolverValue } from "./common.ts";
 
-export const METHODS: Record<string, Method> = Object.fromEntries([random, pso, de, jade, shade, lshade, ga, sa, cmaes, nelderMead, ica, tlbo, acor, bbo, fa, hs, iwo, hillClimbing, tabu, vns, ils, abc, ba, ca, grasp, ipopCmaes, antSystem, antColonySystem, maxMinAntSystem].map((m) => [m.id, m]));
+export const METHODS: Record<string, Method> = Object.fromEntries([random, pso, de, jade, shade, lshade, ga, sa, cmaes, nelderMead, ica, tlbo, acor, bbo, fa, hs, iwo, hillClimbing, tabu, vns, ils, abc, ba, ca, grasp, ipopCmaes, antSystem, antColonySystem, maxMinAntSystem, nsga2, nsga3, spea2, moead, mopso, sequence].map((m) => [m.id, m]));
+
+/** The solvers, without Sequence, which runs solvers one after another and is not a solver of its own. */
+export const SOLVER_IDS = Object.keys(METHODS).filter((id) => id !== "sequence");
 
 /**
  * `settings` with the names and values of ypea 1.0.0, from those of an earlier release (the method's
@@ -69,6 +78,12 @@ export function resolveSettings(method: Method, given: Settings): Settings {
       out[key] = value;
       continue;
     }
+    // ypea's local_search, local_search_prob and local_search_nfe, which every population solver takes. Kept only when given, as x0.
+    if (key === "local_search" || key === "local_search_prob" || key === "local_search_nfe") {
+      if (method.memetic === false) throw new Error(`${method.name} takes no local search ("${key}")`);
+      out[key] = checkMemetic(method, key, value);
+      continue;
+    }
     const spec = Object.hasOwn(method.params, key) ? method.params[key] : undefined;
     if (!spec) throw new Error(`${method.name} has no setting "${key}"`);
     const bad = (expected: string): never => {
@@ -78,6 +93,9 @@ export function resolveSettings(method: Method, given: Settings): Settings {
       if (typeof value !== "boolean") bad("true or false");
     } else if (spec.kind === "choice") {
       if (typeof value !== "string" || !spec.options.includes(value)) bad(`one of ${spec.options.join(", ")}`);
+    } else if (spec.kind === "stages") {
+      out[key] = checkStages(method, value);
+      continue;
     } else if (spec.kind === "heuristic") {
       if (value !== null && heuristicData(value) === undefined) bad(`the name of a data item, or 1 / that name, for example "1 / distance", or empty`);
     } else if (!(value === null && spec.nullable)) {
@@ -87,4 +105,53 @@ export function resolveSettings(method: Method, given: Settings): Settings {
     out[key] = value;
   }
   return out;
+}
+
+/** Another solver inside a setting, checked: a known solver that is not a Sequence, with settings that its own check takes. */
+function checkSolver(where: string, value: unknown, allowed: (m: Method) => string | undefined): SolverValue {
+  if (!isSolverValue(value) || Array.isArray(value.settings) || value.settings === null) throw new Error(`${where} must be a solver: {"method": ..., "settings": {...}}`);
+  const method = Object.hasOwn(METHODS, value.method) ? METHODS[value.method] : undefined;
+  if (!method) throw new Error(`${where}: unknown solver "${value.method}"`);
+  const refused = allowed(method);
+  if (refused) throw new Error(`${where}: ${refused}`);
+  if (Object.hasOwn(value.settings, "x0")) throw new Error(`${where}: "x0" is not taken here`);
+  // checked here, so that a wrong setting is said before a run
+  resolveSettings(method, value.settings);
+  return { method: value.method, settings: renameSettings(value.method, value.settings) };
+}
+
+function checkMemetic(method: Method, key: string, value: unknown): SettingValue {
+  const where = `${method.name}: "${key}"`;
+  if (key === "local_search_prob") {
+    if (typeof value !== "number" || !(value >= 0 && value <= 1)) throw new Error(`${where} must be a number from 0 to 1`);
+    return value;
+  }
+  if (key === "local_search_nfe") {
+    if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 1e9) throw new Error(`${where} must be a whole number from 1 to 1000000000`);
+    return value;
+  }
+  if (value === null) return null;
+  // nesting is not offered: a local search with a local search of its own, or a Sequence
+  if (isSolverValue(value) && typeof value.settings === "object" && value.settings !== null && Object.hasOwn(value.settings, "local_search")) {
+    throw new Error(`${where}: a local search cannot have a local search of its own`);
+  }
+  return checkSolver(where, value, (m) => (m.id === "sequence" ? "a Sequence cannot be a local search" : m.objectives === "multi" ? `${m.name} solves several objectives and cannot be a local search` : undefined));
+}
+
+/** The stages of a Sequence: at least one, no Sequence inside, and shares on every stage or on none, summing to 1. */
+function checkStages(method: Method, value: unknown): SolverValue[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 20) throw new Error(`${method.name}: "stages" must be a list of 1 to 20 solvers`);
+  const stages = value.map((stage, i) => {
+    const where = `${method.name}: stage ${i}`;
+    const checked = checkSolver(where, stage, (m) => (m.id === "sequence" ? "a Sequence cannot be a stage of a Sequence" : m.objectives === "multi" ? `${m.name} solves several objectives and cannot be a stage of a Sequence` : undefined));
+    const { share, max_iter: maxIter } = stage as SolverValue;
+    if (share !== undefined && !(typeof share === "number" && share >= 0 && share <= 1)) throw new Error(`${where}: "share" must be a number from 0 to 1`);
+    if (maxIter !== undefined && !(typeof maxIter === "number" && Number.isInteger(maxIter) && maxIter >= 1 && maxIter <= 1e9)) throw new Error(`${where}: "max_iter" must be a whole number from 1 to 1000000000`);
+    return { ...checked, ...(share !== undefined ? { share } : {}), ...(maxIter !== undefined ? { max_iter: maxIter } : {}) };
+  });
+  const shares = stages.filter((s) => s.share !== undefined);
+  if (shares.length && shares.length < stages.length) throw new Error(`${method.name}: give "share" on every stage or on none`);
+  // ypea's check: abs(sum(shares) - 1) < 1e-9, with Python's sum in order
+  if (shares.length && !(Math.abs(shares.reduce((sum, s) => sum + s.share!, 0) - 1) < 1e-9)) throw new Error(`${method.name}: the shares of the stages must add up to 1`);
+  return stages;
 }

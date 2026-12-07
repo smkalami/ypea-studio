@@ -5,6 +5,11 @@
 const NAMES: Record<string, string> = {
   // every solver: ypea's x0, the start from the project's baseline
   x0: "Starting solution",
+  // every population solver: ypea's local_search, and Sequence's stages
+  local_search: "Local search",
+  local_search_prob: "Local search probability",
+  local_search_nfe: "Evaluations per local search",
+  stages: "Stages",
   pop_size: "Population size",
   "random.pop_size": "Candidates per step",
   "sa.pop_size": "Current solutions",
@@ -43,6 +48,25 @@ const NAMES: Record<string, string> = {
   selection_pressure: "Selection pressure",
   tournament_size: "Tournament size",
   space: "Work on",
+  // NSGA-II, NSGA-III, SPEA2 and MOEA/D: ypea's SBX and polynomial mutation objects, one setting for each of their arguments
+  ...Object.fromEntries(["nsga2", "nsga3", "spea2", "moead"].flatMap((id) => [
+    [`${id}.crossover_eta`, "Crossover distribution index (eta)"], [`${id}.crossover_prob`, "Crossover rate"],
+    [`${id}.mutation_eta`, "Mutation distribution index (eta)"], [`${id}.mutation_prob`, "Mutation rate per code"],
+  ])),
+  max_archive: "Largest front size",
+  "nsga3.divisions": "Divisions (p)",
+  "nsga3.divisions_inside": "Inside layer divisions",
+  archive_size: "Archive size",
+  "moead.pop_size": "Subproblems wanted",
+  neighbors: "Neighborhood size (T)",
+  decomposition: "Decomposition",
+  theta: "Penalty factor (theta)",
+  update: "Update",
+  "mopso.pop_size": "Particles",
+  "mopso.w": "Inertia weight",
+  repository_size: "Repository size",
+  "mopso.divisions": "Grid divisions",
+  mutation_decay: "Mutation decay",
   max_sub_iter: "Steps per temperature",
   initial_temp: "Initial temperature",
   final_temp: "Final temperature",
@@ -186,7 +210,7 @@ const withHeuristic: Record<string, Rule> = { beta: (v) => (v("heuristic") === n
 
 /**
  * Settings that the solver ignores under another setting's current value, with the reason. Only rules that were
- * read in the pinned ypea's source are here (pso.py, ga.py, local_search.py, vns.py, ils.py, ba.py, ca.py, grasp.py, aco.py and construction.py of ypea 1.0.0).
+ * read in the pinned ypea's source are here (pso.py, ga.py, local_search.py, vns.py, ils.py, ba.py, ca.py, grasp.py, aco.py and construction.py of ypea 1.0.1).
  */
 const UNUSED: Record<string, Record<string, Rule>> = {
   pso: { w_damp: (v) => (typeof v("w_final") === "number" ? "Not used while a final inertia weight is set." : undefined) },

@@ -8,8 +8,8 @@ import { LanguageError } from "../../engine/lang/index.ts";
 import { checkConstruction, type ConstructionOptions, resolveHeuristic } from "../../engine/construction.ts";
 import { METHODS, resolveSettings } from "../../engine/methods/index.ts";
 import { makeVariable } from "../../engine/variables.ts";
-import { buildCurve, buildProblem, parseProject, type PlainSolution, type Project } from "../../engine/project.ts";
-import { randomCandidate, runProject, testCandidate, type Inspection, type Member, type Progress, type RunResult } from "../../engine/run.ts";
+import { buildCurve, buildProblem, objectiveName, parseProject, type PlainSolution, type Project } from "../../engine/project.ts";
+import { checkObjectives, randomCandidate, runProject, testCandidate, type Inspection, type Member, type Progress, type RunResult } from "../../engine/run.ts";
 import { exportExperimentPython, exportPython, type ExperimentSpec } from "../../export/python.ts";
 import { solutionFigure } from "../../export/figures/build.ts";
 import { figureSvg } from "../../export/figures/figure.ts";
@@ -92,10 +92,10 @@ export function handleRun(request: RunRequest, post: (message: RunMessage) => vo
         const now = performance.now();
         if (now - last < minIntervalMs) return;
         last = now;
-        post({ type: "progress", progress, ...drawn(progress.best.solution) });
+        post({ type: "progress", progress, ...(progress.best ? drawn(progress.best.solution) : {}) });
       },
     });
-    post({ type: "result", result, ...drawn(result.best.solution), ...(population ? { population } : {}) });
+    post({ type: "result", result, ...("best" in result ? drawn(result.best.solution) : {}), ...(population ? { population } : {}) });
   } catch (error) {
     post({ type: "error", message: messageOf(error) });
   }
@@ -177,11 +177,20 @@ export function checkProject(json: unknown): Issue[] {
     try {
       const method = Object.hasOwn(METHODS, setup.method) ? METHODS[setup.method] : undefined;
       if (!method) throw new Error(`Unknown solver "${setup.method}".`);
-      const settings = resolveSettings(method, setup.settings);
-      if (method.discrete) checkConstruction(project.variables, method.name);
-      // the data that the heuristic names, with a shape that one variable takes
-      if (method.params.heuristic && settings.heuristic !== null) {
-        resolveHeuristic(settings.heuristic, project.data, project.variables.map(makeVariable), settings as unknown as ConstructionOptions);
+      // the solver, and the solvers inside its settings: the stages of a Sequence and a local search, each checked alike
+      const inner = (given: typeof setup.settings): [typeof method, typeof setup.settings][] => {
+        const nested = [...(Array.isArray(given.stages) ? given.stages : []), ...(isObject(given.local_search) ? [given.local_search] : [])] as { method: string; settings: typeof setup.settings }[];
+        return nested.flatMap((v) => (Object.hasOwn(METHODS, v.method) ? [[METHODS[v.method], v.settings] as [typeof method, typeof setup.settings], ...inner(v.settings)] : []));
+      };
+      resolveSettings(method, setup.settings);
+      checkObjectives(method, (project.objectives ?? [project.objective]).length);
+      for (const [m, given] of [[method, setup.settings] as [typeof method, typeof setup.settings], ...inner(setup.settings)]) {
+        const settings = resolveSettings(m, given);
+        if (m.discrete) checkConstruction(project.variables, m.name);
+        // the data that the heuristic names, with a shape that one variable takes
+        if (m.params.heuristic && settings.heuristic !== null) {
+          resolveHeuristic(settings.heuristic, project.data, project.variables.map(makeVariable), settings as unknown as ConstructionOptions);
+        }
       }
       // a baseline that no longer fits has its own problem above, with its fix
       if (setup.settings.x0 === "baseline" && isObject(json) && json.baseline === undefined) {
@@ -191,16 +200,22 @@ export function checkProject(json: unknown): Issue[] {
       issues.push({ where: `experiment.${setup.id}`, message: messageOf(error) });
     }
   }
-  if (project.objective.source.trim() === "") {
+  if (project.objective && project.objective.source.trim() === "") {
     issues.push({ where: "objective", message: "Write what to minimize or maximize, or use a preset.", step: "Write the objective" });
     project.objective.source = "0";
   }
+  (project.objectives ?? []).forEach((o, k) => {
+    if (o.source.trim() !== "") return;
+    issues.push({ where: `objective.${k}`, message: `Write what "${o.name}" minimizes or maximizes.`, step: "Write the objectives" });
+    o.source = "0";
+  });
 
   // The translator stops at the first problem. A field with a problem is set aside and the
   // rest is translated again, so that every field shows its own problem.
   const constraints = project.constraints ?? [];
   const fields = new Map<string, { where: string; skip: () => void }>([
-    ["the objective", { where: "objective", skip: () => (project.objective.source = "0") }],
+    ["the objective", { where: "objective", skip: () => (project.objective!.source = "0") }],
+    ...(project.objectives ?? []).map((o, k) => [`the objective "${objectiveName(o, k)}"`, { where: `objective.${k}`, skip: () => (o.source = "0") }] as const),
     ["the drawing", { where: "view", skip: () => delete project.view }],
   ]);
   constraints.forEach((c, i) => {

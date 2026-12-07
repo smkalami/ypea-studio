@@ -170,3 +170,21 @@ test("shifted and rotated functions agree with ypea's problem(name, n, shift, ro
     });
   }
 });
+
+test("each ZDT, DTLZ and WFG card opens as a project of several objectives that passes the check, with its true front as the reference", async () => {
+  const { MULTI_SOURCES, multiBenchmarkProject } = await import("./benchmarks.ts");
+  const fronts = JSON.parse(readFileSync(new URL("./fronts.json", import.meta.url), "utf8"));
+  const { testCandidate } = await import("../../engine/run.ts");
+  const opened = MULTI_BENCHMARKS.filter((b) => MULTI_SOURCES[b.id]);
+  assert.deepEqual(opened.map((b) => b.id), ["zdt1", "zdt2", "zdt3", "zdt4", "zdt5", "zdt6", "dtlz1", "dtlz2", "dtlz3", "dtlz4", "dtlz5", "dtlz6", "dtlz7", "wfg1", "wfg2", "wfg3", "wfg4", "wfg5", "wfg6", "wfg7", "wfg8", "wfg9"]);
+  for (const b of opened) {
+    const project = parseProject(structuredClone(multiBenchmarkProject(b, fronts[b.id])));
+    assert.equal(project.objectives!.length, fronts[b.id].objectives, b.id);
+    assert.equal(project.reference!.front!.length, fronts[b.id].points.length, b.id);
+    assert.equal(project.run.method, "nsga2");
+    const n = (project.variables[0] as { shape: number[] }).shape[0];
+    const seen = testCandidate(project, { x: Array.from({ length: n }, (_, i) => (b.id === "zdt5" ? 1 : b.suite === "WFG" ? 0.7 * (i + 1) : 0.5)) });
+    assert.equal(seen.objectives!.length, project.objectives!.length);
+    assert.ok(seen.objectives!.every(Number.isFinite), b.id);
+  }
+});

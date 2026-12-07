@@ -15,10 +15,12 @@ This is version 1 of the format. Parts marked **provisional** may still change b
 | `data` | no | Data tables (below) |
 | `variables` | yes | At least one variable (below) |
 | `functions` | no | Function definitions in limited Python syntax, shared by the objective and the constraints |
-| `objective` | yes | `sense` (`"min"` or `"max"`), `source` (an expression that gives one number, see `spec/language.md`), optional `unit` |
+| `objective` | one of the two | `sense` (`"min"` or `"max"`), `source` (an expression that gives one number, see `spec/language.md`), optional `unit` |
+| `objectives` | one of the two | For several objectives, instead of `objective`: a list of 2 to 20, each with `name` (unique, not empty), `sense`, `source` and optional `unit` (below) |
 | `constraints` | no | Each has `name`, `left`, `op` (`"<="`, `">="` or `"=="`), `right`, optional `unit`, for `==` an optional `tolerance` and `relative_tolerance`, and an optional `enabled` (below) |
 | `baseline` | no | The solution in use today: `label` and `solution` |
-| `reference` | no | A known answer: optional `label`, and `objective` (a known optimum value), `solution`, or both |
+| `reference` | no | A known answer: optional `label`, and `objective` (a known optimum value), `solution`, or both. With several objectives, `front` instead of `objective` (below) |
+| `ref_point` | no | With several objectives only: the reference point of the hypervolume, one number per objective, in the objectives' own units |
 | `view` | no | How a solution is drawn (below) |
 | `run` | yes | The first experiment: `method`, `settings`, `budget` (evaluations) and `seed` (0 to 4294967295), with an optional `name` |
 | `experiments` | no | More experiments (below) |
@@ -28,6 +30,14 @@ A `solution` gives one value for every variable, keyed by its name. Each value m
 Every name that an expression can use (data tables, data columns, variables) must be unique, start with a letter or underscore, and contain only letters, digits and underscores.
 
 Units are labels only. Nothing is converted.
+
+### Several objectives
+
+A project has `objective` for one objective, exactly as before, or `objectives` for two or more, never both. Each objective of the list is evaluated in its order, and the solver gets one row of values per candidate, as ypea's `Problem` with `n_obj` objectives and `sense` as a list. A candidate with any value that is not a finite number counts as the worst in every objective (the rule of one objective, applied to the row). Only a solver for multiple objectives (NSGA-II, NSGA-III, SPEA2, MOEA/D or MOPSO) runs such a project, and a solver for one objective refuses it, and the reverse.
+
+`reference.front` is a sample of the true Pareto front: a list of 1 to 10,000 points, each a list of one number per objective. GD, IGD, GD+ and IGD+ measure against it, and it gives the default reference point of the hypervolume. `reference.objective` is refused with several objectives. Without a front and without `ref_point`, a run gives no hypervolume and no distances, only the spacing.
+
+The indicators follow ypea's experiment rule: every objective is turned into minimization; with a front, the objectives are scaled by the front's ideal and nadir points (an objective without range is not scaled) and the default reference point is 1.1 in every scaled objective; only feasible solutions with finite values count. The hypervolume is exact for 2 and 3 objectives and not given above 3, because ypea estimates it there with NumPy's own random generator.
 
 ## Data
 
@@ -140,6 +150,10 @@ Each entry has an `id` (unique in the project, made of letters, digits, undersco
 
 **Starting from the baseline.** `"x0": "baseline"` in `settings` starts every run of the solver from the project's `baseline`, as ypea's `x0` does. Without it a run starts at random, and a file written before it existed reads as before. The baseline's values are turned into codes in [0, 1] as ypea's `Problem.encode` turns them, for every type of variable, and the codes take the place of the first random member of the first population: the solver draws one member fewer, so the rest of the run differs from a random start with the same seed. CMA-ES takes the codes as its initial mean and Nelder-Mead as the first corner of its first simplex. A restart is random, as in ypea. A run with `x0` and no `baseline` is refused. A real value, and a fixed sum, can come back from its codes one rounding step away from the value that was typed, in ypea as in the app, so the first candidate's objective can differ from the baseline's in the last digit. A run records `x0` with its other settings, and an exported script defines the baseline as `BASELINE` and passes `x0=BASELINE`. Results are not part of the project file. A file that carries them is described next.
 
+**A local search (memetic run).** Every solver that ypea lets take one (all but `hill_climbing`, `tabu`, `vns`, `ils`, `grasp` and `sequence`) takes `"local_search"` in `settings`: `null` (off, the default), or another solver as `{"method": "hill_climbing", "settings": {"restart": false}}`. `"local_search_prob"` (0 to 1, default 0.1) is the chance that a new solution is improved, and `"local_search_nfe"` (a whole number, default 100) the most evaluations of one local search. As in ypea, one number is drawn for each new solution of every evaluation, the chosen ones are improved in order by a short run of the local search started from them, inside the run's budget, and a better solution takes the place of the one it started from. A local search cannot be a Sequence, nor have a local search of its own. The three settings are recorded only when given, so a file written before them reads as before. The exported script writes `local_search=ypea.HillClimbing(restart=False)` and the two numbers.
+
+**A Sequence.** `"method": "sequence"` runs several solvers one after another as one run, as `ypea.Sequence` does. Its `settings` hold `"stages"`, a list of 1 to 20 solvers, each `{"method": ..., "settings": {...}}` with an optional `"share"` (a fraction of the budget: on every stage or on none, adding up to 1) and an optional `"max_iter"` (the stage's iteration limit). A stage may have a local search of its own, but not a Sequence or `x0`. `"x0": "baseline"` of the Sequence goes to its first stage. Each later stage starts from the best solutions of the stage before: as many as its `pop_size`, or the best one for a stage that keeps one solution or chooses its own size. A stage ends at its share, at its `max_iter`, where it stops by itself, or, without shares and when it is not the last, after ypea's default of 100 iterations. The last stage takes the rest of the budget. A run of a Sequence adds `stages` to its result: for each stage its number, `method`, `startNfe`, `startIteration`, `endNfe`, `endIteration` and `stopReason`. A Sequence is not a solver of its own and is not counted with them.
+
 ## A file of projects, with or without results
 
 The app also writes and reads a second kind of file, which wraps project files:
@@ -148,7 +162,7 @@ The app also writes and reads a second kind of file, which wraps project files:
 { "format": "ypea-studio-projects", "version": 1,
   "projects": [ { "format": "ypea-studio-project", "...": "..." } ],
   "results": [ { "project": 0, "experiment": "", "curve": [14.2, 26.1], "file": { "format": "ypea-studio-result", "...": "..." } } ],
-  "comparisons": [ { "project": 0, "finished": "2026-11-26T10:30:28.000Z", "versions": { "app": "0.1.0", "ypeaTested": "1.0.0" },
+  "comparisons": [ { "project": 0, "finished": "2026-11-26T10:30:28.000Z", "versions": { "app": "0.1.0", "ypeaTested": "1.0.1" },
                      "definition": { "format": "ypea-studio-project", "...": "..." }, "experiments": [ "..." ] } ] }
 ```
 

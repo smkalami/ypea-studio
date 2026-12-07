@@ -10,13 +10,19 @@ const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta
 test("every method gives the population it keeps, and asking for it changes nothing else", () => {
   // a solver that builds discrete solutions only (GRASP) runs on the knapsack
   const real = parseProject(read("../examples/benchmark.json")), discrete = parseProject(read("../examples/knapsack.json"));
+  // a solver for several objectives runs on two
+  const multi = parseProject({ ...read("../examples/benchmark.json"), objective: undefined, reference: undefined, objectives: [{ name: "a", sense: "min", source: "x[0]" }, { name: "b", sense: "max", source: "-(x[1] * x[1])" }] });
   for (const id of Object.keys(METHODS)) {
-    const base = METHODS[id].suits.includes("real") ? real : discrete;
+    const base = METHODS[id].objectives === "multi" ? multi : METHODS[id].suits.includes("real") ? real : discrete;
     const project = { ...base, run: { ...base.run, method: id, settings: {}, budget: 600 } };
     const plain = runProject(project);
     const { population, timeMs, ...rest } = runProject(project, { population: true });
     assert.deepEqual({ ...rest, timeMs: 0 }, { ...plain, timeMs: 0 }, id);
     assert.ok(population && population.length > 0, id);
+    if ("front" in plain) {
+      for (const m of population) assert.equal(m.objectives!.length, 2, id);
+      continue;
+    }
     for (const m of population) {
       assert.equal(m.codes.length, plain.best.codes.length, id);
       assert.deepEqual(Object.keys(m.solution), Object.keys(plain.best.solution), id);
@@ -24,7 +30,7 @@ test("every method gives the population it keeps, and asking for it changes noth
     }
     // the best member of what the method keeps is never better than the best of the run
     const top = population.filter((m) => m.rank === 0)[0];
-    assert.ok(project.objective.sense === "min" ? top.objective >= plain.best.objective : top.objective <= plain.best.objective, id);
+    assert.ok(project.objective!.sense === "min" ? top.objective >= plain.best.objective : top.objective <= plain.best.objective, id);
   }
 });
 

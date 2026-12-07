@@ -6,7 +6,7 @@
 
 import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { PlainSolution, Project } from "../../engine/project.ts";
-import type { RunResult } from "../../engine/run.ts";
+import type { SingleResult as RunResult } from "../../engine/run.ts";
 import { historyFigure, solutionFigure } from "../../export/figures/build.ts";
 import { type Figure as FigureData, figureSvg, type Words } from "../../export/figures/figure.ts";
 
