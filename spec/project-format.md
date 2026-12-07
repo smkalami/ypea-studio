@@ -15,7 +15,7 @@ This is version 1 of the format. Parts marked **provisional** may still change b
 | `data` | no | Data tables (below) |
 | `variables` | yes | At least one variable (below) |
 | `functions` | no | Function definitions in limited Python syntax, shared by the objective and the constraints. One named `details` gives named results of a solution (`spec/language.md`, section 10) |
-| `objective` | one of the two | `sense` (`"min"` or `"max"`), `source` (an expression that gives one number, see `spec/language.md`), optional `unit` |
+| `objective` | one of the two | `sense` (`"min"` or `"max"`), `source` (an expression that gives one number, see `spec/language.md`), optional `unit`, optional `builtin` (a function of a CEC suite, below) |
 | `objectives` | one of the two | For several objectives, instead of `objective`: a list of 2 to 20, each with `name` (unique, not empty), `sense`, `source` and optional `unit` (below) |
 | `constraints` | no | Each has `name`, `left`, `op` (`"<="`, `">="` or `"=="`), `right`, optional `unit`, for `==` an optional `tolerance` and `relative_tolerance`, and an optional `enabled` (below) |
 | `baseline` | no | The solution in use today: `label` and `solution` |
@@ -30,6 +30,10 @@ A `solution` gives one value for every variable, keyed by its name. Each value m
 Every name that an expression can use (data tables, data columns, variables) must be unique, start with a letter or underscore, and contain only letters, digits and underscores.
 
 Units are labels only. Nothing is converted.
+
+### A function of a CEC suite
+
+`objective.builtin` names a function of the CEC 2017 or CEC 2022 suite, for example `{"suite": "cec2017", "function": 5}`, which the engine computes (`engine/cec.ts`, a port of ypea's `ypea.benchmarks` with the same order of operations) instead of `source`. `source` stays text and only says what is computed: the gallery writes the Python call, `ypea.benchmarks.cec2017_function(5, len(x))(x)`. The project must have exactly one variable, of type `real` with one dimension, whose length is a dimension at which ypea defines the function (`engine/cec_supported.ts`), and only the single `objective` can have `builtin`. The official data of the suite (shift vectors, rotation matrices and shuffle data) is not in the file: the app loads it when the function runs, from `web/src/cec/`, which holds the data of ypea's `ypea/benchmarks/data` with its notice. An exported script calls ypea's own `cec2017_function(f, d)` or `cec2022_function(f, d)`. The two agree to the last digits, not bit for bit, because ypea's rotation is a matrix product in BLAS: within 2e-15 of the size of the function's values for most functions and 2e-14 at most, as measured in `engine/cec.test.ts`.
 
 ### Several objectives
 

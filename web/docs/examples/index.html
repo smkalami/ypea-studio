@@ -290,6 +290,7 @@
         </figure>
         <ul>
           <li><strong>Single Objective:</strong> 26 classic test functions, such as Sphere, Rosenbrock, Rastrigin and Ackley, each with its formula, its optimum and a picture.</li>
+          <li><strong>CEC 2017 and CEC 2022:</strong> the 42 functions of two competition suites, with their official data (<a href="#cec">below</a>).</li>
           <li><strong>Multiple Objectives:</strong> the 22 functions of the ZDT, DTLZ and WFG suites, each with its true Pareto front. "View Front" draws the front in two or three dimensions, and a card opens a project for the solvers of <a href="./docs/objectives/">chapter 16</a>.</li>
           <li>
             <strong>Engineering Design:</strong> seven problems of ypea: the pressure vessel (in its mixed and continuous forms), the
@@ -313,11 +314,49 @@
           variables is also at <a href="./#/example/benchmark">its own address</a>, a quick place to try solvers for decimal numbers.
         </p>
 
+        <h3 id="cec">The CEC 2017 and CEC 2022 Suites</h3>
+        <p>
+          The gallery also holds the two suites of the competitions on single objective optimization of the IEEE Congress on
+          Evolutionary Computation: the 30 functions of CEC 2017 and the 12 of CEC 2022. They are the functions that papers on new
+          solvers most often report. Each one is shifted and rotated with the official data of the competition, and most are made of
+          other functions: a hybrid function gives each part of the variables its own function, and a composition function mixes
+          several functions, each with its own optimum. Each xᵢ goes from −100 to 100, and the minimum of function F<i>k</i> is
+          100 <i>k</i> in CEC 2017 and a value of the report in CEC 2022, shown on its card.
+        </p>
+        <ul>
+          <li>
+            <strong>Sizes:</strong> the card of a function opens only at a number of variables for which the official data exists:
+            2, 10, 20, 30, 50 or 100 in CEC 2017 (the hybrid and some composition functions need 10 or more, and some leave out 20),
+            and 2, 10 or 20 in CEC 2022 (its hybrid functions need 10 or more). Each card says its sizes.
+          </li>
+          <li>
+            <strong>Data:</strong> the data of a function loads when you open it, so the app stays small. The project names the
+            function and does not hold its data, and its objective cannot be edited, because it is not written in the language of
+            the app.
+          </li>
+          <li>
+            <strong>Python:</strong> an exported script calls ypea's own function, <code>ypea.benchmarks.cec2017_function(f, d)</code>
+            or <code>cec2022_function(f, d)</code>. The values of the app and of ypea agree to the last digits, not exactly, because
+            NumPy multiplies by the rotation matrix in its own order: within about 2 × 10<sup>−15</sup> of the size of the values for
+            most functions, and 2 × 10<sup>−14</sup> at most.
+          </li>
+          <li>
+            <strong>The official code:</strong> ypea follows the official C code of each competition where it differs from its
+            report, and so does the app. The definition on each card says where, for example that F6 of CEC 2017 is not rotated.
+            F2 of CEC 2017 was removed from the competition because it is numerically unstable. It is in the gallery, with that note.
+          </li>
+        </ul>
+        <p>When you publish results on these functions, please cite the technical report of the suite:</p>
+        <ul>
+          <li>N. H. Awad, M. Z. Ali, P. N. Suganthan, J. J. Liang and B. Y. Qu, "Problem Definitions and Evaluation Criteria for the CEC 2017 Special Session and Competition on Single Objective Real-Parameter Numerical Optimization", Technical Report, Nanyang Technological University, Singapore, 2016.</li>
+          <li>A. Kumar, K. V. Price, A. W. Mohamed, A. A. Hadi and P. N. Suganthan, "Problem Definitions and Evaluation Criteria for the CEC 2022 Special Session and Competition on Single Objective Bound Constrained Numerical Optimization", Technical Report, Nanyang Technological University, Singapore, 2021.</li>
+        </ul>
+
         <h3 id="learned">What You Learned</h3>
         <ul>
           <li>Twelve examples cover every kind of variable in use: decimal numbers, whole numbers, yes or no values, orderings and ordered groups.</li>
           <li>Five teach the tool on small synthetic data, and seven show the application examples of the documentation of ypea.</li>
-          <li>"New Problem" builds ten classic types from a size and a seed, and "Benchmark Functions" opens every benchmark of ypea, with one objective or several, and its engineering design problems.</li>
+          <li>"New Problem" builds ten classic types from a size and a seed, and "Benchmark Functions" opens every benchmark of ypea, with one objective or several, the CEC 2017 and CEC 2022 suites, and its engineering design problems.</li>
           <li>Each one is a starting point: run it, read it, change one thing, or replace its data with your own.</li>
         </ul>
         <p>Next, <a href="./docs/instances/">chapter 19</a> lists the known instances from the literature that the app ships, and the files of TSPLIB and CVRPLIB that it imports.</p>

@@ -1,6 +1,7 @@
 // The project file: its shape, its validation, and the problem the engine runs.
 // The format is described for people in spec/project-format.md.
 
+import { cecDimensions, cecFunction, cecFunctions, cecName, isSuite, type Suite } from "./cec.ts";
 import type { Op } from "./constraints.ts";
 import { compile, dataInputs, type InputSpec, LanguageError, type Plain, RuntimeError } from "./lang/index.ts";
 import type { Settings } from "./methods/common.ts";
@@ -128,6 +129,12 @@ export interface Objective {
   source: string;
   /** The objective's name. Every objective of `objectives` has one, and the single `objective` may. */
   name?: string;
+  /**
+   * A function of a CEC suite, computed by the engine (engine/cec.ts) instead of `source`, which then only says
+   * what it is. Only the single `objective` can have one, in a project of one real variable with as many values
+   * as a dimension of the function. Its official data is loaded apart from the project (loadCec).
+   */
+  builtin?: { suite: Suite; function: number };
 }
 
 /** Every objective of a project, in its order: the one `objective`, or the list `objectives`. */
@@ -284,6 +291,16 @@ export function parseProject(json: unknown): Project {
     if (p.objectives && !(isText(name) && name.trim() !== "")) fail(`${where}.name" must be text that is not empty`);
     if (p.objectives && objectiveNames.has(name)) fail(`the objective name "${name}" is used twice`);
     objectiveNames.add(name);
+    const builtin = (o as any).builtin;
+    if (builtin === undefined) return;
+    if (p.objectives) fail(`${where}.builtin" is for a project of one objective`);
+    if (!isObject(builtin) || !isSuite(builtin.suite) || !cecFunctions(builtin.suite).includes(builtin.function)) {
+      fail(`"objective.builtin" must name a suite, "cec2017" or "cec2022", and one of its functions`);
+    }
+    const dims = cecDimensions(builtin.suite, builtin.function), v = p.variables[0];
+    if (p.variables.length !== 1 || v.type !== "real" || v.shape?.length !== 1 || !dims.includes(v.shape[0])) {
+      fail(`${cecName(builtin.suite, builtin.function)} needs one variable of decimal numbers, with ${dims.slice(0, -1).join(", ")} or ${dims.at(-1)} values`);
+    }
   });
   const nObj = (p.objectives ?? [p.objective]).length;
 
@@ -526,7 +543,8 @@ export function buildProblem(project: Project): Problem {
     data: dataInputs(project.data),
     variables: variables.map(inputOf),
     expressions: [
-      ...objectives.map((o, i) => ({ label: nObj > 1 ? `the objective "${objectiveName(o, i)}"` : "the objective", source: o.source })),
+      // a built-in objective is not text of the language: "0" holds its place, and the engine computes it below
+      ...objectives.map((o, i) => ({ label: nObj > 1 ? `the objective "${objectiveName(o, i)}"` : "the objective", source: o.builtin ? "0" : o.source })),
       ...constraints.flatMap((c) => [
         { label: `the left side of "${c.name}"`, source: c.left },
         { label: `the right side of "${c.name}"`, source: c.right },
@@ -534,7 +552,13 @@ export function buildProblem(project: Project): Problem {
     ],
   });
   const numbers = program.expressions.map((e) => e.number);
-  const fs = numbers.slice(0, nObj), sides = numbers.slice(nObj), [objective] = fs;
+  const fs = numbers.slice(0, nObj), sides = numbers.slice(nObj);
+  const builtin = objectives[0].builtin;
+  if (builtin) {
+    const name = variables[0].spec.name, f = cecFunction(builtin.suite, builtin.function, variables[0].shape[0]);
+    fs[0] = (s) => f(s[name] as Float64Array);
+  }
+  const [objective] = fs;
   const signs = objectives.map((o) => (o.sense === "min" ? 1 : -1));
 
   return {

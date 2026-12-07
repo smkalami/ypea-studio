@@ -1,14 +1,17 @@
 // The gallery of benchmark functions. Single objective: one compact card for each, with a small picture of its
 // landscape in two variables, its name and one line, which opens the function as a new project with the number
 // of variables chosen in the toolbar. Multiple objectives: one card for each, with its true Pareto front, which
-// cannot open as a project yet, and "View Front" opens the front in a dialog (FrontView.tsx). Engineering design: one card for each of ypea's constrained design problems, with a small drawing,
+// cannot open as a project yet, and "View Front" opens the front in a dialog (FrontView.tsx). CEC 2017 and CEC 2022: one card for
+// each function, with a small drawing of how it is made (its data is fetched when it opens, and a picture of its landscape would
+// need the data of every card at once). Engineering design: one card for each of ypea's constrained design problems, with a small drawing,
 // which opens it as a new project. The formula and the rest sit in a closed Formula on each card. One toolbar line holds the
 // search and the filters, and each kind shows its first cards until "Show All" or a search asks for more.
 
 import { createElement, type ReactNode, useEffect, useState } from "react";
+import { cecDimensions, cecFunctions, cecOptimum, cecStructure, cecTitle, loadCec, type Suite } from "../../engine/cec.ts";
 import type { Project } from "../../engine/project.ts";
 import {
-  type Benchmark, BENCHMARKS, benchmarkProject, cannotTransform, DIMENSION, type Front, GRID, landscape, LEVELS, loadFronts, loadTransforms, MAX_DIMENSION, ROTATION_DIMENSIONS,
+  type Benchmark, BENCHMARKS, benchmarkProject, cannotTransform, CEC_SUITES, cecDefinition, cecProject, DIMENSION, type Front, GRID, landscape, LEVELS, loadFronts, loadTransforms, MAX_DIMENSION, ROTATION_DIMENSIONS,
   MIN_DIMENSION, MULTI_BENCHMARKS, MULTI_SOURCES, type MultiBenchmark, multiBenchmarkProject, type Tag, TAGS, type Transform, TRANSFORM_SEEDS,
 } from "./benchmarks.ts";
 import { type Engineering, ENGINEERING } from "./engineering.ts";
@@ -248,6 +251,58 @@ function EngineeringCard({ e, onOpen }: { e: Engineering; onOpen: (project: Proj
   );
 }
 
+/** A small drawing of how a CEC function is made: one landscape, a hybrid's parts by their shares, or a composition's components. */
+function CecPicture({ suite, f }: { suite: Suite; f: number }) {
+  const s = cecStructure(suite, f);
+  let drawing: ReactNode;
+  if (s.kind === "basic") {
+    drawing = [6, 12, 18].map((r) => <ellipse key={r} {...PART} strokeWidth={2} cx="24" cy="24" rx={r} ry={r * 0.6} transform="rotate(-30 24 24)" />);
+  } else if (s.kind === "hybrid") {
+    let x = 4;
+    drawing = s.shares.map((share, i) => {
+      const w = share * 40, rect = <rect key={i} {...(i % 2 ? SUPPORT : PART)} x={x} y="17" width={w} height="14" />;
+      x += w;
+      return rect;
+    });
+  } else {
+    // the components on a ring, the first, which holds the global minimum, filled
+    drawing = s.parts.map((_, i) => {
+      const a = (2 * Math.PI * i) / s.parts.length - Math.PI / 2;
+      return <circle key={i} {...PART} className={i ? PART.className : "fig-fill-series-1 fig-stroke-series-1"} cx={24 + 14 * Math.cos(a)} cy={24 + 14 * Math.sin(a)} r="5" />;
+    });
+  }
+  return <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">{drawing}</svg>;
+}
+
+/** The dimensions in words: "10, 30, 50 or 100". */
+const dimensions = (ds: number[]) => (ds.length < 2 ? ds.join("") : `${ds.slice(0, -1).join(", ")} or ${ds.at(-1)}`);
+
+function CecCard({ suite, f, n, onOpen, onFail }: { suite: Suite; f: number; n: unknown; onOpen: (project: Project) => void; onFail: () => void }) {
+  const dims = cecDimensions(suite, f), fits = typeof n === "number" && dims.includes(n), name = CEC_SUITES.find((c) => c.id === suite)!;
+  // the official data of the function is fetched now, the first time it is needed (owner decision 67)
+  const open = (d: number) =>
+    import("./cec-data.ts")
+      .then(({ readCec }) => loadCec({ objective: { builtin: { suite, function: f } }, variables: [{ shape: [d] }] }, readCec))
+      .then((data) => onOpen(cecProject(suite, f, d, data!.xOpt)), onFail);
+  const id = `${suite}-${f}`;
+  return (
+    <li className="card">
+      <CecPicture suite={suite} f={f} />
+      <button type="button" className="card-link" disabled={!fits} aria-describedby={`benchmark-${id}-text`} onClick={() => fits && open(n)}>
+        {/* "Hybrid 3" for "Hybrid Function 3", so that the title fits the card */}
+        <span className="card-title">F{f} {cecTitle(suite, f).replace(" Function", "")}</span>
+        <Icon name="chevron-right" />
+      </button>
+      {/* the dimensions stay on the line, because they are why a card may not open */}
+      <span className="card-text hint" id={`benchmark-${id}-text`}>{name.name} · minimum {cecOptimum(suite, f)} · {dimensions(dims)} variables</span>
+      <Disclosure summary="Definition">
+        <p className="card-text">{cecDefinition(suite, f)} Each xᵢ from −100 to 100.</p>
+        <p className="card-text hint">{name.citation}</p>
+      </Disclosure>
+    </li>
+  );
+}
+
 /** How many cards of each kind show before "Show All": a row or two on a wide screen. */
 const FIRST_CARDS = 6;
 
@@ -265,7 +320,8 @@ export function Benchmarks({ onOpen }: { onOpen: (project: Project) => void }) {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<Kind>("all");
   /** Every card of a kind, after "Show All" of that kind. */
-  const [whole, setWhole] = useState({ single: false, multi: false });
+  const [whole, setWhole] = useState({ single: false, multi: false, cec2017: false, cec2022: false });
+  const [cecFailed, setCecFailed] = useState(false);
   const words = query.trim().toLowerCase();
   const finds = (...texts: string[]) => texts.some((text) => text.toLowerCase().includes(words));
   const shown = BENCHMARKS.filter((b) => (tag === "all" || b.tags.includes(tag)) && finds(b.name, b.id, ...b.tags.map((t) => TAG_NAMES[t])));
@@ -274,7 +330,7 @@ export function Benchmarks({ onOpen }: { onOpen: (project: Project) => void }) {
   // a search or a filter shows every card it finds; otherwise each kind shows its first cards, and the rest are not in the page (nor in the tab order)
   const single = whole.single || words || tag !== "all" ? shown : shown.slice(0, FIRST_CARDS);
   const multi = whole.multi || words ? shownMulti : shownMulti.slice(0, FIRST_CARDS);
-  const more = (which: "single" | "multi", total: number) => (
+  const more = (which: keyof typeof whole, total: number) => (
     <button type="button" className="btn btn-secondary btn-compact" onClick={() => setWhole({ ...whole, [which]: true })}>Show All {total} Functions</button>
   );
   // the headings stay when a kind is filtered out, because the sidebar leads to them
@@ -287,7 +343,7 @@ export function Benchmarks({ onOpen }: { onOpen: (project: Project) => void }) {
   return (
     <section className="gallery" aria-labelledby="benchmarks-heading">
       <h2 id="benchmarks-heading" tabIndex={-1}>Benchmark Functions</h2>
-      <p>The classic test functions and engineering design problems of <code>ypea</code>, with its definitions. A card opens one as a new project.</p>
+      <p>The classic test functions, the CEC 2017 and CEC 2022 suites and the engineering design problems of <code>ypea</code>, with its definitions. A card opens one as a new project.</p>
       {/* one toolbar line: the field hints went into the labels and the problem message, so the cards follow at once */}
       <div className="gallery-controls">
         <Field label="Search by name, property or suite" className="gallery-search">
@@ -331,6 +387,26 @@ export function Benchmarks({ onOpen }: { onOpen: (project: Project) => void }) {
       <ul className="cards">{single.map((b) => <SingleCard key={b.id} b={b} n={n} t={t} onOpen={onOpen} onFail={() => setTransformsFailed(true)} />)}</ul>
       {single.length < shown.length && <div className="row actions">{more("single", shown.length)}</div>}
       </>}
+
+      {CEC_SUITES.map(({ id, name }) => {
+        // a CEC function has no property tags, so a property filter leaves them out, as it does the engineering problems
+        const found = tag === "all" ? cecFunctions(id).filter((f) => finds(name, `F${f}`, `${name} F${f}`, cecTitle(id, f), id)) : [];
+        const cards = whole[id] || words ? found : found.slice(0, FIRST_CARDS);
+        return (
+          <section key={id} aria-labelledby={`benchmarks-${id}-heading`}>
+            <h3 id={`benchmarks-${id}-heading`} tabIndex={-1}>{name}</h3>
+            {kind === "multi" ? filtered : <>
+            <p className="hint" aria-live="polite">
+              {cards.length < found.length ? `The first ${cards.length}` : found.length} of {cecFunctions(id).length} functions of the {name} competition, shifted and rotated with the official data, which loads when a function opens.
+              {tag !== "all" && " The property filter applies to the classic functions only."}
+              {cecFailed && " The data could not be loaded. Check the connection and try again."}
+            </p>
+            <ul className="cards">{cards.map((f) => <CecCard key={f} suite={id} f={f} n={n} onOpen={onOpen} onFail={() => setCecFailed(true)} />)}</ul>
+            {cards.length < found.length && <div className="row actions">{more(id, found.length)}</div>}
+            </>}
+          </section>
+        );
+      })}
 
       <h3 id="benchmarks-multi-heading" tabIndex={-1}>Multiple Objectives</h3>
       {kind === "single" ? filtered : <>

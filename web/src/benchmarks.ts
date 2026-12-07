@@ -10,8 +10,11 @@
 //
 // Multiple objectives: ypea's ZDT, DTLZ and WFG functions, shown with their true Pareto front
 // (fronts.json, written by web/scripts/make_benchmark_data.py), each of which opens as a project.
-// No browser code.
+//
+// CEC 2017 and CEC 2022: every function of ypea's two suites, computed by the engine (engine/cec.ts) with the
+// official data, which is fetched when a function is opened (cec-data.ts). No browser code.
 
+import { cecOptimum, cecStructure, cecTitle, type Suite } from "../../engine/cec.ts";
 import { buildProblem, FORMAT, FORMAT_VERSION, type Project } from "../../engine/project.ts";
 import MICHALEWICZ_X from "./michalewicz.json" with { type: "json" };
 import { suggest } from "./suggest.ts";
@@ -638,5 +641,66 @@ export function multiBenchmarkProject(b: MultiBenchmark, front: Front): Project 
     reference: { label: "True Pareto front", front: front.points },
     // a front of 200, a common size in papers, keeps a stored run small (WFG fronts reach thousands of solutions)
     run: { method: "nsga2", settings: { max_archive: 200 }, budget: 20000, seed: 1 },
+  };
+}
+
+/** The CEC suites (engine/cec.ts), each with the citation of its technical report, as ypea's notice of the data gives it. */
+export const CEC_SUITES: { id: Suite; name: string; citation: string }[] = [
+  {
+    id: "cec2017", name: "CEC 2017",
+    citation: "N. H. Awad, M. Z. Ali, P. N. Suganthan, J. J. Liang and B. Y. Qu, \"Problem Definitions and Evaluation Criteria for the CEC 2017 Special Session and Competition on Single Objective Real-Parameter Numerical Optimization\", Technical Report, Nanyang Technological University, Singapore, 2016.",
+  },
+  {
+    id: "cec2022", name: "CEC 2022",
+    citation: "A. Kumar, K. V. Price, A. W. Mohamed, A. A. Hadi and P. N. Suganthan, \"Problem Definitions and Evaluation Criteria for the CEC 2022 Special Session and Competition on Single Objective Bound Constrained Numerical Optimization\", Technical Report, Nanyang Technological University, Singapore, 2021.",
+  },
+];
+
+/** Where ypea, after the official C code, differs from the technical report, in the words of ypea's documentation. */
+const CEC_NOTES: Record<string, string> = {
+  "cec2017/2": "It was removed from the competition because it is numerically unstable, and ypea leaves it out of its default list.",
+  "cec2017/6": "As in the official C code, the point is shifted but not rotated.",
+  "cec2017/8": "As in the official C code, it is the plain shifted and rotated Rastrigin function.",
+  "cec2017/9": "As in the official C code, its minimum is where the rotated point is all ones, not at the shift vector.",
+  "cec2017/14": "As in the official C code, the Schaffer F7 part reads the first variables of the whole shuffled vector.",
+  "cec2017/20": "As in the official C code, the Schaffer F7 part reads the first variables of the whole shuffled vector.",
+  "cec2022/3": "As in the official C code, the point is shifted but not rotated (the report names it Expanded Schaffer F6).",
+  "cec2022/4": "As in the official C code, it is the plain shifted and rotated Rastrigin function.",
+  "cec2022/7": "As in the official C code, the Schaffer F7 part reads the first variables of the whole shuffled vector.",
+  "cec2022/10": "As in the official C code, it has three components, not four.",
+};
+
+const and = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
+
+/** What a CEC function is, in two or three sentences, for its card and its project. */
+export function cecDefinition(suite: Suite, f: number): string {
+  const s = cecStructure(suite, f);
+  const made = s.kind === "basic"
+    ? `The shifted and rotated ${s.name} function.`
+    : s.kind === "hybrid"
+      ? `The variables are shifted, rotated, shuffled and split into parts, each with its own function: ${and(s.parts.map((p, i) => `${p} (${Math.round(s.shares[i] * 100)}%)`))}.`
+      : `A weighted mix of ${s.parts.length} functions, each shifted and rotated to its own optimum: ${and(s.parts)}. The first holds the global minimum.`;
+  return [made, CEC_NOTES[`${suite}/${f}`]].filter(Boolean).join(" ");
+}
+
+/**
+ * A new project for a CEC function with d variables. The objective names the function, which the engine computes with
+ * the official data (loaded apart from the project), and an exported script calls ypea's own. `xOpt` is where ypea puts
+ * the optimum, read from the same data.
+ */
+export function cecProject(suite: Suite, f: number, d: number, xOpt: ArrayLike<number>): Project {
+  const variables = [{ name: "x", type: "real" as const, shape: [d], lb: -100, ub: 100 }];
+  const { method, settings, budget } = suggest(variables);
+  const { name, citation } = CEC_SUITES.find((s) => s.id === suite)!, value = cecOptimum(suite, f);
+  return {
+    format: FORMAT, version: FORMAT_VERSION,
+    name: `${name} F${f} ${cecTitle(suite, f)} (${d} variables)`,
+    description:
+      `Function F${f} of the ${name} suite, with each xᵢ from −100 to 100 and its minimum ${value}. ${cecDefinition(suite, f)} ` +
+      `Studio computes it with its port of ypea's ${suite} and the official data, and an exported script calls ypea's own function. Please cite: ${citation}`,
+    variables,
+    objective: { sense: "min", source: `ypea.benchmarks.${suite}_function(${f}, len(x))(x)`, builtin: { suite, function: f } },
+    reference: { label: "Known optimum", objective: value, solution: { x: Array.from(xOpt) } },
+    run: { method, settings: { ...settings }, budget, seed: 1 },
   };
 }

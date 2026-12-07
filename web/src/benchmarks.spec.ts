@@ -9,8 +9,10 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { cecDimensions, cecFunctions, cecOptimum, loadCec } from "../../engine/cec.ts";
 import { buildProblem, parseProject } from "../../engine/project.ts";
-import { BENCHMARKS, benchmarkProject, cannotTransform, DIMENSION, landscape, MAX_DIMENSION, MULTI_BENCHMARKS, ROTATION_DIMENSIONS, TAGS, TRANSFORM_SEEDS, type Transforms } from "./benchmarks.ts";
+import { checkProject, handleHelp, handleRun, type RunMessage } from "./protocol.ts";
+import { BENCHMARKS, benchmarkProject, CEC_SUITES, cecProject, cannotTransform, DIMENSION, landscape, MAX_DIMENSION, MULTI_BENCHMARKS, ROTATION_DIMENSIONS, TAGS, TRANSFORM_SEEDS, type Transforms } from "./benchmarks.ts";
 import { lines, tex } from "./tex.ts";
 
 const sizes = (b: (typeof BENCHMARKS)[number]) => [2, 3, 5, DIMENSION, 30, b.maxDimension ?? MAX_DIMENSION];
@@ -187,4 +189,44 @@ test("each ZDT, DTLZ and WFG card opens as a project of several objectives that 
     assert.equal(seen.objectives!.length, project.objectives!.length);
     assert.ok(seen.objectives!.every(Number.isFinite), b.id);
   }
+});
+
+test("every CEC card opens as a project that passes the check, runs in the run worker, and tests its reference at the optimum", async () => {
+  const read = (file: string) => Uint8Array.from(readFileSync(new URL(`./cec/${file}`, import.meta.url))).buffer;
+  for (const { id: suite } of CEC_SUITES) {
+    for (const f of cecFunctions(suite)) {
+      for (const d of cecDimensions(suite, f)) {
+        const data = (await loadCec({ objective: { builtin: { suite, function: f } }, variables: [{ shape: [d] }] }, read))!;
+        // through JSON, as a stored or downloaded project
+        const project = parseProject(JSON.parse(JSON.stringify(cecProject(suite, f, d, data.xOpt))));
+        assert.equal(project.run.method, "cmaes", "the solver of decision 21 for decimal numbers");
+        assert.deepEqual(checkProject(project), [], `${suite} F${f} with ${d}`);
+        const tested = handleHelp({ type: "test", project, solution: project.reference!.solution! });
+        assert.equal(tested.type, "tested");
+        const value = (tested as Extract<typeof tested, { type: "tested" }>).inspection.objective;
+        assert.ok(Math.abs(value - cecOptimum(suite, f)) <= 1e-9 * cecOptimum(suite, f), `${suite} F${f} with ${d}: ${value}`);
+      }
+    }
+    // one short run of each suite, as the run worker does it
+    const messages: RunMessage[] = [];
+    const data = (await loadCec({ objective: { builtin: { suite, function: 1 } }, variables: [{ shape: [10] }] }, read))!;
+    handleRun({ type: "run", project: { ...cecProject(suite, 1, 10, data.xOpt), run: { method: "de", settings: {}, budget: 500, seed: 1 } }, quiet: true }, (m) => messages.push(m));
+    const last = messages.at(-1)!;
+    assert.equal(last.type, "result", JSON.stringify(last));
+    assert.ok((last as Extract<RunMessage, { type: "result" }>).result.best.objective >= cecOptimum(suite, 1));
+  }
+});
+
+test("a CEC project is refused with a variable of another size, with a second variable, or with several objectives", () => {
+  const project = cecProject("cec2022", 1, 10, new Float64Array(10));
+  assert.throws(() => parseProject({ ...project, variables: [{ ...project.variables[0], shape: [30] }] }), /CEC 2022 F1 needs one variable of decimal numbers, with 2, 10 or 20 values/);
+  assert.throws(() => parseProject({ ...project, variables: [...project.variables, { name: "y", type: "real", shape: [1], lb: 0, ub: 1 }] }), /needs one variable/);
+  assert.throws(() => parseProject({ ...project, objective: { ...project.objective!, builtin: { suite: "cec2022", function: 13 } } }), /must name a suite/);
+  const { objective, reference, ...rest } = project;
+  assert.throws(() => parseProject({ ...rest, objectives: [{ ...objective!, name: "a" }, { name: "b", sense: "min", source: "0" }] }), /is for a project of one objective/);
+});
+
+test("the CEC data ships with ypea's notice and both citations", () => {
+  const notice = readFileSync(new URL("./cec/NOTICE.md", import.meta.url), "utf8");
+  for (const { citation } of CEC_SUITES) assert.ok(notice.replace(/\s+/g, " ").includes(citation.replace(/"/g, "\"")), citation);
 });

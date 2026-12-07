@@ -13,11 +13,12 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
+import { loadCec } from "../engine/cec.ts";
 import { METHODS } from "../engine/methods/index.ts";
 import { detailsOf, parseProject, type Project } from "../engine/project.ts";
 import { defaultSizes, GENERATORS } from "../engine/generators.ts";
 import { type FrontResult, isFrontResult, runProject, YPEA_TESTED, type RunResult } from "../engine/run.ts";
-import { BENCHMARKS, benchmarkProject, MULTI_BENCHMARKS, multiBenchmarkProject, type Transforms } from "../web/src/benchmarks.ts";
+import { BENCHMARKS, benchmarkProject, cecProject, MULTI_BENCHMARKS, multiBenchmarkProject, type Transforms } from "../web/src/benchmarks.ts";
 
 const UPDATE = process.env.UPDATE_EXPECTED === "1";
 const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
@@ -746,6 +747,29 @@ describe("in Python, with the pinned ypea", { concurrency: 8 }, () => {
       const project = { ...benchmarkProject(BENCHMARKS.find((b) => b.id === id)!, n, { shift, rotate, seed: 1, data }), run: { method: "pso", settings: {}, budget: 3000, seed: 7 } };
       const result = runProject(parseProject(project));
       assertSameRun((await runScript(exportPython(parseProject(project), result))).run, result);
+    }
+  });
+
+  // A CEC function: the script calls ypea's own, which agrees with Studio's port to the last digits (engine/cec.test.ts).
+  // The solver moves by the same comparisons, so the same candidates are evaluated and improve at the same evaluations,
+  // and each value is within the bound of its function there.
+  test("CEC 2017 and CEC 2022: the script calls ypea's function and follows the app's run", { skip: SKIP }, async (t) => {
+    const readCec = (file: string) => Uint8Array.from(readFileSync(path(`../web/src/cec/${file}`))).buffer;
+    for (const [suite, f, d, bound] of [["cec2017", 5, 10, 2e-15], ["cec2017", 21, 30, 2e-15], ["cec2022", 5, 20, 2e-14], ["cec2022", 7, 10, 2e-15]] as const) {
+      const data = (await loadCec({ objective: { builtin: { suite, function: f } }, variables: [{ shape: [d] }] }, readCec))!;
+      const project = parseProject({ ...cecProject(suite, f, d, data.xOpt), run: { method: "pso", settings: {}, budget: 3000, seed: 7 } });
+      const result = runProject(project);
+      const script = exportPython(project, result);
+      assert.ok(script.includes(`CEC_FUNCTION = ypea.benchmarks.${suite}_function(${f}, ${d})\n`), script);
+      assert.ok(script.includes("    return float(CEC_FUNCTION(x))\n"), script);
+      const { run } = await runScript(script);
+      assert.equal(run.nfe, result.evaluations.used);
+      assert.deepEqual(run.trace.nfe, Array.from(result.trace.nfe), "the evaluations that improved the best solution");
+      assert.deepEqual(run.best.position, result.best.codes, "the best position");
+      const size = Math.max(...(floats(run.trace.obj_value) as number[]).map(Math.abs));
+      const worst = Math.max(...(floats(run.trace.obj_value) as number[]).map((v, i) => Math.abs(v - result.trace.objective[i]) / size));
+      assert.ok(worst <= bound, `${suite} F${f}: ${worst} of the size of the values`);
+      t.diagnostic(`${suite} F${f} with ${d} variables: ${run.trace.nfe.length} improvements, values within ${worst.toExponential(1)} of their size`);
     }
   });
 

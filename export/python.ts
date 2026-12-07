@@ -14,6 +14,7 @@
 //   table, column, variable or function of a project can be named after. Its own names move
 //   out of the way of the project's names (`free` below).
 
+import { cecName, cecTitle } from "../engine/cec.ts";
 import { type ConstructionOptions, heuristicData, resolveHeuristic } from "../engine/construction.ts";
 import { METHODS, oldSettings, renameSettings, resolveSettings, searchSpace, type Method, type SettingValue, type SolverValue } from "../engine/methods/index.ts";
 import { isSolverValue } from "../engine/methods/sequence.ts";
@@ -373,7 +374,7 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
     sides: free("constraint_sides"), gap: free("gap"), breach: free("breach"), evaluate: free("evaluate"), constraints: free("CONSTRAINTS"), main: free("main"),
     math: free("math"), evaluateWith: free("evaluate_with"), scales: free("SCALES"), solvers: free("SOLVERS"), runs: free("RUNS"), quantile: free("quantile"),
     feasible: free("is_feasible"), describe: free("describe"), charts: free("save_charts"), baseline: free("BASELINE"),
-    inverse: free("inverse"),
+    inverse: free("inverse"), cec: free("CEC_FUNCTION"),
   };
   const importLine = (module: string, name: string) => (name === module ? `import ${module}` : `import ${module} as ${name}`);
 
@@ -452,6 +453,18 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
     "#",
     `# The solver of this run is ypea.${ident(method.ypea)}.`,
   );
+  // a CEC objective (engine/cec.ts): ypea's function in Python, Studio's port in the app, measured in engine/cec.test.ts
+  const builtin = objectives[0].builtin;
+  if (builtin) {
+    const at = out.indexOf("#   then take a slightly different path. Write x * x for a square that must be exact.") + 1;
+    out.splice(at, 0,
+      `# - The objective is ${cecName(builtin.suite, builtin.function)}, which ypea computes with NumPy and the app with its own port of`,
+      "#   the same code. The two values of a solution agree to the last digits, not exactly: within",
+      "#   about 2e-15 of the size of the function's values, and 2e-14 at most (for the functions that",
+      "#   raise to high powers or take the sine of large numbers), because ypea's rotation is a matrix",
+      "#   product in BLAS. A run can then take a slightly different path.",
+    );
+  }
   if (result && isNumber(result.best?.objective) && whole(result.evaluations.used, Number.MAX_SAFE_INTEGER)) {
     add(`# In the app it gave the objective value ${num(result.best.objective)} after ${num(result.evaluations.used)} evaluations.`);
   }
@@ -526,12 +539,19 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
       ...objectives.flatMap((o, i) => expression(o.source, `the objective "${objectiveName(o, i)}"`, "        ", "", ",")),
       "    ]",
     );
-  } else add(
-    `def ${N.objective}(sol):`,
-    `    # The value to ${sense === "max" ? "maximize" : "minimize"}${comment(objectives[0].unit ?? "") ? `, in ${comment(objectives[0].unit!)}` : ""}.`,
-    ...bind,
-    ...expression(objectives[0].source, "the objective", "    ", "return ", ""),
-  );
+  } else {
+    if (builtin) add(
+      `# ${cecName(builtin.suite, builtin.function)}, ${cecTitle(builtin.suite, builtin.function)}: ypea's port of the official C code, with the official data.`,
+      `${N.cec} = ypea.benchmarks.${builtin.suite}_function(${num(builtin.function)}, ${num(problem.variables[0].shape[0])})`,
+      "", "",
+    );
+    add(
+      `def ${N.objective}(sol):`,
+      `    # The value to ${sense === "max" ? "maximize" : "minimize"}${comment(objectives[0].unit ?? "") ? `, in ${comment(objectives[0].unit!)}` : ""}.`,
+      ...bind,
+      ...(builtin ? [`    return float(${N.cec}(${variables[0]}))`] : expression(objectives[0].source, "the objective", "    ", "return ", "")),
+    );
+  }
   if (many && (result || experiment)) {
     // what the app measures the front against: the true front and the hypervolume's reference point, when the project has them
     const front = project.reference?.front, ref = project.ref_point;

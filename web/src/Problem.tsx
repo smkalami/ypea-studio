@@ -5,6 +5,8 @@
 import { useRef, useState, type ReactNode } from "react";
 import { type Constraint, type DataTable, MAX_DATA_VALUES, type Objective, objectiveName, objectivesOf, type Project, type View } from "../../engine/project.ts";
 import type { VariableSpec } from "../../engine/variables.ts";
+import { cecName, cecTitle } from "../../engine/cec.ts";
+import { CEC_SUITES, cecDefinition } from "./benchmarks.ts";
 import type { Texts } from "./Candidate.tsx";
 import { tableFromCsv } from "./csv.ts";
 import { DataGrid } from "./DataGrid.tsx";
@@ -1032,7 +1034,7 @@ function PresetForm({ heading, presets, project, action, onUse }: { heading: str
 // Objective, constraints, functions
 
 export function ObjectivePanel({ project, set, issues }: PanelProps) {
-  const list = objectivesOf(project), multi = list.length > 1;
+  const list = objectivesOf(project), multi = list.length > 1, builtin = list[0]?.builtin;
   /** The project with objective k changed, and the functions given with it (one change for both). */
   const withObjective = (k: number, next: Objective, functions = project.functions): Project =>
     multi ? { ...project, functions, objectives: list.map((o, i) => (i === k ? next : o)) as NamedObjective[] } : { ...project, functions, objective: next };
@@ -1067,12 +1069,13 @@ export function ObjectivePanel({ project, set, issues }: PanelProps) {
           onRemove={multi ? () => remove(k) : undefined}
         />
       ))}
-      <p><button type="button" className="btn btn-secondary" onClick={add}><Icon name="plus" />Add Objective</button></p>
+      {/* a CEC function is one objective of its own, which no other objective joins */}
+      {!builtin && <p><button type="button" className="btn btn-secondary" onClick={add}><Icon name="plus" />Add Objective</button></p>}
       {multi && <RefPointField project={project} set={set} />}
-      <p><LanguageGuide /></p>
+      {!builtin && <p><LanguageGuide /></p>}
       {/* The line is kept when it is empty, so that the check does not move the page. */}
       <p className="ok">{issues.length === 0 && <><Icon name="circle-check" />Checked: {multi ? `each objective gives one number` : "this gives one number"}.</>}</p>
-      {!multi && (
+      {!multi && !builtin && (
         <PresetForm
           heading="Write the expression from a preset" presets={OBJECTIVE_PRESETS} project={project} action="Write the expression"
           // one change for the expression and the functions: two would each start from the same project, and the first would be lost
@@ -1101,6 +1104,7 @@ function ObjectiveItem({ k, multi, objective, project, issues, write, onRemove }
     hint: "One expression that gives one number. It can use the variables, the data, the functions, and sum, min, max, abs, len and ops. Start a name and the editor offers the ones that fit, and Ctrl+Space lists them all.",
     write: (source, functions = project.functions, now) => write({ ...objective, source }, optional(functions ?? ""), now),
   });
+  const builtin = objective.builtin;
   const body = (
     <>
       <div className="row">
@@ -1110,8 +1114,20 @@ function ObjectiveItem({ k, multi, objective, project, issues, write, onRemove }
         </Field>
         <Text label="Unit" optional value={objective.unit} className="narrow" onChange={(unit) => change({ unit: optional(unit) })} />
       </div>
-      {written.choice}
-      {written.field}
+      {builtin ? (
+        // a CEC function is computed by the engine with the official data, not written in the language, so it is shown and not edited
+        <>
+          <p>
+            {cecName(builtin.suite, builtin.function)}, {cecTitle(builtin.suite, builtin.function)}: {cecDefinition(builtin.suite, builtin.function)} Studio computes it
+            with the official data of the suite. It is not written in Studio's language, so it cannot be edited here. An exported script calls ypea's own function:
+          </p>
+          <Sample code={objective.source} />
+          <p className="hint">{CEC_SUITES.find((c) => c.id === builtin.suite)?.citation}</p>
+        </>
+      ) : <>
+        {written.choice}
+        {written.field}
+      </>}
     </>
   );
   if (!multi) return body;

@@ -751,6 +751,27 @@ async function check(browser, prefix) {
   }
   say("problem library: the Gantt chart, the bins, the colored graph, the shares, the assignment grid and the facility map each draw the result of a run, with their legends");
 
+  // The CEC suites: a card of each opens with the official data of its function, fetched then from the site, runs in the
+  // run worker (which fetches the same file) and ends at or above the function's minimum.
+  const cecCards = [["F5 Rastrigin", "CEC 2017 F5 Rastrigin (10 variables)", 500], ["F1 Zakharov", "CEC 2022 F1 Zakharov (10 variables)", 300]];
+  for (const [card, name, minimum] of cecCards) {
+    await button(card).click();
+    await heading(name).waitFor();
+    await side("Objective").click();
+    await here.getByText("It is not written in Studio's language, so it cannot be edited here.", { exact: false }).waitFor();
+    await run();
+    await finished();
+    await openResult();
+    const best = Number((await result.innerText()).match(/Objective \(minimized\)\s+(\S+)/)[1].replaceAll(",", ""));
+    assert.ok(best >= minimum, `${name}: ${best}`);
+    await shot(`09-cec-${minimum}`);
+    await toList();
+    await button(`Delete ${name}`).click();
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    await button(`Delete ${name}`).waitFor({ state: "detached" });
+  }
+  say("CEC suites: a function of CEC 2017 and one of CEC 2022 open from their cards with their official data, show their objective as not editable, and run to a value at or above their minimum");
+
   // 8. The line fit, built from a blank project with its own CSV.
   await button("New Blank Project").click();
   await heading("Untitled project").waitFor();
@@ -2693,9 +2714,9 @@ async function check(browser, prefix) {
   // one worker per run, and for each of the four comparisons (the knapsack, the long benchmark, the one of the menu and the one of the run bar) as many workers as the app's rule gives on this computer
   const pools = 3 * Math.max(1, Math.min((cores || 2) - 1, 8, 10)) + Math.max(1, Math.min((cores || 2) - 1, 8, 4));
   // 25 runs counted on 2026-12-06 after the redesign, the run of Ctrl+Enter among them
-  assert.equal(runWorkers, 25 + applications.length + drawings.length + pools, "one worker per run, and one pool per comparison");
+  assert.equal(runWorkers, 25 + applications.length + drawings.length + cecCards.length + pools, "one worker per run, and one pool per comparison");
   assert.deepEqual(problems, []);
-  say(`${runWorkers} run workers (${25 + applications.length + drawings.length} runs and ${pools} for four comparisons) and ${helpWorkers} helper workers loaded, no page errors, no failed requests, no requests outside the site`);
+  say(`${runWorkers} run workers (${25 + applications.length + drawings.length + cecCards.length} runs and ${pools} for four comparisons) and ${helpWorkers} helper workers loaded, no page errors, no failed requests, no requests outside the site`);
   await context.close();
 }
 

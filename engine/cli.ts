@@ -1,6 +1,7 @@
 // Runs a project file from the command line: node engine/cli.ts <project.json> [--full]
 
 import { readFileSync } from "node:fs";
+import { loadCec } from "./cec.ts";
 import { parseProject } from "./project.ts";
 import { runProject } from "./run.ts";
 
@@ -11,7 +12,10 @@ if (!file) {
   process.exit(2);
 }
 try {
-  const result = runProject(parseProject(JSON.parse(readFileSync(file, "utf8"))));
+  const project = parseProject(JSON.parse(readFileSync(file, "utf8")));
+  // the official data of a CEC objective, which the project only names
+  await loadCec(project, (name) => Uint8Array.from(readFileSync(new URL(`../web/src/cec/${name}`, import.meta.url))).buffer);
+  const result = runProject(project);
   if (args.includes("--full")) {
     console.log(JSON.stringify(result, null, 2));
   } else {

@@ -11,7 +11,8 @@ import { Benchmarks } from "./Benchmarks.tsx";
 import { ProblemLibrary } from "./ProblemLibrary.tsx";
 import { importedProject, PROBLEM_TYPES } from "./problems.ts";
 import { isStandardFile } from "../../engine/tsplib.ts";
-import { BENCHMARKS, MULTI_BENCHMARKS } from "./benchmarks.ts";
+import { cecFunctions } from "../../engine/cec.ts";
+import { BENCHMARKS, CEC_SUITES, MULTI_BENCHMARKS } from "./benchmarks.ts";
 import { ENGINEERING } from "./engineering.ts";
 import { blankProject, experimentsOf, FIRST, tidy } from "./draft.ts";
 import { CARD_LINES } from "./card-lines.ts";
@@ -277,10 +278,11 @@ export function App() {
             {has && jump("projects-heading", "Your Projects", "file-text", projects.length)}
             {EXAMPLE_GROUPS.map((group, g) => jump(`examples-${g}-heading`, group.title, "flask-conical", group.examples.length))}
             {jump("problems-heading", "New Problem", "blocks", PROBLEM_TYPES.length)}
-            {jump("benchmarks-heading", "Benchmark Functions", "square-sigma", BENCHMARKS.length + MULTI_BENCHMARKS.length + ENGINEERING.length, (
+            {jump("benchmarks-heading", "Benchmark Functions", "square-sigma", BENCHMARKS.length + CEC_SUITES.reduce((n, c) => n + cecFunctions(c.id).length, 0) + MULTI_BENCHMARKS.length + ENGINEERING.length, (
               // the two kinds one level down, so that each is one click away (owner, 2026-12-06)
               <ul className="nav-sub">
                 {jump("benchmarks-single-heading", "Single Objective", "target", BENCHMARKS.length)}
+                {CEC_SUITES.map(({ id, name }) => jump(`benchmarks-${id}-heading`, name, "target", cecFunctions(id).length))}
                 {jump("benchmarks-multi-heading", "Multiple Objectives", "scale", MULTI_BENCHMARKS.length)}
                 {jump("benchmarks-engineering-heading", "Engineering Design", "wrench", ENGINEERING.length)}
               </ul>

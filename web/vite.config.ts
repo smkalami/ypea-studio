@@ -23,7 +23,11 @@ export default defineConfig({
       transformIndexHtml: (html) => html.replaceAll("%APP_VERSION%", APP_VERSION).replaceAll("%YPEA_TESTED%", YPEA_TESTED),
     },
   ],
-  build: { rollupOptions: { input: ["index.html", ...DOC_PAGES.map((page) => `${address(page).slice(2)}index.html`)] } },
+  build: {
+    // the data files of the CEC suites stay files of their own, fetched when needed, never text inside a script
+    assetsInlineLimit: (file: string) => (file.endsWith(".bin") ? false : undefined),
+    rollupOptions: { input: ["index.html", ...DOC_PAGES.map((page) => `${address(page).slice(2)}index.html`)] },
+  },
   worker: { format: "es" },
   // The engine and the examples live one folder up.
   server: { fs: { allow: [".."] } },
