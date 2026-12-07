@@ -129,6 +129,116 @@
       3
      ]
     ]
+   },
+   "c3": {
+    "kind": "float",
+    "value": [
+     [
+      [
+       0.0,
+       1.25,
+       2.5,
+       3.75
+      ],
+      [
+       10.5,
+       11.75,
+       13.0,
+       14.25
+      ],
+      [
+       21.0,
+       22.25,
+       23.5,
+       24.75
+      ]
+     ],
+     [
+      [
+       -100.75,
+       -99.5,
+       -98.25,
+       -97.0
+      ],
+      [
+       -90.25,
+       -89.0,
+       -87.75,
+       -86.5
+      ],
+      [
+       -79.75,
+       -78.5,
+       -77.25,
+       -76.0
+      ]
+     ]
+    ]
+   },
+   "c4": {
+    "kind": "float",
+    "value": [
+     [
+      [
+       [
+        0.0,
+        0.5
+       ],
+       [
+        -3.25,
+        -2.75
+       ],
+       [
+        -6.5,
+        -6.0
+       ]
+      ],
+      [
+       [
+        7.0,
+        7.5
+       ],
+       [
+        3.75,
+        4.25
+       ],
+       [
+        0.5,
+        1.0
+       ]
+      ]
+     ],
+     [
+      [
+       [
+        20.0,
+        20.5
+       ],
+       [
+        16.75,
+        17.25
+       ],
+       [
+        13.5,
+        14.0
+       ]
+      ],
+      [
+       [
+        27.0,
+        27.5
+       ],
+       [
+        23.75,
+        24.25
+       ],
+       [
+        20.5,
+        21.0
+       ]
+      ]
+     ]
+    ]
    }
   },
   "fit": {
@@ -628,6 +738,428 @@
       0.004,
       0.03
      ]
+    ]
+   }
+  },
+  "tensor": {
+   "big": {
+    "kind": "float",
+    "value": [
+     [
+      [
+       -0.009000000000000001,
+       0.08,
+       0.7,
+       -6.7,
+       0.4,
+       700.5,
+       -4999.4,
+       0.7020000000000001,
+       0.89,
+       0.6
+      ],
+      [
+       0.02,
+       1.0,
+       -2.8,
+       40.3,
+       -799.6,
+       -999.5,
+       0.6060000000000001,
+       0.6400000000000001,
+       0.9,
+       8.9
+      ],
+      [
+       -0.6000000000000001,
+       1.1,
+       80.2,
+       -399.7,
+       3000.4,
+       0.491,
+       0.5800000000000001,
+       1.2000000000000002,
+       -6.2,
+       0.9
+      ],
+      [
+       5.0,
+       -69.9,
+       0.2,
+       7000.3,
+       0.395,
+       0.52,
+       1.5,
+       -2.3,
+       40.8,
+       -799.1
+      ],
+      [
+       -30.0,
+       400.1,
+       -7999.8,
+       0.29900000000000004,
+       0.46,
+       -0.10000000000000009,
+       1.6,
+       80.7,
+       -399.2,
+       3000.9
+      ],
+      [
+       800.0,
+       -3999.9,
+       0.203,
+       0.21000000000000005,
+       0.2,
+       5.5,
+       -69.4,
+       0.7000000000000001,
+       7000.8,
+       0.895
+      ],
+      [
+       0.0,
+       0.10700000000000001,
+       0.15000000000000002,
+       0.5,
+       9.4,
+       -29.5,
+       400.6,
+       -7999.3,
+       0.799,
+       0.96
+      ],
+      [
+       -0.008,
+       0.09000000000000001,
+       0.8,
+       -5.7,
+       10.4,
+       800.5,
+       -3999.4,
+       0.7030000000000001,
+       0.7100000000000001,
+       0.7
+      ]
+     ],
+     [
+      [
+       0.09,
+       -0.20000000000000004,
+       4.2,
+       -79.7,
+       -99.6,
+       6000.5,
+       0.5940000000000001,
+       0.7100000000000001,
+       1.6,
+       -3.1
+      ],
+      [
+       0.1,
+       8.1,
+       -39.8,
+       300.3,
+       -8999.6,
+       0.498,
+       0.6500000000000001,
+       0.0,
+       0.8,
+       70.9
+      ],
+      [
+       -7.0,
+       0.1,
+       700.2,
+       -4999.7,
+       0.402,
+       0.59,
+       0.30000000000000004,
+       4.7,
+       -79.2,
+       -99.1
+      ],
+      [
+       40.0,
+       -799.9,
+       -999.8,
+       0.30600000000000005,
+       0.34,
+       0.6,
+       8.6,
+       -39.3,
+       300.8,
+       -8999.1
+      ],
+      [
+       -400.0,
+       3000.1,
+       0.191,
+       0.28,
+       0.9,
+       -6.5,
+       0.6000000000000001,
+       700.7,
+       -4999.2,
+       0.902
+      ],
+      [
+       7000.0,
+       0.095,
+       0.22,
+       1.2000000000000002,
+       -2.6,
+       40.5,
+       -799.4,
+       -999.3,
+       0.806,
+       0.8400000000000001
+      ],
+      [
+       -0.001,
+       0.16,
+       -0.4000000000000001,
+       1.3,
+       80.4,
+       -399.5,
+       3000.6,
+       0.6910000000000001,
+       0.78,
+       1.4
+      ],
+      [
+       -0.09,
+       -0.1,
+       5.2,
+       -69.7,
+       0.4,
+       7000.5,
+       0.5950000000000001,
+       0.7200000000000001,
+       1.7000000000000002,
+       -2.1
+      ]
+     ],
+     [
+      [
+       0.8,
+       -3.9,
+       30.2,
+       -899.7,
+       -1999.6,
+       0.505,
+       0.53,
+       0.7000000000000001,
+       7.8,
+       -49.1
+      ],
+      [
+       0.0,
+       70.1,
+       -499.8,
+       2000.3,
+       0.40900000000000003,
+       0.47,
+       1.0,
+       -7.3,
+       -9.2,
+       600.9
+      ],
+      [
+       -80.0,
+       -99.9,
+       6000.2,
+       0.29400000000000004,
+       0.41000000000000003,
+       1.3,
+       -3.4,
+       30.7,
+       -899.2,
+       -1999.1
+      ],
+      [
+       300.0,
+       -8999.9,
+       0.198,
+       0.35000000000000003,
+       -0.30000000000000004,
+       0.5,
+       70.6,
+       -499.3,
+       2000.8,
+       0.909
+      ],
+      [
+       -5000.0,
+       0.10200000000000001,
+       0.29000000000000004,
+       0.0,
+       4.4,
+       -79.5,
+       -99.4,
+       6000.7,
+       0.794,
+       0.91
+      ],
+      [
+       0.006,
+       0.04000000000000001,
+       0.30000000000000004,
+       8.3,
+       -39.6,
+       300.5,
+       -8999.4,
+       0.6980000000000001,
+       0.8500000000000001,
+       0.19999999999999996
+      ],
+      [
+       -0.02,
+       0.6,
+       -6.8,
+       0.30000000000000004,
+       700.4,
+       -4999.5,
+       0.6020000000000001,
+       0.79,
+       0.5,
+       4.9
+      ],
+      [
+       0.9,
+       -2.9,
+       40.2,
+       -799.7,
+       -999.6,
+       0.506,
+       0.54,
+       0.8,
+       8.8,
+       -39.1
+      ]
+     ],
+     [
+      [
+       7.0,
+       -49.9,
+       200.2,
+       9000.3,
+       0.397,
+       0.54,
+       -0.19999999999999996,
+       -0.29999999999999993,
+       60.8,
+       -599.1
+      ],
+      [
+       -10.0,
+       600.1,
+       -5999.8,
+       0.30100000000000005,
+       0.48000000000000004,
+       0.09999999999999998,
+       3.6,
+       -89.3,
+       -199.2,
+       5000.9
+      ],
+      [
+       -900.0,
+       -1999.9,
+       0.20500000000000002,
+       0.23000000000000004,
+       0.4,
+       7.5,
+       -49.4,
+       200.7,
+       9000.8,
+       0.897
+      ],
+      [
+       2000.0,
+       0.10900000000000001,
+       0.17,
+       0.7000000000000001,
+       -7.6,
+       -9.5,
+       600.6,
+       -5999.3,
+       0.801,
+       0.98
+      ],
+      [
+       -0.006,
+       0.11,
+       1.0,
+       -3.7,
+       30.4,
+       -899.5,
+       -1999.4,
+       0.7050000000000001,
+       0.73,
+       0.9
+      ],
+      [
+       0.05,
+       -0.6000000000000001,
+       0.2,
+       70.3,
+       -499.6,
+       2000.5,
+       0.6090000000000001,
+       0.67,
+       1.2000000000000002,
+       -7.1
+      ],
+      [
+       -0.30000000000000004,
+       4.1,
+       -79.8,
+       -99.7,
+       6000.4,
+       0.494,
+       0.6100000000000001,
+       1.5,
+       -3.2,
+       30.9
+      ],
+      [
+       8.0,
+       -39.9,
+       300.2,
+       -8999.7,
+       0.398,
+       0.55,
+       -0.09999999999999998,
+       0.7000000000000001,
+       70.8,
+       -499.1
+      ]
+     ]
+    ]
+   },
+   "x": {
+    "kind": "float",
+    "value": [
+     1.5,
+     -2.0,
+     3.25,
+     0.5,
+     -0.75,
+     2.0,
+     1.0,
+     -1.5,
+     0.25,
+     4.0
+    ]
+   },
+   "pick": {
+    "kind": "int",
+    "value": [
+     3,
+     7,
+     9
     ]
    }
   }
@@ -4228,6 +4760,289 @@
    "expression": "weighted_sum(sum(x), sum(px), 0.25)",
    "functions": "def weighted_sum(first, second, w):\n    return w * first + (1 - w) * second\n",
    "value": 12.625
+  },
+  {
+   "name": "tensor element",
+   "env": "basic",
+   "expression": "c3[1, 2, 3]",
+   "value": -76.0
+  },
+  {
+   "name": "tensor element from the end",
+   "env": "basic",
+   "expression": "c3[-1, -2, -3]",
+   "value": -89.0
+  },
+  {
+   "name": "tensor element at computed positions",
+   "env": "basic",
+   "expression": "c3[k - 2, n[0] - 1, k]",
+   "value": -76.0
+  },
+  {
+   "name": "tensor of four axes element",
+   "env": "basic",
+   "expression": "c4[1, 0, 2, 1]",
+   "value": 14.0
+  },
+  {
+   "name": "tensor element of a variable's position",
+   "env": "tensor",
+   "expression": "big[pick[0], pick[1], pick[2]]",
+   "value": -499.1
+  },
+  {
+   "name": "tensor table part",
+   "env": "basic",
+   "expression": "c3[1]",
+   "value": [
+    [
+     -100.75,
+     -99.5,
+     -98.25,
+     -97.0
+    ],
+    [
+     -90.25,
+     -89.0,
+     -87.75,
+     -86.5
+    ],
+    [
+     -79.75,
+     -78.5,
+     -77.25,
+     -76.0
+    ]
+   ]
+  },
+  {
+   "name": "tensor list part",
+   "env": "basic",
+   "expression": "c3[0, 2]",
+   "value": [
+    21.0,
+    22.25,
+    23.5,
+    24.75
+   ]
+  },
+  {
+   "name": "tensor of four axes table part",
+   "env": "basic",
+   "expression": "c4[1, 0]",
+   "value": [
+    [
+     20.0,
+     20.5
+    ],
+    [
+     16.75,
+     17.25
+    ],
+    [
+     13.5,
+     14.0
+    ]
+   ]
+  },
+  {
+   "name": "tensor of four axes list part",
+   "env": "basic",
+   "expression": "c4[0, 1, 2]",
+   "value": [
+    0.5,
+    1.0
+   ]
+  },
+  {
+   "name": "tensor table part with a table",
+   "env": "basic",
+   "expression": "c3[1] + t",
+   "value": [
+    [
+     -99.75,
+     -97.5,
+     -95.25,
+     -93.0
+    ],
+    [
+     -85.25,
+     -83.0,
+     -80.75,
+     -78.0
+    ],
+    [
+     -80.75,
+     -78.0,
+     -75.25,
+     -67.0
+    ]
+   ]
+  },
+  {
+   "name": "tensor list part times a list",
+   "env": "basic",
+   "expression": "sum(c3[0, 1] * x)",
+   "value": 41.625
+  },
+  {
+   "name": "tensor table part summed down its columns",
+   "env": "basic",
+   "expression": "ops.sum(c3[1], axis=0)",
+   "value": [
+    -270.75,
+    -267.0,
+    -263.25,
+    -259.5
+   ]
+  },
+  {
+   "name": "tensor table part row",
+   "env": "basic",
+   "expression": "c3[1][2]",
+   "value": [
+    -79.75,
+    -78.5,
+    -77.25,
+    -76.0
+   ]
+  },
+  {
+   "name": "tensor list part in a comprehension",
+   "env": "basic",
+   "expression": "sum(v * 2 for v in c3[1, 1])",
+   "value": -707.0
+  },
+  {
+   "name": "len of a tensor",
+   "env": "basic",
+   "expression": "len(c3)",
+   "value": 2.0
+  },
+  {
+   "name": "len of a tensor part",
+   "env": "basic",
+   "expression": "len(c4[0, 1]) + len(c4[0, 0, 2])",
+   "value": 5.0
+  },
+  {
+   "name": "shape of a tensor",
+   "env": "basic",
+   "expression": "c3.shape[0] + c3.shape[1] * 10 + c3.shape[2] * 100 + c3.shape[-1] * 1000",
+   "value": 4432.0
+  },
+  {
+   "name": "shape of a list and a table of data",
+   "env": "long",
+   "expression": "distance.shape[1] * 100 + w.shape[0] + distance.shape[-2]",
+   "value": 525.0
+  },
+  {
+   "name": "shape is a plain whole number",
+   "env": "basic",
+   "expression": "(c3.shape[0] - 3) ** -1",
+   "value": -1.0
+  },
+  {
+   "name": "shape as a range",
+   "env": "basic",
+   "expression": "sum(c3[0, j, j] for j in range(c3.shape[1]))",
+   "value": 35.25
+  },
+  {
+   "name": "ops.sum of a tensor",
+   "env": "basic",
+   "expression": "ops.sum(c3)",
+   "value": -912.0
+  },
+  {
+   "name": "ops.mean of a tensor",
+   "env": "basic",
+   "expression": "ops.mean(c4)",
+   "value": 10.5
+  },
+  {
+   "name": "ops.prod of a tensor",
+   "env": "basic",
+   "expression": "ops.prod(c4[0, 1]) + ops.prod(c3)",
+   "value": 418.359375
+  },
+  {
+   "name": "ops.min and ops.max of a tensor",
+   "env": "basic",
+   "expression": "ops.min(c3) * 1000 + ops.max(c4)",
+   "value": -100722.5
+  },
+  {
+   "name": "np.sum of a tensor",
+   "env": "basic",
+   "expression": "np.sum(c3) + np.max(c4)",
+   "value": -884.5
+  },
+  {
+   "name": "ops.sum of a large tensor adds in pairs",
+   "env": "tensor",
+   "expression": "ops.sum(big)",
+   "value": -26593.225000000006
+  },
+  {
+   "name": "ops.mean of a large tensor adds in pairs",
+   "env": "tensor",
+   "expression": "ops.mean(big)",
+   "value": -83.10382812500002
+  },
+  {
+   "name": "ops.sum of a part of a large tensor",
+   "env": "tensor",
+   "expression": "ops.sum(big[2]) + ops.sum(big[1, 3] * x)",
+   "value": -56359.419
+  },
+  {
+   "name": "tensor in a function",
+   "env": "basic",
+   "expression": "f(1)",
+   "functions": "def f(i):\n    return c3[i, i, i] + len(c3)\n",
+   "value": -87.0
+  },
+  {
+   "name": "tensor in loops",
+   "env": "basic",
+   "expression": "total()",
+   "functions": "def total():\n    s = 0.0\n    for i in range(len(c3)):\n        for j in range(c3.shape[1]):\n            s += c3[i, j, j]\n    return s\n",
+   "value": -231.75
+  },
+  {
+   "name": "tensor part copied and changed",
+   "env": "basic",
+   "expression": "copy_part()",
+   "functions": "def copy_part():\n    m = c3[0] * 1\n    m[0, 0] = 5\n    return ops.sum(m) + c3[0, 0, 0]\n",
+   "value": 153.5
+  },
+  {
+   "name": "tensor part passed to a function",
+   "env": "basic",
+   "expression": "h(c3[1], 2)",
+   "functions": "def h(m, i):\n    return m[i, i] + len(m)\n",
+   "value": -74.25
+  },
+  {
+   "name": "tensor first position out of range",
+   "env": "basic",
+   "expression": "c3[2, 0, 0]",
+   "error": "index"
+  },
+  {
+   "name": "tensor middle position out of range",
+   "env": "basic",
+   "expression": "c3[0, 3]",
+   "error": "index"
+  },
+  {
+   "name": "tensor last position out of range from the end",
+   "env": "basic",
+   "expression": "c3[0, 0, -5]",
+   "error": "index"
   }
  ],
  "rejects": [
@@ -5633,6 +6448,294 @@
    "name": "parameter of details that is no variable",
    "where": "functions",
    "source": "def details(x, size):\n    return {\"a\": x}\n",
+   "line": 1
+  },
+  {
+   "name": "tensor by itself",
+   "where": "expression",
+   "source": "c3",
+   "line": 1
+  },
+  {
+   "name": "tensor in arithmetic",
+   "where": "expression",
+   "source": "(1 +\nc3 * 2)",
+   "line": 2
+  },
+  {
+   "name": "tensor in a comparison",
+   "where": "expression",
+   "source": "c3 > 1",
+   "line": 1
+  },
+  {
+   "name": "tensor mixed with a table",
+   "where": "expression",
+   "source": "c3 + t",
+   "line": 1
+  },
+  {
+   "name": "built-in sum of a tensor",
+   "where": "expression",
+   "source": "sum(c3)",
+   "line": 1
+  },
+  {
+   "name": "abs of a tensor",
+   "where": "expression",
+   "source": "abs(c3)",
+   "line": 1
+  },
+  {
+   "name": "min of a tensor",
+   "where": "expression",
+   "source": "min(c3)",
+   "line": 1
+  },
+  {
+   "name": "tensor in ops element by element",
+   "where": "expression",
+   "source": "ops.sqrt(c3)",
+   "line": 1
+  },
+  {
+   "name": "tensor in ops.dot",
+   "where": "expression",
+   "source": "ops.dot(c3, x)",
+   "line": 1
+  },
+  {
+   "name": "tensor in ops.where",
+   "where": "expression",
+   "source": "ops.where(x > 1, c3, 0)",
+   "line": 1
+  },
+  {
+   "name": "tensor with axis",
+   "where": "expression",
+   "source": "ops.sum(c3, axis=0)",
+   "line": 1
+  },
+  {
+   "name": "tensor as the second argument of a reduction",
+   "where": "expression",
+   "source": "ops.minimum(x, c3)",
+   "line": 1
+  },
+  {
+   "name": "tensor in a conditional expression",
+   "where": "expression",
+   "source": "c3 if s > 1 else c3",
+   "line": 1
+  },
+  {
+   "name": "tensor in a loop",
+   "where": "functions",
+   "source": "def f():\n    s = 0\n    for m in c3:\n        s += 1\n    return s\n\ndef details(x):\n    return {\"a\": f()}\n",
+   "line": 3
+  },
+  {
+   "name": "tensor kept in a name",
+   "where": "functions",
+   "source": "def f():\n    a = c3\n    return a[0, 0, 0]\n\ndef details(x):\n    return {\"a\": f()}\n",
+   "line": 2
+  },
+  {
+   "name": "tensor as an argument",
+   "where": "functions",
+   "source": "def first(a):\n    return a[0, 0, 0]\n\ndef f():\n    return first(c3)\n\ndef details(x):\n    return {\"a\": f()}\n",
+   "line": 5
+  },
+  {
+   "name": "tensor returned",
+   "where": "functions",
+   "source": "def f():\n    return c3\n\ndef details(x):\n    return {\"a\": f()}\n",
+   "line": 2
+  },
+  {
+   "name": "tensor part of three axes",
+   "where": "expression",
+   "source": "c4[0]",
+   "line": 1
+  },
+  {
+   "name": "too many positions on a tensor",
+   "where": "expression",
+   "source": "c3[0, 0, 0, 0]",
+   "line": 1
+  },
+  {
+   "name": "slice of a tensor",
+   "where": "expression",
+   "source": "c3[0:1]",
+   "line": 1
+  },
+  {
+   "name": "slice in a position of a tensor",
+   "where": "expression",
+   "source": "c3[0, 1:2, 0]",
+   "line": 1
+  },
+  {
+   "name": "list of positions on a tensor",
+   "where": "expression",
+   "source": "c3[n, 0, 0]",
+   "line": 1
+  },
+  {
+   "name": "range of positions on a tensor",
+   "where": "expression",
+   "source": "c3[0, range(2), 0]",
+   "line": 1
+  },
+  {
+   "name": "decimal position of a tensor",
+   "where": "expression",
+   "source": "c3[0, 0, s]",
+   "line": 1
+  },
+  {
+   "name": "written decimal position of a tensor",
+   "where": "expression",
+   "source": "c3[0, 1.0, 0]",
+   "line": 1
+  },
+  {
+   "name": "truth value position of a tensor",
+   "where": "expression",
+   "source": "c3[True, 0, 0]",
+   "line": 1
+  },
+  {
+   "name": "three positions on a table",
+   "where": "expression",
+   "source": "t[0, 0, 0]",
+   "line": 1
+  },
+  {
+   "name": "three positions on a list",
+   "where": "expression",
+   "source": "x[0, 0, 0]",
+   "line": 1
+  },
+  {
+   "name": "nine positions",
+   "where": "expression",
+   "source": "c4[0, 0, 0, 0, 0, 0, 0, 0, 0]",
+   "line": 1
+  },
+  {
+   "name": "assignment into a tensor",
+   "where": "functions",
+   "source": "def f():\n    c3[0, 0, 0] = 1\n    return 0\n",
+   "line": 2
+  },
+  {
+   "name": "assignment into a part of a tensor",
+   "where": "functions",
+   "source": "def f():\n    m = c3[0]\n    m[0, 0] = 1\n    return 0\n\ndef details(x):\n    return {\"a\": f()}\n",
+   "line": 3
+  },
+  {
+   "name": "short assignment into a tensor",
+   "where": "functions",
+   "source": "def f():\n    c3[0, 0, 0] += 1\n    return 0\n",
+   "line": 2
+  },
+  {
+   "name": "shape by itself",
+   "where": "expression",
+   "source": "c3.shape",
+   "line": 1
+  },
+  {
+   "name": "shape called",
+   "where": "expression",
+   "source": "c3.shape()",
+   "line": 1
+  },
+  {
+   "name": "shape attribute chain",
+   "where": "expression",
+   "source": "c3.shape.x",
+   "line": 1
+  },
+  {
+   "name": "shape position then attribute",
+   "where": "expression",
+   "source": "c3.shape[0].real",
+   "line": 1
+  },
+  {
+   "name": "shape sliced",
+   "where": "expression",
+   "source": "c3.shape[0:2]",
+   "line": 1
+  },
+  {
+   "name": "shape at a computed position",
+   "where": "expression",
+   "source": "c3.shape[k]",
+   "line": 1
+  },
+  {
+   "name": "shape at a decimal position",
+   "where": "expression",
+   "source": "c3.shape[1.0]",
+   "line": 1
+  },
+  {
+   "name": "shape out of range",
+   "where": "expression",
+   "source": "c3.shape[3]",
+   "line": 1
+  },
+  {
+   "name": "shape out of range from the end",
+   "where": "expression",
+   "source": "c3.shape[-4]",
+   "line": 1
+  },
+  {
+   "name": "shape of a variable",
+   "where": "expression",
+   "source": "x.shape[0]",
+   "line": 1
+  },
+  {
+   "name": "shape of an argument",
+   "where": "functions",
+   "source": "def f(a):\n    return a.shape[0]\n",
+   "line": 2
+  },
+  {
+   "name": "shape assigned",
+   "where": "functions",
+   "source": "def f():\n    c3.shape[0] = 1\n    return 0\n",
+   "line": 2
+  },
+  {
+   "name": "size of a tensor",
+   "where": "expression",
+   "source": "c3.size",
+   "line": 1
+  },
+  {
+   "name": "transpose of a tensor",
+   "where": "expression",
+   "source": "c3.T",
+   "line": 1
+  },
+  {
+   "name": "class of a tensor",
+   "where": "expression",
+   "source": "c3.__class__",
+   "line": 1
+  },
+  {
+   "name": "shape of ops",
+   "where": "expression",
+   "source": "ops.shape[0]",
    "line": 1
   }
  ]

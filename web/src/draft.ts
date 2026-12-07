@@ -37,6 +37,7 @@ export function tidy(raw: unknown): Project {
     (p.data === undefined || (Array.isArray(p.data) && p.data.every((t) => isObject(t) && (t.kind === "matrix"
       ? Array.isArray(t.values) && t.values.every(Array.isArray)
       : t.kind === "vector" ? Array.isArray(t.values)
+      : t.kind === "tensor" ? Array.isArray(t.values) && Array.isArray(t.shape)
       : t.kind === "number" ? true
       : Array.isArray(t.columns) && t.columns.every((c: unknown) => isObject(c) && Array.isArray(c.values)))))) &&
     ((isObject(p.objective) && typeof p.objective.source === "string") !== (Array.isArray(p.objectives) && p.objectives.every((o) => isObject(o) && typeof o.source === "string"))) &&
@@ -53,6 +54,8 @@ export function tidy(raw: unknown): Project {
     data: objects(p.data).map((t) => (t.kind === "matrix"
       ? { ...t, values: Array.isArray(t.values) ? t.values.filter(Array.isArray) : [] }
       : t.kind === "vector" ? { ...t, values: Array.isArray(t.values) ? t.values : [] }
+      // a tensor keeps its shape and values as they are, so that nothing is lost: the check names what is wrong
+      : t.kind === "tensor" ? { ...t, shape: Array.isArray(t.shape) ? t.shape : [], values: Array.isArray(t.values) ? t.values : [] }
       : t.kind === "number" ? t
       : { ...t, columns: objects(t.columns).map((c) => ({ ...c, values: Array.isArray(c.values) ? c.values : [] })) })),
     // several objectives stay several, each with a text, and the check names what else is wrong

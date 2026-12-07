@@ -3,12 +3,14 @@
 // of that part next to the field they belong to.
 
 import { useRef, useState, type ReactNode } from "react";
-import { type Constraint, type DataTable, MAX_DATA_VALUES, type Objective, objectiveName, objectivesOf, type Project, type View } from "../../engine/project.ts";
+import { type Constraint, type DataTable, MAX_AXES, MAX_DATA_VALUES, type Objective, objectiveName, objectivesOf, type Project, type View } from "../../engine/project.ts";
 import type { VariableSpec } from "../../engine/variables.ts";
 import { cecName, cecTitle } from "../../engine/cec.ts";
 import { CEC_SUITES, cecDefinition } from "./benchmarks.ts";
 import type { Texts } from "./Candidate.tsx";
-import { tableFromCsv } from "./csv.ts";
+import { tableFromCsv, tableToCsv, tensorFromCsv } from "./csv.ts";
+import { saveFile } from "./share.ts";
+import { clampLead, readShape, reshaped, sliceOf, sliceSize, type Tensor, withSlice } from "./tensor.ts";
 import { DataGrid } from "./DataGrid.tsx";
 import { ruleWords } from "../../export/report.ts";
 import { type Positions, positionsProblem } from "../../engine/distance.ts";
@@ -382,10 +384,10 @@ export function DataPanel(props: PanelProps) {
     const table = read.kind === "columns" ? { ...read, name: free(read.name), columns: read.columns.map((c) => ({ ...c, name: free(c.name) })) } : { ...read, name: free(read.name) };
     return [table, renamed.length ? ` The project already had these names, so it took ${renamed.join(", ")}.` : ""];
   };
-  const add = async (file: File, header: boolean) => {
+  const add = async (file: File, read: (text: string, name: string) => DataTable) => {
     setFailure("");
     try {
-      const [table, words] = freed(tableFromCsv(await file.text(), file.name, header), taken());
+      const [table, words] = freed(read(await file.text(), file.name), taken());
       set({ ...project, data: [...tables, table] }, `${file.name} was imported as ${table.name}.${words}`);
       go(`data.${tables.length}`);
     } catch (error) {
@@ -398,7 +400,11 @@ export function DataPanel(props: PanelProps) {
     try {
       const text = await file.text();
       let next: DataTable;
-      if (table.kind === "vector") {
+      if (table.kind === "tensor") {
+        // the file gives the shape too: the tensor keeps its name and its unit
+        const read = tensorFromCsv(text, file.name, room) as Tensor;
+        next = { ...table, shape: read.shape, values: read.values };
+      } else if (table.kind === "vector") {
         const read = tableFromCsv(text, file.name, !/^\s*[-+.\d]/.test(text));
         if ((read.kind === "matrix" ? read.values[0]?.length : read.kind === "columns" ? read.columns.length : 0) !== 1) throw new Error("A vector takes a file of one column.");
         next = { ...table, values: read.kind === "matrix" ? read.values.map((row) => row[0]) : read.kind === "columns" ? read.columns[0].values : [] };
@@ -430,13 +436,15 @@ export function DataPanel(props: PanelProps) {
     };
   };
   const values = (table: DataTable) => (table.kind === "matrix" ? table.values.length * (table.values[0]?.length ?? 0)
-    : table.kind === "vector" ? table.values.length : table.kind === "number" ? 1 : table.columns.length * (table.columns[0]?.values.length ?? 0));
+    : table.kind === "vector" || table.kind === "tensor" ? table.values.length : table.kind === "number" ? 1 : table.columns.length * (table.columns[0]?.values.length ?? 0));
   const total = tables.reduce((sum, table) => sum + values(table), 0);
   /** A new table of one cell, whose page then opens with the focus in its grid. */
   const start = (kind: DataTable["kind"]) => {
     const table: DataTable = kind === "matrix" ? { name: namer("matrix")(), kind, values: [[0]] }
       : kind === "vector" ? { name: namer("vector")(), kind, values: [0] }
       : kind === "number" ? { name: namer("number")(), kind, value: 0 }
+      // a small tensor of three axes, whose shape its page then changes
+      : kind === "tensor" ? { name: namer("tensor")(), kind, shape: [2, 2, 2], values: new Array(8).fill(0) }
       : { name: namer("table")(), kind, columns: [{ name: namer("column")(), values: [0] }] };
     set({ ...project, data: [...tables, table] });
     go(`data.${tables.length}`);
@@ -447,18 +455,20 @@ export function DataPanel(props: PanelProps) {
   const size = (table: DataTable) => (table.kind === "matrix" ? gridSize(table.values.length, table.values[0]?.length ?? 0)
     : table.kind === "vector" ? plural(table.values.length, "value")
     : table.kind === "number" ? show(table.value)
+    : table.kind === "tensor" ? `${table.shape.map(count).join(" by ")} values`
     : gridSize(table.columns[0]?.values.length ?? 0, table.columns.length));
-  const kindOf = (table: DataTable) => (table.kind === "matrix" ? ((table as { from?: Positions }).from ? "Distance matrix" : "Matrix") : table.kind === "vector" ? "Vector" : table.kind === "number" ? "Number" : "Columns");
+  const kindOf = (table: DataTable) => (table.kind === "matrix" ? ((table as { from?: Positions }).from ? "Distance matrix" : "Matrix") : table.kind === "vector" ? "Vector" : table.kind === "number" ? "Number" : table.kind === "tensor" ? "Tensor" : "Columns");
   /** The heading of a table's page: what it is and its size, not its place in the list (S2.2). */
   const sizeOf = (table: DataTable) => (table.kind === "columns" ? `Table with ${plural(table.columns.length, "column")}`
     : table.kind === "matrix" ? `${kindOf(table)} of ${count(table.values.length)} by ${count(table.values[0]?.length ?? 0)}`
-    : table.kind === "vector" ? `Vector of ${plural(table.values.length, "value")}` : kindOf(table));
+    : table.kind === "vector" ? `Vector of ${plural(table.values.length, "value")}`
+    : table.kind === "tensor" ? `Tensor of ${plural(table.shape.length, "axis", "axes")}, ${table.shape.map(count).join(" by ")} values` : kindOf(table));
 
   if (index === undefined) {
     return (
       <section aria-labelledby="panel-heading">
         <Heading icon="table">Data</Heading>
-        <p className="lead">Numbers the problem uses. An expression uses a column, a vector or a number by its name, and a matrix by the name of its table.</p>
+        <p className="lead">Numbers the problem uses. An expression uses a column, a vector or a number by its name, a matrix by the name of its table, and a tensor with one position for each axis, as in <code>cost[i, j, k]</code>.</p>
         <Problems issues={issues.filter((i) => i.where === "data")} />
         {tables.length === 0 ? <p className="empty">No data yet. A problem that needs no data, such as a formula of its variables, works without.</p> : (
           <Rows
@@ -479,10 +489,15 @@ export function DataPanel(props: PanelProps) {
           <button type="button" className="btn btn-secondary" onClick={() => start("matrix")}><Icon name="plus" />New Matrix</button>
           <button type="button" className="btn btn-secondary" onClick={() => start("vector")}><Icon name="plus" />Add Vector</button>
           <button type="button" className="btn btn-secondary" onClick={() => start("number")}><Icon name="plus" />Add Number</button>
+          <button type="button" className="btn btn-secondary" onClick={() => start("tensor")}><Icon name="plus" />Add Tensor</button>
         </div>
         <div className="row">
-          <FileButton id="csv-table" accept=".csv,text/csv,text/plain" label="Import a table" hint="A CSV file of numbers. Its first row holds the names of the columns." onFile={(file) => add(file, true)} />
-          <FileButton id="csv-matrix" accept=".csv,text/csv,text/plain" label="Import a matrix" hint="A CSV file of numbers only, without a header row." onFile={(file) => add(file, false)} />
+          <FileButton id="csv-table" accept=".csv,text/csv,text/plain" label="Import a table" hint="A CSV file of numbers. Its first row holds the names of the columns." onFile={(file) => add(file, (text, name) => tableFromCsv(text, name, true))} />
+          <FileButton id="csv-matrix" accept=".csv,text/csv,text/plain" label="Import a matrix" hint="A CSV file of numbers only, without a header row." onFile={(file) => add(file, (text, name) => tableFromCsv(text, name, false))} />
+          <FileButton
+            id="csv-tensor" accept=".csv,text/csv,text/plain" label="Import a tensor" hint={TENSOR_CSV}
+            onFile={(file) => add(file, (text, name) => tensorFromCsv(text, name, MAX_DATA_VALUES - total))}
+          />
         </div>
         {failure && <Alert kind="danger" role="alert">{failure}</Alert>}
       </section>
@@ -494,7 +509,7 @@ export function DataPanel(props: PanelProps) {
   const from = table.kind === "matrix" ? (table as { from?: Positions }).from : undefined;
   return (
     <section aria-labelledby="panel-heading">
-      <Heading icon="table">{table.kind === "vector" ? "Vector" : table.kind === "number" ? "Number" : "Table"} <code>{table.name}</code></Heading>
+      <Heading icon="table">{table.kind === "vector" ? "Vector" : table.kind === "number" ? "Number" : table.kind === "tensor" ? "Tensor" : "Table"} <code>{table.name}</code></Heading>
       {removal}
       <Item
         heading={sizeOf(table)} removeLabel={`Remove table ${table.name}`}
@@ -506,7 +521,7 @@ export function DataPanel(props: PanelProps) {
       >
         <div className="row">
           <Text
-            required label={table.kind === "vector" ? "Vector name" : table.kind === "number" ? "Number name" : "Table name"} code value={table.name} issues={own} hint={renames.offer(`data.${t}`, table.name, "data")}
+            required label={table.kind === "vector" ? "Vector name" : table.kind === "number" ? "Number name" : table.kind === "tensor" ? "Tensor name" : "Table name"} code value={table.name} issues={own} hint={renames.offer(`data.${t}`, table.name, "data")}
             onFocus={() => renames.focus([[`data.${t}`, table.name]], "data")} onChange={(name) => change(t, { ...table, name })}
           />
           {table.kind === "number" && (
@@ -552,12 +567,14 @@ export function DataPanel(props: PanelProps) {
             />
           </>
         )}
+        {table.kind === "tensor" && <TensorEditor key={t} table={table} id={`grid-${t}`} room={MAX_DATA_VALUES - total + values(table)} change={(next, note) => change(t, next, note)} />}
         {(table.kind === "columns" || table.kind === "matrix") && !from && <DataGrid table={table} id={`grid-${t}`} room={MAX_DATA_VALUES - total + values(table)} fresh={namer("column")} onChange={(next, note) => change(t, next, note)} />}
         {/* the way to load a changed file again without a second table (S5.1). A matrix computed from positions has no values of its own. */}
         {table.kind !== "number" && !from && (
           <FileButton
             id={`csv-replace-${t}`} accept=".csv,text/csv,text/plain" label="Replace Values from CSV" onFile={(file) => replace(t, file)}
-            hint={table.kind === "vector" ? "A CSV file of one column of numbers, with or without a name in its first row."
+            hint={table.kind === "tensor" ? `${TENSOR_CSV} The tensor keeps its name and unit, and takes the file's shape.`
+              : table.kind === "vector" ? "A CSV file of one column of numbers, with or without a name in its first row."
               : table.kind === "columns" ? "A CSV file of numbers whose first row holds the names of the columns. The table keeps its name, and a column keeps its unit when the file has its name."
               : "A CSV file of numbers only, without a header row. The matrix keeps its name and its unit."}
           />
@@ -569,6 +586,76 @@ export function DataPanel(props: PanelProps) {
 }
 
 const VALUES = [{ value: "typed", label: "Typed, pasted or imported" }, { value: "positions", label: "Distances between positions" }];
+
+const TENSOR_CSV = "A CSV file with a row for each value: its positions from 0, then the value.";
+
+/**
+ * A tensor: its shape, and the table of its last two axes at the positions chosen on the axes before them, edited in
+ * the data grid. A new shape is applied only by its button, because a shape typed halfway would drop values. It keeps
+ * every value whose positions still fit, as one step that Undo takes back.
+ */
+const soundTensor = (t: Tensor) => Array.isArray(t.shape) && t.shape.length > 0 && t.shape.every((n) => Number.isInteger(n) && n > 0) &&
+  Array.isArray(t.values) && t.values.length === t.shape.reduce((a, b) => a * b, 1);
+
+function TensorEditor({ table, id, room, change }: { table: Tensor; id: string; room: number; change: (next: DataTable, note?: string) => void }) {
+  const [typed, setTyped] = useState<string>();
+  const [refused, setRefused] = useState("");
+  const [chosen, setChosen] = useState<number[]>([]);
+  // after an Undo or a smaller shape, the chosen positions stay within the axes
+  const lead = clampLead(table.shape, chosen), shape = table.shape.join(", ");
+  // a file can hold a shape and values that do not agree: then the values are taken in their order, and the check says what is wrong
+  const sound = soundTensor(table);
+  const apply = () => {
+    try {
+      const next = readShape(typed ?? shape, MAX_AXES, room);
+      setRefused("");
+      setTyped(undefined);
+      if (!sound) change({ ...table, shape: next, values: Array.from({ length: next.reduce((a, b) => a * b, 1) }, (_, k) => (Number.isFinite(table.values[k]) ? table.values[k] : 0)) });
+      else if (next.join() !== table.shape.join()) change(reshaped(table, next), `The shape of ${table.name} changed from ${table.shape.join(" by ")} to ${next.join(" by ")}.`);
+    } catch (error) {
+      setRefused(messageOf(error));
+    }
+  };
+  const [rows, columns] = sound ? sliceSize(table.shape) : [0, 0], part = lead.length ? `${table.name}[${lead.join(", ")}]` : table.name;
+  return (
+    <>
+      <div className="row">
+        <Field label="Shape" required hint={`The size of each axis, separated by commas, at most ${MAX_AXES} axes. A new shape keeps every value whose positions still fit, and new values are 0.`} issues={refused ? [{ where: "", message: refused }] : []}>
+          {(tie) => (
+            <input
+              {...tie} type="text" className="input code" autoComplete="off" spellCheck={false} value={typed ?? shape}
+              onChange={(event) => setTyped(event.target.value)} onKeyDown={(event) => event.key === "Enter" && (event.preventDefault(), apply())}
+            />
+          )}
+        </Field>
+        <button type="button" className="btn btn-secondary beside-field" onClick={apply}>Change Shape</button>
+      </div>
+      {sound && lead.length > 0 && (
+        <div className="row">
+          {lead.map((p, k) => (
+            <Field key={k} label={`Position on axis ${k}`} hint={`0 to ${count(table.shape[k] - 1)}`} className="narrow">
+              {(tie) => <Num {...tie} value={p} onChange={(v) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v < table.shape[k] && setChosen(replaceAt(lead, k, v))} />}
+            </Field>
+          ))}
+        </div>
+      )}
+      {sound && <p className="hint">
+        {lead.length
+          ? <>The grid shows <code>{part}</code>: axis {lead.length} down the rows and axis {lead.length + 1} across the columns. Choose the positions above to edit another table.</>
+          : table.shape.length === 2 ? "The grid shows axis 0 down the rows and axis 1 across the columns." : "The grid shows the one axis down its rows."}
+      </p>}
+      {sound && <DataGrid
+        table={{ name: part, kind: "matrix", unit: table.unit, values: sliceOf(table, lead) }} id={id} room={room} fresh={() => ""} fixed
+        onChange={(next, note) => next.kind === "matrix" && next.values.length === rows && next.values[0]?.length === columns && change(withSlice(table, lead, next.values), note)}
+      />}
+      <div className="row actions">
+        <button type="button" className="btn btn-quiet btn-compact" onClick={() => saveFile(`${table.name}.csv`, tableToCsv(table), "text/csv")}>
+          <Icon name="download" />Download as CSV
+        </button>
+      </div>
+    </>
+  );
+}
 
 /**
  * Where the values of a matrix come from: typed into the grid, or computed as the straight-line

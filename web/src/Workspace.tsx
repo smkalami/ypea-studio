@@ -1170,7 +1170,7 @@ const some = (names: string[], shown = 4) => (names.length <= shown ? names.join
 function holdsOf(key: string, project: Project, setups: number, runs: number, comparisons: number): ReactNode {
   const functions = (project.functions ?? "").match(/^def\s/gm)?.length ?? 0;
   const data = project.data ?? [];
-  const kinds = ([["columns", "table"], ["matrix", "matrix", "matrices"], ["vector", "vector"], ["number", "number"]] as const)
+  const kinds = ([["columns", "table"], ["matrix", "matrix", "matrices"], ["vector", "vector"], ["number", "number"], ["tensor", "tensor"]] as const)
     .map(([kind, one, many]) => [data.filter((t) => t.kind === kind).length, one, many] as const).filter(([n]) => n > 0);
   const source = project.objective?.source.trim() ?? "";
   const said: Record<string, ReactNode> = {

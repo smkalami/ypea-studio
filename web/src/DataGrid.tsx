@@ -27,9 +27,11 @@ interface Props {
   onChange: (table: Grid, note?: string) => void;
   /** Set for a vector: the grid keeps its one column, and only rows are added or removed. */
   oneColumn?: boolean;
+  /** Set for a table of a tensor: its size comes from the tensor's shape, so no row or column is added or removed here. */
+  fixed?: boolean;
 }
 
-export function DataGrid({ table, id, room, fresh, onChange, oneColumn }: Props) {
+export function DataGrid({ table, id, room, fresh, onChange, oneColumn, fixed }: Props) {
   const { rows, columns } = sizeOf(table);
   const [at, setAt] = useState({ r: 0, c: 0 });
   // after an Undo or a removal the table may be smaller than the selection
@@ -57,6 +59,10 @@ export function DataGrid({ table, id, room, fresh, onChange, oneColumn }: Props)
   /** Stores a change, unless it would pass the limit of the project's data. The grid has the focus first, so the change is a step of its own in the undo history. */
   const store = (next: Grid, note?: string, focus = true) => {
     const size = sizeOf(next);
+    if (fixed && (size.rows !== rows || size.columns !== columns)) {
+      setFailure(`This table of the tensor has ${gridSize(rows, columns)}, and this would make it larger. Paste a smaller block, or change the shape of the tensor first. Nothing was changed.`);
+      return;
+    }
     if (oneColumn && size.columns !== 1) {
       setFailure(`A vector has one column, and this would add more. Paste one column only. Nothing was changed.`);
       return;
@@ -216,9 +222,11 @@ export function DataGrid({ table, id, room, fresh, onChange, oneColumn }: Props)
       {(editing?.error || failure) && <Alert kind="danger" role="alert"><span id={`${id}-error`}>{editing?.error || failure}</span></Alert>}
       <p className="hint" id={`${id}-keys`}>
         Select a cell and type a number to replace it. Enter and Tab store it and move on, F2 edits the value, and Escape cancels.
-        Paste cells copied from a spreadsheet or CSV text: they fill the table from the selected cell on, and the table grows to hold them.
+        {" "}{fixed
+          ? "Paste cells copied from a spreadsheet or CSV text: they fill the table from the selected cell on, within its size."
+          : "Paste cells copied from a spreadsheet or CSV text: they fill the table from the selected cell on, and the table grows to hold them."}
       </p>
-      <div className="row actions">
+      {fixed ? (pages("rows") || pages("columns")) && <div className="row actions">{pages("rows")}{pages("columns")}</div> : <div className="row actions">
         <button type="button" className="btn btn-quiet btn-compact" onClick={() => { store(insertRow(table, r + 1)); setAt({ r: rows === 0 ? 0 : r + 1, c }); }}>
           <Icon name="plus" />Add a row{rows > 0 ? ` below row ${r}` : ""}
         </button>
@@ -248,7 +256,7 @@ export function DataGrid({ table, id, room, fresh, onChange, oneColumn }: Props)
         </button>
         {pages("rows")}
         {pages("columns")}
-      </div>
+      </div>}
     </div>
   );
 }

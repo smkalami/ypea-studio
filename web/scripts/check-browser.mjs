@@ -1264,6 +1264,33 @@ async function check(browser, prefix) {
   assert.match(await result.innerText(), /x\s+\[0\.1\d*, 0\.2\d*, 0\.3\d*\]/);
   say("limits in pairs: a grid with a row for each value, a paste names the rows it filled, a reversed pair is named by its place, and a baseline of an earlier shape is named, refuses the run and can be removed");
 
+  // A tensor (decision 48): a shape of three axes, one cell edited in the table at a chosen position, then used by position in the objective.
+  await toList();
+  await blank("Tensor");
+  await side("Data").click();
+  await button("Add Tensor").click();
+  await field("Tensor name").fill("c");
+  await field("Shape").fill("2, 2, 3");
+  await button("Change Shape").click();
+  await status.filter({ hasText: "The shape of c changed from 2 by 2 by 2 to 2 by 2 by 3." }).waitFor();
+  await field("Position on axis 0").fill("1");
+  await page.getByText("The grid shows c[1]").waitFor();
+  await page.locator("#grid-0-1-2").click();
+  await page.keyboard.type("5");
+  await page.keyboard.press("Enter");
+  // the size of a table of the tensor comes from its shape, so the grid has no buttons to add rows or columns
+  assert.equal(await here.getByRole("button", { name: /^Add a (row|column)/ }).count(), 0);
+  await side("Data").click();
+  assert.match(await here.locator("table.rows tbody").innerText(), /c\s+Tensor\s+2 by 2 by 3 values/);
+  await addVariable();
+  await side("Objective").click();
+  await write(field("Expression"), "x * x + c[1, 1, 2] + c[0, 1, 2]");
+  await page.locator(".ok").filter({ hasText: "Checked: this gives one number." }).waitFor();
+  await run();
+  await finished();
+  assert.match(await result.innerText(), /Objective \(minimized\)\s+5(\.0+\d*)?\s/);
+  say("tensor: c of 2 by 2 by 3 values, c[1, 1, 2] = 5 typed in the table c[1], and x * x + c[1, 1, 2] + c[0, 1, 2] ran to about 5");
+
   // A vector and a number (decision 48): each is an item of Data with its own page, and an objective uses both by name.
   await toList();
   await blank("Vector and number");
@@ -2213,8 +2240,8 @@ async function check(browser, prefix) {
   tampered.comparisons[0].experiments[0].results[1].seed.run = 1;
   await projectFile.setInputFiles({ name: "tampered.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(tampered)) });
   await alert.filter({ hasText: "This file holds an experiment that cannot be read." }).waitFor();
-  // one more than before the redesign: the project of the vector and the number
-  assert.equal(await page.locator(".projects > .project").count(), 15);
+  // two more than before the redesign: the projects of the vector and the number, and of the tensor
+  assert.equal(await page.locator(".projects > .project").count(), 16);
   await fromList("Shared knapsack");
   say("a project downloaded with its results opens as a new project with the same result and the same comparison, without a run. A file with a changed seed is refused");
 
@@ -2405,7 +2432,7 @@ async function check(browser, prefix) {
   assert.equal(await page.locator("main h2").first().innerText(), "Your Projects");
   // the theme chosen at the start is still applied after the reload
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
-  assert.equal(await page.locator(".projects > .project").count(), 16, (await page.locator(".projects > .project").allInnerTexts()).map((t) => t.split("\n")[0]).join(" | "));
+  assert.equal(await page.locator(".projects > .project").count(), 17, (await page.locator(".projects > .project").allInnerTexts()).map((t) => t.split("\n")[0]).join(" | "));
   await button("New Blank Project").waitFor();
   await fromList("Benchmark functions");
   await openResult();
@@ -2713,10 +2740,10 @@ async function check(browser, prefix) {
 
   // one worker per run, and for each of the four comparisons (the knapsack, the long benchmark, the one of the menu and the one of the run bar) as many workers as the app's rule gives on this computer
   const pools = 3 * Math.max(1, Math.min((cores || 2) - 1, 8, 10)) + Math.max(1, Math.min((cores || 2) - 1, 8, 4));
-  // 25 runs counted on 2026-12-06 after the redesign, the run of Ctrl+Enter among them
-  assert.equal(runWorkers, 25 + applications.length + drawings.length + cecCards.length + pools, "one worker per run, and one pool per comparison");
+  // 25 runs counted on 2026-12-06 after the redesign, the run of Ctrl+Enter among them, and one more for the tensor (2026-12-07)
+  assert.equal(runWorkers, 26 + applications.length + drawings.length + cecCards.length + pools, "one worker per run, and one pool per comparison");
   assert.deepEqual(problems, []);
-  say(`${runWorkers} run workers (${25 + applications.length + drawings.length + cecCards.length} runs and ${pools} for four comparisons) and ${helpWorkers} helper workers loaded, no page errors, no failed requests, no requests outside the site`);
+  say(`${runWorkers} run workers (${26 + applications.length + drawings.length + cecCards.length} runs and ${pools} for four comparisons) and ${helpWorkers} helper workers loaded, no page errors, no failed requests, no requests outside the site`);
   await context.close();
 }
 

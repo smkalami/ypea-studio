@@ -30,7 +30,11 @@ const counted = (d: number) => (d & FLOATS ? NF : 0) | (d & ~FLOATS ? NI : 0);
 
 /** What is known about a value when the project is translated. */
 export interface Ty {
-  /** 0 a single number, 1 a list, 2 a table, 3 the groups of a partition, 4 the named results of details (an array of numbers and lists). */
+  /**
+   * 0 a single number, 1 a list, 2 a table, 3 the groups of a partition, 4 the named results of details (an array of numbers and
+   * lists), 5 a tensor of data with 3 or more axes. A tensor is never a value of its own: it is only read through the forms
+   * that `ev` lets it into (positions, len, .shape and five reductions of ops).
+   */
   r: number;
   /** The kinds the numbers can be (bits). */
   d: number;
@@ -55,6 +59,8 @@ interface Val extends Ty {
   cols: string;
   /** The expression for element i. It may add statements to the loop body first. */
   at: (i: string, body: string[]) => string;
+  /** A tensor: the size of each axis, known when the project is translated. */
+  dims?: number[];
 }
 
 type Slot = (Ty & { js: string }) | { conflict: true };
@@ -89,7 +95,11 @@ const MAX_WORK = 200_000;
 const MAX_VARIANTS = 300;
 /** A `while` loop that makes more rounds than this stops with an error (spec/language.md, section 8). */
 const MAX_ROUNDS = 10_000_000;
-const RANKS = ["a single number", "a list", "a table", "the groups of a partition", "the named results of details"];
+const RANKS = ["a single number", "a list", "a table", "the groups of a partition", "the named results of details", "a tensor"];
+const TENSOR = "A tensor can only be used with positions, one for each axis as in c[i, j, k], or fewer to take a table or a list as in c[i] and c[i, j], " +
+  "and in len(c), c.shape[k], ops.sum, ops.mean, ops.prod, ops.min and ops.max. Take a part of it with positions first.";
+/** The reductions of ops that take a tensor whole. */
+const TENSOR_OPS = new Set(["sum", "mean", "prod", "min", "max"]);
 
 /** A number as JavaScript source. Only finite, non-negative numbers reach this. */
 function num(v: number): string {
@@ -323,7 +333,14 @@ export class Generator {
 
   // ---- expressions ----
 
-  private ev(e: Expr): Val {
+  /** The value of an expression. Only the few places that read a tensor pass `tensor`, so a tensor never reaches the rest. */
+  private ev(e: Expr, tensor = false): Val {
+    const v = this.any(e);
+    if (v.r === 5 && !tensor) this.fail(TENSOR, e);
+    return v;
+  }
+
+  private any(e: Expr): Val {
     if (++this.work > MAX_WORK) this.fail("The functions and expressions are too complex to translate. Please simplify them.", e);
     switch (e.k) {
       case "num":
@@ -369,6 +386,8 @@ export class Generator {
       }
       case "index":
         return this.index(e);
+      case "shape":
+        return this.shape(e);
       case "call":
         if (e.a!.k === "ops") return this.ops(e);
         return this.defs.has(e.a!.id!) ? this.callOwn(e) : this.builtin(e);
@@ -385,6 +404,10 @@ export class Generator {
     }
     const input = this.inputs.get(e.id!);
     if (!input) return this.fail(`The name "${e.id}" is not known.`, e);
+    if (input.data && input.ty.r === 5) {
+      const js = `d${input.index}`;
+      return { r: 5, d: toNp(input.ty.d), js, flat: js, n: num(input.shape.reduce((a, b) => a * b, 1)), rows: "", cols: "", at: (i) => `${js}[${i}]`, dims: input.shape };
+    }
     if (input.data) return this.value(`d${input.index}`, input.ty);
     this.cx.used.add(input.index);
     return this.value(`v${input.index}`, input.ty);
@@ -456,7 +479,8 @@ export class Generator {
   }
 
   private index(e: Expr): Val {
-    const base = this.ev(e.a!), subs = e.xs!, site = this.site(e);
+    const base = this.ev(e.a!, true), subs = e.xs!, site = this.site(e);
+    if (base.r === 5) return this.part(base, subs, e, site);
     if (base.r === 0) this.fail("A single number has no elements, so it cannot take a position in square brackets.", e);
     if (base.range) this.fail("A range cannot take a position. Use the numbers directly.", e);
     if (subs.some((s) => s.k === "slice") && (base.r !== 1 || subs.length !== 1)) {
@@ -484,6 +508,7 @@ export class Generator {
       return this.optimize ? out : this.solid(out);
     }
     const t = this.solid(base);
+    if (subs.length > 2) this.fail("A table has two positions, as in t[i, j]. More positions are for tensors.", e);
     if (subs.length === 1) {
       const i = this.whole(this.ev(subs[0]), subs[0]);
       if (i.r !== 0) this.fail("To pick elements of a table with lists of positions, give both rows and columns: t[rows, cols].", subs[0]);
@@ -508,6 +533,37 @@ export class Generator {
     return this.optimize ? out : this.solid(out);
   }
 
+  /**
+   * A tensor with single positions: one for each axis gives a number, and one or two fewer give a list or a table that
+   * shares the tensor's memory, as in NumPy. The sizes of the axes are written into the code as numbers.
+   */
+  private part(v: Val, subs: Expr[], e: Expr, site: string): Val {
+    const dims = v.dims!, rest = dims.slice(subs.length);
+    if (subs.some((s) => s.k === "slice")) this.fail("A slice does not work on a tensor. Take a part of it with single positions, as in c[i] or c[i, j].", e);
+    if (subs.length > dims.length) this.fail(`This tensor has ${dims.length} axes, so it takes at most ${dims.length} positions.`, e);
+    if (rest.length > 2) this.fail(`This leaves a tensor of ${rest.length} axes, which cannot be used by itself. Give at least ${dims.length - 2} positions, to take a table.`, e);
+    const terms = subs.map((s, k) => {
+      const i = this.whole(this.ev(s), s);
+      if (i.r !== 0) this.fail("A tensor takes single positions, one for each axis. Lists of positions are not supported.", s);
+      const stride = dims.slice(k + 1).reduce((a, b) => a * b, 1);
+      return `r_ix(${i.js}, ${num(dims[k])}, ${site}) * ${num(stride)}`;
+    });
+    const at = this.copy(terms.join(" + ")), size = rest.reduce((a, b) => a * b, 1);
+    if (rest.length === 0) return this.scalar(`${v.flat}[${at}]`, v.d);
+    const part = `r_sub(${v.flat}, ${at}, ${at} + ${num(size)})`;
+    return rest.length === 1 ? this.list(part, v.d) : this.table(`r_tab(${part}, ${num(rest[0])}, ${num(rest[1])})`, v.d);
+  }
+
+  /** name.shape[k] of data: its size along axis k, a plain Python whole number. The checker made sure that the name is data. */
+  private shape(e: Expr): Val {
+    const id = e.a!.id!, input = this.cx.env.has(id) ? undefined : this.inputs.get(id);
+    if (!input?.data) return this.fail(`.shape works on the name of data only, as in cost.shape[0]. For "${id}", use len(${id}).`, e);
+    const n = input.shape.length, k = e.v!;
+    if (n === 0) this.fail(`"${id}" is a single number, which has no axes. Python would refuse .shape[${k}] on it.`, e);
+    if (k < -n || k >= n) this.fail(`"${id}" has ${n === 1 ? "one axis" : `${n} axes`}, so the position after .shape goes from 0 to ${n - 1} (or from -${n} to -1).`, e);
+    return this.scalar(num(input.shape[k < 0 ? k + n : k]), PI);
+  }
+
   /** Positions may be a range: nothing to check, the name only marks the place. */
   private noRangeOk(v: Val): Val {
     return v.range ? { ...v, range: false } : v;
@@ -520,7 +576,7 @@ export class Generator {
   private builtin(e: Expr): Val {
     const id = e.a!.id!, L = this.cx.lines;
     if (e.xs![0].k === "comp") return this.reduce(id, e);
-    const args = this.args(e), v = args[0];
+    const args = id === "len" ? [this.ev(e.xs![0], true)] : this.args(e), v = args[0];
     switch (id) {
       case "sum": {
         if (v.r === 0 || v.r === 3) this.fail(`sum needs a list or a table, but this is ${RANKS[v.r]}.`, e);
@@ -551,6 +607,7 @@ export class Generator {
         return this.map([v], v.d & PB ? (v.d & ~PB) | PI : v.d, e, ([x]) => `r_abs(${x})`);
       case "len": {
         if (v.r === 0) this.fail("len needs a list, a table or groups, but this is a single number.", e);
+        if (v.r === 5) return this.scalar(num(v.dims![0]), PI);
         const s = this.solid(v);
         return this.scalar(s.r === 1 ? s.n : s.r === 2 ? s.rows : `${s.js}.length`, PI);
       }
@@ -573,7 +630,7 @@ export class Generator {
       const items = e.xs![0].xs!.map((x) => this.single(this.ev(x), x, "An element of ops.array([...])").js);
       return this.fresh(`r_arr([${items.join(", ")}])`, NF);
     }
-    const args = this.args(e), v = args[0];
+    const args = e.xs!.map((x, k) => this.ev(x, k === 0 && TENSOR_OPS.has(id))), v = args[0];
     args.forEach((a, k) => {
       this.noRange(a, e.xs![k], pre);
       if (a.r === 3) this.fail(`${pre} cannot take the groups of a partition. Take one group, as in g[0], or loop over them.`, e.xs![k]);
@@ -605,7 +662,7 @@ export class Generator {
         // a product of whole numbers must not end as negative zero
         const fix = (out: Val) => (id === "prod" && !(d & FLOATS) ? this.map([out], d, e, ([x]) => `(${x} + 0)`) : out);
         if (e.axis) {
-          if (v.r !== 2) this.fail("axis= only works on a table.", e.axis);
+          if (v.r !== 2) this.fail(v.r === 5 ? "axis= only works on a table. Take a table of the tensor first, as in c[i]." : "axis= only works on a table.", e.axis);
           const needsSite = id === "min" || id === "max";
           return fix(this.fresh(`r_${id}${num(e.axis.v!)}(${this.solid(v).js}${needsSite ? `, ${site}` : ""})`, d));
         }

@@ -332,6 +332,31 @@ const VECTOR_AND_NUMBER = () => small({
   constraints: [{ name: "c", left: "sum(w * x * x)", op: "<=", right: "limit" }],
 }, { method: "de", settings: { pop_size: 20 }, budget: 500 });
 
+/**
+ * A project with a tensor of 3 axes: the cost of each worker on each task in each shift. The objective reads one
+ * value per worker, and a constraint sums a list that fewer positions take.
+ */
+const TENSOR = () => small({
+  data: [{
+    name: "cost", kind: "tensor", unit: "$", shape: [3, 4, 2],
+    values: Array.from({ length: 24 }, (_, k) => Number((((k * 7) % 11) * 1.35 + (k % 3) * 0.2 + 1).toFixed(2))),
+  }],
+  variables: [
+    { name: "task", type: "integer", shape: [3], lb: 0, ub: 3 },
+    { name: "shift", type: "integer", shape: [3], lb: 0, ub: 1 },
+  ],
+  objective: { sense: "min", source: "sum(cost[w, task[w], shift[w]] for w in range(cost.shape[0])) + len(cost) * 0.5" },
+  constraints: [{ name: "Both shifts of worker 0", left: "ops.sum(cost[0, task[0]])", op: "<=", right: "12", unit: "$" }],
+}, { method: "ga", settings: { pop_size: 20 }, budget: 600 });
+
+test("a tensor is written as a NumPy array reshaped to its shape", () => {
+  const project = TENSOR(), script = exportPython(project, runProject(project));
+  const values = (project.data![0] as { values: number[] }).values.join(", ");
+  assert.ok(script.includes(`# Tensor of 3 by 4 by 2 values cost\ncost = np.array([`), script);
+  assert.ok(script.includes("], dtype=float).reshape(3, 4, 2)  # $\n"), script);
+  assert.ok(script.replace(/\s+/g, " ").includes(values), "every value, in the order of the file");
+});
+
 test("a vector is written as a NumPy array and a number as a NumPy float", () => {
   const script = exportPython(VECTOR_AND_NUMBER(), runProject(VECTOR_AND_NUMBER()));
   assert.ok(script.includes("# Vector w\nw = np.array([2, 0.5, 3], dtype=float)  # kg\n"));
@@ -733,6 +758,14 @@ describe("in Python, with the pinned ypea", { concurrency: 8 }, () => {
 
   test("a vector and a number: the script repeats the app's run", { skip: SKIP }, async () => {
     const project = VECTOR_AND_NUMBER();
+    const result = runProject(project);
+    const { run, report } = await runScript(exportPython(project, result));
+    assertSameRun(run, result);
+    assertSameReport(report, project, result);
+  });
+
+  test("a tensor of 3 axes: the script repeats the app's run", { skip: SKIP }, async () => {
+    const project = TENSOR();
     const result = runProject(project);
     const { run, report } = await runScript(exportPython(project, result));
     assertSameRun(run, result);

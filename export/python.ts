@@ -116,9 +116,9 @@ function list(values: number[], shape: number[] = []): string {
 
 const tuple = (shape: number[]) => `(${shape.map(num).join(", ")}${shape.length === 1 ? "," : ""})`;
 
-/** A data column or matrix as a NumPy float array. */
-function dataLines(name: string, values: number[] | number[][], unit: string | undefined): string[] {
-  const head = `${ident(name)} = np.array([`, tail = `], dtype=float)${note(unit)}`;
+/** A data column or matrix as a NumPy float array. A tensor gives its shape, and its values in NumPy's order are reshaped to it. */
+function dataLines(name: string, values: number[] | number[][], unit: string | undefined, shape?: number[]): string[] {
+  const head = `${ident(name)} = np.array([`, tail = `], dtype=float)${shape ? `.reshape(${shape.map(num).join(", ")})` : ""}${note(unit)}`;
   if (!Array.isArray(values[0])) {
     const one = head + (values as number[]).map(num).join(", ") + tail;
     return one.length <= WIDTH ? [one] : [head, ...wrap((values as number[]).map(num), "    "), tail];
@@ -503,8 +503,9 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
         add(`# Number ${comment(t.name)}`, `${ident(t.name)} = np.float64(${num(t.value)})${note(t.unit)}`);
         return;
       }
-      add(`# ${t.kind === "vector" ? "Vector" : "Table"} ${comment(t.name)}`);
+      add(`# ${t.kind === "vector" ? "Vector" : t.kind === "tensor" ? `Tensor of ${t.shape.map(num).join(" by ")} values` : "Table"} ${comment(t.name)}`);
       if (t.kind === "columns") for (const c of t.columns) add(...dataLines(c.name, c.values, c.unit));
+      else if (t.kind === "tensor") add(...dataLines(t.name, t.values, t.unit, t.shape));
       else add(...dataLines(t.name, t.values, t.unit));
     });
   }

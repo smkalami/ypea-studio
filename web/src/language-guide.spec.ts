@@ -11,7 +11,9 @@ test("every example of the guide is code that the language takes and runs", () =
     if (!section.code) continue;
     const program = compile({
       functions: section.code,
-      data: [{ name: "weight", kind: "float", shape: [n], values: [3, 1, 4, 1, 5] }, { name: "distance", kind: "float", shape: [n, n], values: distance }],
+      data: [{ name: "weight", kind: "float", shape: [n], values: [3, 1, 4, 1, 5] }, { name: "distance", kind: "float", shape: [n, n], values: distance },
+        // a tensor of 2 workers by 3 tasks by 2 shifts
+        { name: "cost", kind: "float", shape: [2, 3, 2], values: [4, 7, 5, 9, 6, 3, 8, 2, 7, 6, 3, 4] }],
       variables: [{ name: "x", kind: "float", shape: [n] }, { name: "take", kind: "int", shape: [n] }, { name: "route", kind: "int", shape: [n] }, { name: "t", kind: "float", shape: [2, 3] }],
       expressions: section.call ? [{ label: section.title, source: section.call }] : [],
       // the example of details is called as Studio calls it, never from an expression

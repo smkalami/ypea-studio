@@ -33,7 +33,7 @@ export interface Token {
 export interface Expr {
   /**
    * num, bool, name, ops (ops.<id> or np.<id>, with `op` the prefix), un, bin, cmp, logic, cond, call, index, list, comp, slice,
-   * and dict: the dictionary that `details` returns, with its values in `xs` and its names in `keys`.
+   * shape (`a.shape[v]`, with `a` a name), and dict: the dictionary that `details` returns, with its values in `xs` and its names in `keys`.
    */
   k: string;
   line: number;
@@ -88,6 +88,8 @@ const MAX_SOURCE = 100_000;
 const MAX_NESTING = 100;
 const MAX_DEPTH = 500;
 const MAX_INDENTS = 40;
+/** The most axes of a tensor of data, as engine/project.ts allows them. */
+export const MAX_AXES = 8;
 /** The longest name of a result of `details`. */
 const MAX_KEY = 80;
 const DICT_ONLY = "Dictionaries and sets, written with { }, are not supported. The one exception is the dictionary that the function details returns, written directly after its return.";
@@ -447,7 +449,11 @@ class Parser {
     for (;;) {
       if (this.is(".")) {
         const dot = this.take();
-        if (!(e.k === "name" && (e.id === "ops" || e.id === "np"))) this.fail("Attributes and methods (a.b) are not supported. The only forms with a dot are ops.<name> and np.<name>.", dot);
+        if (e.k === "name" && e.id !== "ops" && e.id !== "np" && this.word("shape")) {
+          e = this.shape(e);
+          continue;
+        }
+        if (!(e.k === "name" && (e.id === "ops" || e.id === "np"))) this.fail("Attributes and methods (a.b) are not supported. The only forms with a dot are ops.<name>, np.<name> and the size of data along one axis, as in cost.shape[0].", dot);
         const ns = e.id!;
         if (this.tok.t !== "name") this.fail(`Expected a name after "${ns}.", but found ${this.describe()}.`);
         // np.<name> is another spelling of ops.<name>, for the names whose NumPy meaning is the same (check.ts)
@@ -507,8 +513,21 @@ class Parser {
       }
     } while (this.is(",") && this.take());
     this.expect("]", "to close the position");
-    if (xs.length > 2) this.fail("At most two positions are allowed, as in t[i, j].", at);
+    // a list takes one position, a table two and a tensor one for each axis: the generator checks which
+    if (xs.length > MAX_AXES) this.fail(`At most ${MAX_AXES} positions are allowed, one for each axis of a tensor.`, at);
     return this.node("index", at, { a: base, xs }, [base, ...xs]);
+  }
+
+  /** name.shape[k], with k a whole number written out: the size of data along one axis, a plain Python whole number. */
+  private shape(base: Expr): Expr {
+    this.take();
+    if (!this.is("[")) this.fail(`Write .shape with one position, as in ${base.id}.shape[0]. The whole shape (a tuple) is not supported.`);
+    this.take();
+    const minus = this.is("-") ? this.take() : undefined, at = this.tok;
+    if (!(at.t === "num" && at.int)) this.fail(`The position after .shape must be a whole number written out, as in ${base.id}.shape[0].`);
+    this.take();
+    this.expect("]", "to close the position");
+    return this.node("shape", base, { a: base, v: minus ? -at.n : at.n }, [base]);
   }
 
   private atom(): Expr {

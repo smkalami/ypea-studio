@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Data and variables in YPEA Studio: tables, matrices, vectors and numbers, typed or imported from CSV files, names and units, adding a variable, its shape, its limits and the order of variables." />
+    <meta name="description" content="Data and variables in YPEA Studio: tables, matrices, vectors, numbers and tensors, typed or imported from CSV files, names and units, adding a variable, its shape, its limits and the order of variables." />
     %DOCS_HEAD%
   </head>
   <body>
@@ -23,12 +23,13 @@
         </p>
 
         <h3 id="data">Data: Tables, Matrices, Vectors and Numbers</h3>
-        <p>The page "Data" lists the data of the project and offers four kinds:</p>
+        <p>The page "Data" lists the data of the project and offers five kinds:</p>
         <ul>
           <li><strong>A table</strong> ("New Table") has named columns of the same length. Each column becomes a list, and an expression uses it by the name of the column. The knapsack example has such a table, with the columns <code>weight</code> and <code>value</code>.</li>
           <li><strong>A matrix</strong> ("New Matrix") is a grid of numbers without names, such as a table of distances between cities. An expression uses it by the name of the table, and reads one element as <code>distance[i, j]</code>. A distance matrix can also be computed from two columns of positions instead of being typed: choose "Distances between positions" under "Values".</li>
           <li><strong>A vector</strong> ("Add Vector") is one named list of numbers.</li>
           <li><strong>A number</strong> ("Add Number") is one named constant, such as a capacity, with a unit.</li>
+          <li><strong>A tensor</strong> ("Add Tensor") holds a value for every combination of three or more positions, such as a cost for each worker, task and shift. See <a href="#tensors">Tensors</a> below.</li>
         </ul>
         <p>
           Each table has its own page, with its name, the names and units of its columns, and a grid of its values. Select a cell and
@@ -64,6 +65,34 @@
           <strong>Positions start at 0.</strong> The first row of a table is row 0. This matters as soon as a variable picks rows: in
           the route through 30 cities, the cities are numbered 0 to 29, and <code>distance[0, 29]</code> is the distance between the
           first and the last.
+        </p>
+
+        <h3 id="tensors">Tensors: Data of Three or More Axes</h3>
+        <p>
+          A tensor is a block of numbers with up to eight axes. Its shape gives the size of each axis: a cost for each of 3 workers,
+          4 tasks and 2 shifts has the shape 3, 4, 2 and holds 24 values. An expression reads one value with a position for each
+          axis, <code>cost[w, t, s]</code>, and takes a part with fewer positions: <code>cost[w]</code> is the table of tasks by shifts
+          of worker <code>w</code>, and <code>cost[w, t]</code> the list of its two shifts. <code>len(cost)</code> and
+          <code>cost.shape[k]</code> give the size of an axis, and <code>ops.sum</code>, <code>ops.mean</code>, <code>ops.prod</code>,
+          <code>ops.min</code> and <code>ops.max</code> take the whole tensor. Everything else, such as arithmetic or a loop, works on
+          a part, so that the code means the same in Studio and in NumPy.
+        </p>
+        <p>
+          The page of a tensor shows its shape in one field: type the new sizes, separated by commas, and press "Change Shape". A new
+          shape keeps every value whose positions still fit, new values are 0, and Undo takes the change back. The grid shows one table
+          at a time, the last two axes, at the positions chosen on the axes before them. Choose another position to edit another table.
+          The grid keeps the size of the table, so a paste that would make it larger is refused.
+        </p>
+        <figure class="drawing">
+          <img src="./docs-img/data-tensor.png" alt="The page of the tensor cost: the title Tensor of 3 axes, 3 by 4 by 2 values, the fields Tensor name, Unit set to $, and Shape set to 3, 4, 2 with the button Change Shape, and the field Position on axis 0 set to 1, with the note 0 to 2. Below, the line The grid shows cost[1]: axis 1 down the rows and axis 2 across the columns, and a grid of 4 rows and 2 columns in $." />
+          <figcaption>The tensor <code>cost</code> of 3 workers by 4 tasks by 2 shifts, at position 1 on axis 0: the grid shows <code>cost[1]</code>, the table of tasks by shifts of worker 1.</figcaption>
+        </figure>
+        <p>
+          A tensor is read from and saved to a CSV file with one row for each value: its position on every axis, counted from 0, and the
+          value last. "Import a tensor" on the page "Data" reads such a file, with or without a first row of names. The size of each
+          axis is its largest position plus one, and a file that misses a combination of positions, or gives one twice, is refused
+          with the positions named. "Download as CSV" writes the same form, and so does "Project as Folder" on the page "Export and Share". An exported Python script
+          writes the tensor as a NumPy array of its shape, so <code>cost[w, t, s]</code> reads the same value there.
         </p>
 
         <h3 id="add">Adding a Variable</h3>
@@ -140,7 +169,7 @@
 
         <h3 id="learned">What You Learned</h3>
         <ul>
-          <li>Data are tables with named columns, matrices, vectors and numbers. They are typed in a grid, pasted, or imported from CSV files, and every cell is a number.</li>
+          <li>Data are tables with named columns, matrices, vectors, numbers and tensors. They are typed in a grid, pasted, or imported from CSV files, and every cell is a number.</li>
           <li>Units are labels, and positions start at 0.</li>
           <li>"Add Variable" offers the eleven types by their names in ypea, and a variable is one row with a name, a shape or a size, and its limits.</li>
           <li>Expressions use variables and data by their names.</li>

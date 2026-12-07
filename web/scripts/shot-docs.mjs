@@ -195,6 +195,25 @@ try {
   await between("snippets", dialog, dialog.getByText(/^Use it as path_length/), 0);
   await page.keyboard.press("Escape");
 
+  // A tensor of 3 workers by 4 tasks by 2 shifts, its table at worker 1
+  const cost = Array.from({ length: 24 }, (_, k) => Number((((k * 7) % 11) * 1.35 + (k % 3) * 0.2 + 1).toFixed(2)));
+  const shifts = {
+    format: "ypea-studio-project", version: 1, name: "Workers, tasks and shifts",
+    description: "Each of 3 workers takes one task in one shift. The cost of every choice is a tensor of workers by tasks by shifts.",
+    data: [{ name: "cost", kind: "tensor", unit: "$", shape: [3, 4, 2], values: cost }],
+    variables: [{ name: "task", type: "integer", shape: [3], lb: 0, ub: 3 }, { name: "shift", type: "integer", shape: [3], lb: 0, ub: 1 }],
+    objective: { sense: "min", unit: "$", source: "sum(cost[w, task[w], shift[w]] for w in range(len(cost)))" },
+    constraints: [],
+    run: { method: "ga", settings: {}, budget: 2000, seed: 1, name: "GA 1" },
+  };
+  await page.goto(address);
+  await page.locator("#project-file").setInputFiles({ name: "shifts.ypea.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(shifts)) });
+  await page.getByRole("heading", { name: shifts.name, exact: true }).waitFor();
+  await side(/^cost/).click();
+  await page.getByLabel("Position on axis 0").fill("1");
+  await page.getByText("The grid shows cost[1]").waitFor();
+  await between("data-tensor", panel.locator("h3").first(), panel.locator("table").last());
+
   // Vehicle routing: functions, and several routes
   await example("vrp");
   await side(/^Functions/).click();

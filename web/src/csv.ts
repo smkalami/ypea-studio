@@ -2,7 +2,8 @@
 // row, or one matrix from a file without. Throws a message for the user. Also the cells that
 // the data grid edits: a pasted block, a table written as CSV, and changes of its cells.
 
-import type { DataTable } from "../../engine/project.ts";
+import { type DataTable, MAX_AXES, MAX_DATA_VALUES } from "../../engine/project.ts";
+import { positionsOf } from "./tensor.ts";
 
 export const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
 
@@ -54,6 +55,38 @@ export function tableFromCsv(text: string, fileName: string, header: boolean): D
   return { name, kind: "columns", columns: names.map((column, c) => ({ name: column, values: rows.map((row) => row[c]) })) };
 }
 
+/**
+ * A tensor from a CSV file with one row for each value: its position on every axis, counted from 0, and the value last.
+ * A first row of names is skipped. The size of each axis is its largest position plus one, and every position up to it
+ * needs exactly one row. `room` is how many values the data still has room for. Throws a message for the user.
+ */
+export function tensorFromCsv(text: string, fileName: string, room = MAX_DATA_VALUES): DataTable {
+  const top = text.replace(/^﻿/, "").split(/\r\n|\n|\r/, 1)[0];
+  const header = top.split(/[,;\t]/).some((cell) => !NUMBER.test(cell.trim().replace(/^"(.*)"$/, "$1").trim()));
+  const { rows } = readCsv(text, header), first = header ? 2 : 1, axes = rows[0].length - 1;
+  if (axes < 1) throw new Error("A tensor file needs at least two columns: the position on each axis, then the value.");
+  if (axes > MAX_AXES) throw new Error(`This file has ${axes + 1} columns, so ${axes} axes, and a tensor has at most ${MAX_AXES}.`);
+  const shape = new Array<number>(axes).fill(0);
+  rows.forEach((row, r) => row.slice(0, axes).forEach((p, a) => {
+    if (!Number.isInteger(p) || p < 0) throw new Error(`Line ${r + first} of the file, column ${a}: ${p} is not a position. A position is a whole number from 0.`);
+    shape[a] = Math.max(shape[a], p + 1);
+  }));
+  // step by step, so that a huge position never becomes a huge array
+  let size = 1;
+  for (const n of shape) if ((size *= n) > room) throw new Error(`Its largest positions give a tensor of more values than the ${room.toLocaleString("en-US")} that the data still has room for.`);
+  const values = new Array<number>(size), seen = new Uint8Array(size);
+  rows.forEach((row, r) => {
+    let at = 0;
+    for (let a = 0; a < axes; a++) at = at * shape[a] + row[a];
+    if (seen[at]) throw new Error(`Line ${r + first} of the file gives positions ${row.slice(0, axes).join(", ")} a second time. Each position takes one row.`);
+    seen[at] = 1;
+    values[at] = row[axes];
+  });
+  const missing = seen.indexOf(0);
+  if (missing >= 0) throw new Error(`The file has no row for positions ${positionsOf(shape, missing).join(", ")}. Every position up to the largest on each axis needs one row.`);
+  return { name: tidyName(fileName.replace(/\.[^.]*$/, "")), kind: "tensor", shape, values };
+}
+
 /** A block copied from a spreadsheet (tab separated) or CSV text, as rows of numbers. Rows may differ in length. */
 export function readBlock(text: string): number[][] {
   const lines = text.replace(/^\uFEFF/, "").split(/\r\n|\n|\r/);
@@ -75,6 +108,11 @@ export type Grid = Extract<DataTable, { kind: "columns" | "matrix" }>;
 export function tableToCsv(table: DataTable): string {
   if (table.kind === "vector") return [table.name, ...table.values].join("\n") + "\n";
   if (table.kind === "number") return `${table.name}\n${table.value}\n`;
+  if (table.kind === "tensor") {
+    // one row for each value: its position on every axis, then the value, as tensorFromCsv reads it
+    const head = [...table.shape.map((_, a) => `axis_${a}`), table.name].join(",");
+    return [head, ...table.values.map((v, k) => `${positionsOf(table.shape, k).join(",")},${v}`)].join("\n") + "\n";
+  }
   const rows = table.kind === "matrix" ? table.values : [table.columns.map((c) => c.name), ...gridOf(table)];
   return rows.map((row) => row.join(",")).join("\n") + "\n";
 }

@@ -45,7 +45,7 @@ The indicators follow ypea's experiment rule: every objective is turned into min
 
 ## Data
 
-Two kinds of table:
+Five kinds:
 
 ```json
 { "name": "items", "kind": "columns", "columns": [
@@ -55,9 +55,14 @@ Two kinds of table:
 { "name": "cost", "kind": "matrix", "unit": "$", "values": [[12, 30], [25, 14]] }
 { "name": "demand", "kind": "vector", "unit": "t", "values": [12, 30, 25] }
 { "name": "rate", "kind": "number", "unit": "1/year", "value": 0.05 }
+{ "name": "cost", "kind": "tensor", "unit": "$", "shape": [2, 3, 2], "values": [4, 7, 5, 9, 6, 3, 8, 2, 7, 6, 3, 4] }
 ```
 
 A vector is one named list of numbers, with at least one value. A number is one named constant. Both may have a `unit`. A vector is used by its name like a column (`demand[i]`, `len(demand)`, `sum(demand * x)`). A number is used by its name as a single decimal number (`rate * sum(x)`), so it cannot be a position or an argument of `range`. Every name of a table, column, vector, number and variable is different from all the others. A number counts as one data value toward the limit of 200,000.
+
+A tensor is an array of 1 to 8 axes. `shape` gives the size of each axis, each a whole number of at least 1, and `values` holds every value in NumPy's order (row-major: the last axis changes fastest), so `cost[w, t, s]` is `values[(w * 3 + t) * 2 + s]` in the example. The count of `values` must be the product of `shape`, and that product counts toward the limit of 200,000. An expression uses it by its name with one position for each axis (`cost[w, t, s]`), or with fewer to take a table or a list (`cost[w]`), as `spec/language.md` (section 4) says. A tensor of one or two axes is used like a vector or a matrix. The app edits a tensor one table of its last two axes at a time, and reads and writes it as a CSV file with one row for each value: the positions of its axes, from 0, then the value. An exported script writes it as `np.array([...], dtype=float).reshape(2, 3, 2)`.
+
+The tensor came without a new version of the format: it is a new kind, a file without one reads as before, and no field of an existing file changes its meaning. An engine from before it refuses a file that has one, with the message that names the kinds it knows.
 
 Columns of one table have the same length, and an expression uses a column by its own name (`weight`). A matrix is used by the table name (`cost[i, j]`). A project may hold up to 200,000 data values.
 

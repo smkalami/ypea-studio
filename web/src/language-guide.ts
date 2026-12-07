@@ -49,6 +49,17 @@ export const GUIDE: GuideSection[] = [
     call: "parts(x, t)",
   },
   {
+    title: "Tensors: data of three or more axes",
+    points: [
+      "A tensor holds a value for every combination of its positions, such as a cost for each worker, task and shift. cost[w, t, s] is one value, with one position for each axis.",
+      "Fewer positions take a part: cost[w] is a table and cost[w, t] a list, which work like any table and list.",
+      "len(cost) is the size of the first axis, and cost.shape[k] the size of axis k. ops.sum, ops.mean, ops.prod, ops.min and ops.max take the whole tensor.",
+      "Anything else, such as cost * 2 or a loop over cost, works on a part, not on the whole tensor.",
+    ],
+    code: "def assigned_cost(task, shift):\n    # cost is a tensor of workers by tasks by shifts\n    total = 0.0\n    for w in range(len(cost)):\n        total += cost[w, task[w], shift[w]]\n    return total + ops.min(cost[0]) * cost.shape[2]\n",
+    call: "assigned_cost(take, take)",
+  },
+  {
     title: "Conditions",
     points: [
       "if, elif and else, with and, or, not, and chains such as 0 <= v < 10.",

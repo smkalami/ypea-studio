@@ -142,7 +142,7 @@ export function locate(message: string, json: unknown): string {
     return i < 0 ? "variables" : m[2] ? `variable.${i}.${m[2]}` : `variable.${i}`;
   }
   if ((m = message.match(/column "(.*?)":/))) return claims.find(([name, where]) => name === m![1] && where.includes("column"))?.[1] ?? "data";
-  if ((m = message.match(/table "(.*?)":/))) return indexOf(tables, m[1]) < 0 ? "data" : `data.${indexOf(tables, m[1])}`;
+  if ((m = message.match(/(?:table|vector|number|tensor) "(.*?)":/))) return indexOf(tables, m[1]) < 0 ? "data" : `data.${indexOf(tables, m[1])}`;
   if (/data table|"data"|the data is too large/.test(message)) return "data";
   if (/"variables"/.test(message)) return "variables";
   if ((m = message.match(/constraint "(.*?)":/))) return indexOf(list(p.constraints), m[1]) < 0 ? "constraints" : `constraint.${indexOf(list(p.constraints), m[1])}`;

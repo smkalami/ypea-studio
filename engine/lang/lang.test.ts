@@ -12,7 +12,7 @@ const spec = read("../../spec/language/cases.json");
 
 // cases.json does not say which names are data and which are variables. Functions read these
 // directly, so they must be data. Everything else is a variable.
-const DATA = new Set(["voltage", "pressure", "w", "distance", "weight", "rate", "nil"]);
+const DATA = new Set(["voltage", "pressure", "w", "distance", "weight", "rate", "nil", "c3", "c4", "big"]);
 // "assignment to a data name" needs x to be data, while "function sees no variables" needs it
 // to be a variable. So this one reject runs with every name as data.
 const ALL_DATA = new Set(["assignment to a data name", "element of data assigned"]);
@@ -26,9 +26,11 @@ function inputs(envName: string, allData = false) {
       solution[name] = value.map((g: number[]) => Int32Array.from(g));
       continue;
     }
-    const shape = !Array.isArray(value) ? [] : Array.isArray(value[0]) ? [value.length, value[0].length] : [value.length];
+    const shape: number[] = [];
+    for (let v = value; Array.isArray(v); v = v[0]) shape.push(v.length);
     if (allData || DATA.has(name)) {
-      data.push({ name, kind, shape, values: value });
+      // a tensor of 3 or more axes gives all its values in one list, in NumPy's order
+      data.push({ name, kind, shape, values: shape.length > 2 ? value.flat(Infinity) : value });
     } else {
       variables.push({ name, kind, shape });
       solution[name] = (kind === "int" ? Int32Array : Float64Array).from([value].flat(2));

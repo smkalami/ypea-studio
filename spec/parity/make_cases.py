@@ -470,6 +470,8 @@ def data_scope(project):
     for table in project.get("data", []):
         if table["kind"] in ("matrix", "vector"):
             scope[table["name"]] = np.array(table["values"], dtype=float)
+        elif table["kind"] == "tensor":
+            scope[table["name"]] = np.array(table["values"], dtype=float).reshape(table["shape"])
         elif table["kind"] == "number":
             scope[table["name"]] = float(table["value"])  # a Python float, as the exported script writes it
         else:

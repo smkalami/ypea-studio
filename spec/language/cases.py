@@ -1273,3 +1273,129 @@ def _snippets():
 
 
 CASES += [(f"snippet {s['id']}", "snippets", s["call"], {"functions": s["code"]}) for s in _snippets()]
+
+# ---- tensors: data of three or more axes (section 4 of spec/language.md) ----
+# c3 and c4 are data in the basic environment, so that the rejects see them. big has values of
+# very different sizes, so that NumPy's sum in pairs shows if the app added in another order.
+ENVS["basic"]["c3"] = F([[[k * 1.25 + j * 10.5 - i * 100.75 for k in range(4)] for j in range(3)] for i in range(2)])
+ENVS["basic"]["c4"] = F([[[[0.5 * l - 3.25 * k + 7.0 * j + 20.0 * i for l in range(2)] for k in range(3)] for j in range(2)] for i in range(2)])
+ENVS["tensor"] = {
+    "big": F([[[((i * 37 + j * 11 + k * 7) % 19 - 9) * 10.0 ** ((i + j + k) % 7 - 3) + 0.1 * k for k in range(10)]
+               for j in range(8)] for i in range(4)]),
+    "x": F([1.5, -2.0, 3.25, 0.5, -0.75, 2.0, 1.0, -1.5, 0.25, 4.0]),
+    "pick": I([3, 7, 9]),
+}
+
+CASES += [
+    # one value: a position for each axis, negative ones counted from the end
+    ("tensor element", "basic", "c3[1, 2, 3]", {}),
+    ("tensor element from the end", "basic", "c3[-1, -2, -3]", {}),
+    ("tensor element at computed positions", "basic", "c3[k - 2, n[0] - 1, k]", {}),
+    ("tensor of four axes element", "basic", "c4[1, 0, 2, 1]", {}),
+    ("tensor element of a variable's position", "tensor", "big[pick[0], pick[1], pick[2]]", {}),
+    # fewer positions: a table or a list, as NumPy gives them
+    ("tensor table part", "basic", "c3[1]", {}),
+    ("tensor list part", "basic", "c3[0, 2]", {}),
+    ("tensor of four axes table part", "basic", "c4[1, 0]", {}),
+    ("tensor of four axes list part", "basic", "c4[0, 1, 2]", {}),
+    ("tensor table part with a table", "basic", "c3[1] + t", {}),
+    ("tensor list part times a list", "basic", "sum(c3[0, 1] * x)", {}),
+    ("tensor table part summed down its columns", "basic", "ops.sum(c3[1], axis=0)", {}),
+    ("tensor table part row", "basic", "c3[1][2]", {}),
+    ("tensor list part in a comprehension", "basic", "sum(v * 2 for v in c3[1, 1])", {}),
+    # sizes
+    ("len of a tensor", "basic", "len(c3)", {}),
+    ("len of a tensor part", "basic", "len(c4[0, 1]) + len(c4[0, 0, 2])", {}),
+    ("shape of a tensor", "basic", "c3.shape[0] + c3.shape[1] * 10 + c3.shape[2] * 100 + c3.shape[-1] * 1000", {}),
+    ("shape of a list and a table of data", "long", "distance.shape[1] * 100 + w.shape[0] + distance.shape[-2]", {}),
+    ("shape is a plain whole number", "basic", "(c3.shape[0] - 3) ** -1", {}),
+    ("shape as a range", "basic", "sum(c3[0, j, j] for j in range(c3.shape[1]))", {}),
+    # the reductions of ops over all values
+    ("ops.sum of a tensor", "basic", "ops.sum(c3)", {}),
+    ("ops.mean of a tensor", "basic", "ops.mean(c4)", {}),
+    ("ops.prod of a tensor", "basic", "ops.prod(c4[0, 1]) + ops.prod(c3)", {}),
+    ("ops.min and ops.max of a tensor", "basic", "ops.min(c3) * 1000 + ops.max(c4)", {}),
+    ("np.sum of a tensor", "basic", "np.sum(c3) + np.max(c4)", {}),
+    ("ops.sum of a large tensor adds in pairs", "tensor", "ops.sum(big)", {}),
+    ("ops.mean of a large tensor adds in pairs", "tensor", "ops.mean(big)", {}),
+    ("ops.sum of a part of a large tensor", "tensor", "ops.sum(big[2]) + ops.sum(big[1, 3] * x)", {}),
+    # in functions, which read data by its name
+    ("tensor in a function", "basic", "f(1)", {"functions": "def f(i):\n    return c3[i, i, i] + len(c3)\n"}),
+    ("tensor in loops", "basic", "total()", {"functions": (
+        "def total():\n"
+        "    s = 0.0\n"
+        "    for i in range(len(c3)):\n"
+        "        for j in range(c3.shape[1]):\n"
+        "            s += c3[i, j, j]\n"
+        "    return s\n"
+    )}),
+    ("tensor part copied and changed", "basic", "copy_part()", {"functions": (
+        "def copy_part():\n"
+        "    m = c3[0] * 1\n"
+        "    m[0, 0] = 5\n"
+        "    return ops.sum(m) + c3[0, 0, 0]\n"
+    )}),
+    ("tensor part passed to a function", "basic", "h(c3[1], 2)", {"functions": "def h(m, i):\n    return m[i, i] + len(m)\n"}),
+    # positions out of range are errors on both sides
+    ("tensor first position out of range", "basic", "c3[2, 0, 0]", {"error": True}),
+    ("tensor middle position out of range", "basic", "c3[0, 3]", {"error": True}),
+    ("tensor last position out of range from the end", "basic", "c3[0, 0, -5]", {"error": True}),
+]
+
+_CALL_F = '\n\ndef details(x):\n    return {"a": f()}\n'
+
+REJECTS += [
+    # a tensor is only read through its positions, len, .shape and five reductions of ops
+    ("tensor by itself", "expression", "c3", 1),
+    ("tensor in arithmetic", "expression", "(1 +\nc3 * 2)", 2),
+    ("tensor in a comparison", "expression", "c3 > 1", 1),
+    ("tensor mixed with a table", "expression", "c3 + t", 1),
+    ("built-in sum of a tensor", "expression", "sum(c3)", 1),
+    ("abs of a tensor", "expression", "abs(c3)", 1),
+    ("min of a tensor", "expression", "min(c3)", 1),
+    ("tensor in ops element by element", "expression", "ops.sqrt(c3)", 1),
+    ("tensor in ops.dot", "expression", "ops.dot(c3, x)", 1),
+    ("tensor in ops.where", "expression", "ops.where(x > 1, c3, 0)", 1),
+    ("tensor with axis", "expression", "ops.sum(c3, axis=0)", 1),
+    ("tensor as the second argument of a reduction", "expression", "ops.minimum(x, c3)", 1),
+    ("tensor in a conditional expression", "expression", "c3 if s > 1 else c3", 1),
+    # in functions: details calls f, so that f is translated (a function nobody calls is only checked by name)
+    ("tensor in a loop", "functions", "def f():\n    s = 0\n    for m in c3:\n        s += 1\n    return s" + _CALL_F, 3),
+    ("tensor kept in a name", "functions", "def f():\n    a = c3\n    return a[0, 0, 0]" + _CALL_F, 2),
+    ("tensor as an argument", "functions", "def first(a):\n    return a[0, 0, 0]\n\ndef f():\n    return first(c3)" + _CALL_F, 5),
+    ("tensor returned", "functions", "def f():\n    return c3" + _CALL_F, 2),
+    ("tensor part of three axes", "expression", "c4[0]", 1),
+    # positions: one single whole number for each axis at most
+    ("too many positions on a tensor", "expression", "c3[0, 0, 0, 0]", 1),
+    ("slice of a tensor", "expression", "c3[0:1]", 1),
+    ("slice in a position of a tensor", "expression", "c3[0, 1:2, 0]", 1),
+    ("list of positions on a tensor", "expression", "c3[n, 0, 0]", 1),
+    ("range of positions on a tensor", "expression", "c3[0, range(2), 0]", 1),
+    ("decimal position of a tensor", "expression", "c3[0, 0, s]", 1),
+    ("written decimal position of a tensor", "expression", "c3[0, 1.0, 0]", 1),
+    ("truth value position of a tensor", "expression", "c3[True, 0, 0]", 1),
+    ("three positions on a table", "expression", "t[0, 0, 0]", 1),
+    ("three positions on a list", "expression", "x[0, 0, 0]", 1),
+    ("nine positions", "expression", "c4[0, 0, 0, 0, 0, 0, 0, 0, 0]", 1),
+    # data is never changed
+    ("assignment into a tensor", "functions", "def f():\n    c3[0, 0, 0] = 1\n    return 0\n", 2),
+    ("assignment into a part of a tensor", "functions", "def f():\n    m = c3[0]\n    m[0, 0] = 1\n    return 0" + _CALL_F, 3),
+    ("short assignment into a tensor", "functions", "def f():\n    c3[0, 0, 0] += 1\n    return 0\n", 2),
+    # .shape: on the name of data, with one position written out
+    ("shape by itself", "expression", "c3.shape", 1),
+    ("shape called", "expression", "c3.shape()", 1),
+    ("shape attribute chain", "expression", "c3.shape.x", 1),
+    ("shape position then attribute", "expression", "c3.shape[0].real", 1),
+    ("shape sliced", "expression", "c3.shape[0:2]", 1),
+    ("shape at a computed position", "expression", "c3.shape[k]", 1),
+    ("shape at a decimal position", "expression", "c3.shape[1.0]", 1),
+    ("shape out of range", "expression", "c3.shape[3]", 1),
+    ("shape out of range from the end", "expression", "c3.shape[-4]", 1),
+    ("shape of a variable", "expression", "x.shape[0]", 1),
+    ("shape of an argument", "functions", "def f(a):\n    return a.shape[0]\n", 2),
+    ("shape assigned", "functions", "def f():\n    c3.shape[0] = 1\n    return 0\n", 2),
+    ("size of a tensor", "expression", "c3.size", 1),
+    ("transpose of a tensor", "expression", "c3.T", 1),
+    ("class of a tensor", "expression", "c3.__class__", 1),
+    ("shape of ops", "expression", "ops.shape[0]", 1),
+]

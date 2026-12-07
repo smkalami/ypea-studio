@@ -554,7 +554,42 @@ test("a vector and a number are data: used by name in code, and checked in the f
   bad([{ name: "t", kind: "columns", columns: [{ name: "r", values: [1] }] }, { name: "r", kind: "number", value: 1 }], /"r" is used twice/);
   bad([{ name: "x", kind: "vector", values: [1] }], /"x" is used twice/);
   bad([{ name: "sum", kind: "number", value: 1 }], /is reserved/);
-  bad([{ name: "t", kind: "tensor", values: [1] }], /"kind" must be "columns", "matrix", "vector" or "number"/);
+  bad([{ name: "t", kind: "cube", values: [1] }], /"kind" must be "columns", "matrix", "vector", "number" or "tensor"/);
+});
+
+test("a tensor is data of any number of axes: checked in the file, and read by position in code", () => {
+  const project = (data: unknown[], source = "sum(x)") => parseProject({
+    format: "ypea-studio-project", version: 1, name: "Tensor",
+    data,
+    variables: [{ name: "x", type: "integer", shape: [3], lb: 0, ub: 1 }],
+    objective: { sense: "min", source },
+    run: { method: "random", settings: {}, budget: 50, seed: 1 },
+  });
+  // c[w, t, s] = 100 w + 10 t + s, in NumPy's order: the last axis changes fastest
+  const values = Array.from({ length: 2 * 3 * 4 }, (_, k) => 100 * Math.floor(k / 12) + 10 * Math.floor(k / 4) % 30 + (k % 4));
+  const cost = { name: "c", kind: "tensor", unit: "$", shape: [2, 3, 4], values };
+  const p = project([cost], "c[1, 2, 3] + c[x[0], x[1], x[2]] + len(c) + c.shape[-1] + sum(c[1, 0]) + ops.sum(c[0]) + ops.max(c)");
+  assert.deepEqual(p.data![0], cost);
+  // 123 + 0 + 2 + 4 + (100 + 101 + 102 + 103) + (0 + ... + 23 of the first worker) + 123
+  const first = values.slice(0, 12).reduce((a, b) => a + b, 0);
+  assert.equal(testCandidate(p, { x: [0, 0, 0] }).objective, 123 + 0 + 2 + 4 + 406 + first + 123);
+  assert.equal(testCandidate(p, { x: [1, 1, 1] }).objective, 123 + 111 + 2 + 4 + 406 + first + 123);
+  // one axis and two axes are a list and a table, as in NumPy
+  assert.equal(testCandidate(project([{ name: "v", kind: "tensor", shape: [3], values: [1, 2, 3] }, { name: "m", kind: "tensor", shape: [2, 2], values: [1, 2, 3, 4] }], "sum(v * x) + m[1, 0] + sum(m[0])"), { x: [1, 1, 0] }).objective, 3 + 3 + 3);
+  // a tensor is read only through its positions, len, .shape and the reductions of ops
+  assert.throws(() => buildProblem(project([cost], "c * 2")), /A tensor can only be used with positions/);
+  assert.throws(() => buildProblem(project([cost], "c[0, 0, 0, 0]")), /at most 3 positions/);
+
+  const bad = (data: unknown[], message: RegExp) => assert.throws(() => project(data), message);
+  bad([{ ...cost, shape: [] }], /tensor "c": "shape" must be a list of 1 to 8 whole numbers/);
+  bad([{ ...cost, shape: [2, 0, 4] }], /"shape" must be a list/);
+  bad([{ ...cost, shape: [2, 1.5, 4] }], /"shape" must be a list/);
+  bad([{ ...cost, shape: [1, 1, 1, 1, 1, 1, 1, 1, 1], values: [1] }], /"shape" must be a list of 1 to 8/);
+  bad([{ ...cost, shape: [1000, 1000, 1000], values: [] }], /the data is too large/);
+  bad([{ ...cost, values: values.slice(1) }], /tensor "c": its shape 2 by 3 by 4 needs 24 values, but "values" has 23/);
+  bad([{ ...cost, values: [...values.slice(1), NaN] }], /tensor "c": "values" must be a list of numbers/);
+  bad([{ ...cost, unit: 3 }], /tensor "c":/);
+  bad([cost, { name: "c", kind: "number", value: 1 }], /"c" is used twice/);
 });
 
 test("the population keeps both sides of every constraint, so the app can say each breach in its unit", () => {

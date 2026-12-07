@@ -226,6 +226,16 @@ function dataTable(t: DataTable): Markup {
 <tbody>${t.values.slice(0, shown).map((v, i) => html`<tr><th scope="row" class="num">${i}</th><td class="num">${show(v)}</td></tr>`)}</tbody>
 </table>`;
   }
+  if (t.kind === "tensor") {
+    // one row for each value, with the position on every axis, as the tensor's CSV file has it
+    const shown = Math.min(t.values.length, DATA_ROWS);
+    const at = (k: number) => t.shape.map((_, a) => Math.floor(k / t.shape.slice(a + 1).reduce((p, n) => p * n, 1)) % t.shape[a]);
+    return html`<table>
+<caption><code>${t.name}</code>: a tensor of ${t.shape.map(count).join(" by ")} values${t.unit && `, in ${t.unit}`}, one row for each value. ${shown < t.values.length ? `The first ${shown} of ${count(t.values.length)} are shown.` : "All of it is shown."}</caption>
+<thead><tr>${t.shape.map((_, a) => html`<th scope="col" class="num">Axis ${a}</th>`)}<th scope="col" class="num"><code>${t.name}</code></th></tr></thead>
+<tbody>${t.values.slice(0, shown).map((v, k) => html`<tr>${at(k).map((i) => html`<td class="num">${i}</td>`)}<td class="num">${show(v)}</td></tr>`)}</tbody>
+</table>`;
+  }
   if (t.kind === "columns") {
     const rows = t.columns[0]?.values.length ?? 0, columns = t.columns.slice(0, DATA_COLUMNS), shown = Math.min(rows, DATA_ROWS);
     return html`<table>

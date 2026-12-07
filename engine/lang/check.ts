@@ -258,6 +258,15 @@ class Checker {
         this.expr(e.a!);
         e.xs!.forEach((x) => this.expr(x));
         return;
+      case "shape": {
+        // only data is an array of NumPy in every script: a variable, a local name or an argument may be something else
+        const id = e.a!.id!;
+        if (this.bound.includes(id) || this.scope?.has(id) || (this.scope && this.assigned.has(id)) || !this.data.has(id)) {
+          this.expr(e.a!);
+          this.fail(`.shape works on the name of data only, as in cost.shape[0]. For "${id}", use len(${id}).`, e);
+        }
+        return;
+      }
       case "call":
         return this.call(e);
       case "cmp":

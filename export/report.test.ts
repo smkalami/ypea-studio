@@ -145,6 +145,21 @@ test("a vector and a number are listed with the data", () => {
   assert.ok(page.includes("<p>Number <code>rate</code>: 0.25 1/year.</p>"));
 });
 
+test("a tensor is listed with the data, one row for each value with its positions", () => {
+  const project = parseProject({
+    format: "ypea-studio-project", version: 1, name: "Tensor",
+    data: [{ name: "c", kind: "tensor", unit: "$", shape: [2, 3, 2], values: [0, 1, 10, 11, 20, 21, 100, 101, 110, 111, 120, 121] }],
+    variables: [{ name: "x", type: "integer", shape: [3], lb: 0, ub: 1 }],
+    objective: { sense: "min", source: "c[x[0], x[1], x[2]]" },
+    run: { method: "random", settings: {}, budget: 50, seed: 1 },
+  });
+  const page = reportHtml({ project, result: runProject(project) });
+  assert.ok(page.includes("<code>c</code>: a tensor of 2 by 3 by 2 values, in $, one row for each value. All of it is shown."));
+  assert.ok(page.includes('<th scope="col" class="num">Axis 2</th>'));
+  // the value at positions 1, 2, 1 is the last one
+  assert.ok(page.includes('<tr><td class="num">1</td><td class="num">2</td><td class="num">1</td><td class="num">121</td></tr>'), page);
+});
+
 test("the baseline and the reference are told apart, and a percent appears only when it means something", () => {
   const project = quick(example("linefit.json")), run = runProject(project);
   // hand-set values, so that the wording is checked and not the tuning of an example

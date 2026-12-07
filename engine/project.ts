@@ -4,6 +4,7 @@
 import { cecDimensions, cecFunction, cecFunctions, cecName, isSuite, type Suite } from "./cec.ts";
 import type { Op } from "./constraints.ts";
 import { compile, dataInputs, type InputSpec, LanguageError, type Plain, RuntimeError } from "./lang/index.ts";
+import { MAX_AXES } from "./lang/parse.ts";
 import type { Settings } from "./methods/common.ts";
 import { METHODS, renameSettings, searchSpace } from "./methods/index.ts";
 import { fromPlain, makeVariable, toPlain, type Value, type Variable, type VariableSpec } from "./variables.ts";
@@ -13,13 +14,17 @@ export const FORMAT_VERSION = 1;
 
 /**
  * A table of named columns of equal length, one matrix, one vector (a list of numbers, used like a
- * column) or one number. Names are usable in expressions.
+ * column), one number, or one tensor (an array of any number of axes, its values in NumPy's
+ * row-major order). Names are usable in expressions.
  */
 export type DataTable =
   | { name: string; kind: "columns"; columns: { name: string; unit?: string; values: number[] }[] }
   | { name: string; kind: "matrix"; unit?: string; values: number[][] }
   | { name: string; kind: "vector"; unit?: string; values: number[] }
-  | { name: string; kind: "number"; unit?: string; value: number };
+  | { name: string; kind: "number"; unit?: string; value: number }
+  | { name: string; kind: "tensor"; unit?: string; shape: number[]; values: number[] };
+
+export { MAX_AXES };
 
 export interface Constraint {
   name: string;
@@ -258,8 +263,20 @@ export function parseProject(json: unknown): Project {
       if (!isFinite(t.value)) fail(`number "${t.name}": "value" must be a number`);
       scalars.add(t.name);
       dataValues += 1;
+    } else if (t.kind === "tensor") {
+      optionalText(t, "unit", `tensor "${t.name}":`);
+      const shape = t.shape;
+      if (!Array.isArray(shape) || shape.length === 0 || shape.length > MAX_AXES || !shape.every((n: unknown) => isCount(n, 1))) {
+        fail(`tensor "${t.name}": "shape" must be a list of 1 to ${MAX_AXES} whole numbers, each at least 1`);
+      }
+      // the product is checked step by step, so that a huge shape never becomes a huge number
+      let size = 1;
+      for (const n of shape) if ((size *= n) > MAX_DATA_VALUES) fail(`the data is too large (the limit is ${MAX_DATA_VALUES} values)`);
+      if (!Array.isArray(t.values) || !t.values.every(isFinite)) fail(`tensor "${t.name}": "values" must be a list of numbers`);
+      if (t.values.length !== size) fail(`tensor "${t.name}": its shape ${shape.join(" by ")} needs ${size} values, but "values" has ${t.values.length}`);
+      dataValues += size;
     } else {
-      fail(`table "${t.name}": "kind" must be "columns", "matrix", "vector" or "number"`);
+      fail(`table "${t.name}": "kind" must be "columns", "matrix", "vector", "number" or "tensor"`);
     }
     if (dataValues > MAX_DATA_VALUES) fail(`the data is too large (the limit is ${MAX_DATA_VALUES} values)`);
   }

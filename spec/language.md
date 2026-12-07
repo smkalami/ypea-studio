@@ -25,6 +25,7 @@ Real Python is the judge. `spec/language/cases.py` lists expressions with their 
 | Truth value | Comparisons, `True`, `False`, `not`, `and`, `or` | `boolean` | `bool` |
 | List (1-D) | Variables, data columns, slices, `ops` | Typed array | 1-D NumPy array |
 | Table (2-D) | Matrix data, table variables | Typed array with rows and columns | 2-D NumPy array |
+| Tensor (3 or more axes) | Tensor data only | One typed array, its sizes written into the code | NumPy array of that shape |
 | Groups | A `partition` variable | Array of integer lists | Python list of 1-D integer arrays |
 | Range | `range(...)` | Loop bounds | `range` |
 
@@ -50,7 +51,7 @@ There are no strings, dictionaries, tuples or sets, with one exception: the dict
 
 A list keeps its kind. NumPy would cut a decimal number to fit a list of whole numbers, and turn any number into a truth value for a list of truth values, without saying so. Both are refused when the project is translated. A whole number or a truth value can go into a list of decimal numbers.
 
-Not supported, and rejected with a clear message and the line number: `class`, `import`, `lambda`, default and keyword parameters, `*args`, decorators, `global`, assignment to a slice or to several elements at once (`a[i:j] = v`, `a[idx] = v`, `t[i] = row`), strings and dictionaries (outside the return of `details`), tuples, sets, attribute access other than `ops.<name>` and `np.<name>`, method calls (so no `a.append(v)`), `else` after a loop, and `try`.
+Not supported, and rejected with a clear message and the line number: `class`, `import`, `lambda`, default and keyword parameters, `*args`, decorators, `global`, assignment to a slice or to several elements at once (`a[i:j] = v`, `a[idx] = v`, `t[i] = row`), strings and dictionaries (outside the return of `details`), tuples, sets, attribute access other than `ops.<name>`, `np.<name>` and `name.shape[k]` of data, method calls (so no `a.append(v)`), `else` after a loop, and `try`.
 
 Indentation uses spaces. A tab in indentation is rejected.
 
@@ -88,8 +89,21 @@ Indentation uses spaces. A tab in indentation is rejected.
 | `t[i, j]` | One element of a table. |
 | `t[rows, cols]` | Paired positions: element `k` of the result is `t[rows[k], cols[k]]`. One of the two may be a single number. |
 | `g[i]` | Group `i` of a partition. |
+| `c[i, j, k]` | One element of a tensor: one position for each axis. |
+| `c[i]`, `c[i, j]` | A part of a tensor with fewer positions: a table when two axes are left, a list when one is left. It shares the tensor's memory, as in NumPy. |
+| `d.shape[k]` | The size of data `d` along axis `k`, a whole number written out (negative counts from the end). |
 
 A position that is out of range is an error on both sides. It stops the run with a message that names the field and the line. A position that is or may be a decimal number is refused when the project is translated.
+
+**Tensors.** Data may have any number of axes from 1 to 8. A tensor of one axis is a list and one of two axes is a table, as in NumPy. A tensor of 3 or more axes is read only through these forms:
+
+- positions, each a single whole number: one for each axis gives a number, and one or two fewer give a table or a list (the part of 3 or more axes that fewer positions would give is refused),
+- `len(c)`, the size of its first axis, and `c.shape[k]`,
+- `ops.sum(c)`, `ops.mean(c)`, `ops.prod(c)`, `ops.min(c)` and `ops.max(c)` (and the same names under `np`), over all its values, without `axis=`.
+
+Anything else is refused when the project is translated: the tensor by itself, arithmetic and comparisons with it, `sum`, `min`, `max` and `abs` of it, other `ops` functions, a slice, lists or ranges of positions, `for` over it, keeping it under another name, passing it to a function and returning it. A part taken with positions is an ordinary list or table, so everything above works on it. Data is never changed, and neither is a part of a tensor, unless it is copied first (`m = c[i] * 1`).
+
+`name.shape[k]` works on the name of data only (a column, a vector, a matrix or a tensor), because data is a NumPy array in every exported script, and a variable, an argument or a local name may not be. `k` is a whole number written out, within the axes of the data. The whole shape, a tuple in Python, is not offered.
 
 **Conditional expressions.** `a if condition else b` gives `a` when the condition holds and `b` otherwise. Only the chosen side is computed. The condition must be a single number or truth value, and both sides must be the same kind of value (two numbers, two lists, or two tables).
 
@@ -116,7 +130,7 @@ These six keep their Python meaning. Nothing else from Python's built-ins is ava
 | `sum(a)` | Adds the elements of a list **in index order**. This is what Python's `sum` does on a NumPy array, and it is exact on both sides. On a table it adds the rows and gives a list. |
 | `min(a)`, `max(a)` | Smallest and largest element of a list. With two or more numbers, `min(a, b, ...)`. |
 | `abs(x)` | Absolute value of a number, or of every element. |
-| `len(a)` | Number of elements of a list, rows of a table, or groups. |
+| `len(a)` | Number of elements of a list, rows of a table, groups, or the size of the first axis of a tensor. |
 | `range(n)`, `range(a, b)`, `range(a, b, step)` | Whole numbers, for `for` loops and as positions (`t[range(n), idx]`). |
 
 ## 6. The `ops` namespace
@@ -145,7 +159,7 @@ Array operations live in `ops`. Each name means what the NumPy function of the s
 
 ## 8. Choices that are stricter than Python
 
-Where Python gives a value but the meaning is doubtful or differs between Python and NumPy, the app refuses the text. `spec/language/cases.py` lists every such form under REJECTS. The main ones: a truth list as a position (`x[x > 1]`), slices and gathers on tables, `ops` functions on a `range`, the short assignment forms on lists, a comprehension kept as a value, a change to a list that the code did not make itself, one-line `if` and `def`, and number forms such as `0x10` and `1_000`.
+Where Python gives a value but the meaning is doubtful or differs between Python and NumPy, the app refuses the text. `spec/language/cases.py` lists every such form under REJECTS. The main ones: a truth list as a position (`x[x > 1]`), slices and gathers on tables, `ops` functions on a `range`, the short assignment forms on lists, a comprehension kept as a value, a change to a list that the code did not make itself, a tensor used other than through its positions (section 4), one-line `if` and `def`, and number forms such as `0x10` and `1_000`.
 
 Data columns and matrices count as decimal numbers, as a CSV reader would give them, so a data column cannot be a position. This is provisional: a project may later mark a column as whole numbers.
 

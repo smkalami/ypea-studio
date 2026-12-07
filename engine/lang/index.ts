@@ -11,12 +11,12 @@
 import type { DataTable, Solution } from "../project.ts";
 import { checkFunctions } from "./check.ts";
 import { Generator, type Input, type Ty } from "./generate.ts";
-import { LanguageError, parseExpression, parseFunctions } from "./parse.ts";
+import { LanguageError, MAX_AXES, parseExpression, parseFunctions } from "./parse.ts";
 import { runtime, RuntimeError, type Table } from "./runtime.ts";
 
 export { LanguageError, RuntimeError };
 
-/** A named input. `shape` is [] for one number, [n] for a list and [rows, columns] for a table. Groups have [k]. */
+/** A named input. `shape` is [] for one number, [n] for a list and [rows, columns] for a table. Groups have [k]. Data may have 3 or more axes (a tensor). */
 export interface InputSpec {
   name: string;
   /** Decimal numbers, whole numbers, or the groups of a partition (variables only). */
@@ -24,7 +24,7 @@ export interface InputSpec {
   shape: number[];
 }
 
-/** A data value: a number, a list, or the rows of a table. */
+/** A data value: a number, a list, the rows of a table, or for 3 or more axes every value in one list, in NumPy's order (row-major). */
 export interface DataSpec extends InputSpec {
   kind: "float" | "int";
   values: number | number[] | number[][];
@@ -95,6 +95,12 @@ export function dataInputs(tables: DataTable[] = []): DataSpec[] {
     if (t.kind === "matrix") return [{ name: t.name, kind: "float", shape: [t.values.length, t.values[0]?.length ?? 0], values: t.values }];
     if (t.kind === "vector") return [{ name: t.name, kind: "float", shape: [t.values.length], values: t.values }];
     if (t.kind === "number") return [{ name: t.name, kind: "float", shape: [], values: t.value }];
+    // a tensor of one or two axes is a list or a table, as it is in NumPy
+    if (t.kind === "tensor") {
+      const [rows, columns] = t.shape;
+      const values = t.shape.length === 2 ? Array.from({ length: rows }, (_, r) => t.values.slice(r * columns, (r + 1) * columns)) : t.values;
+      return [{ name: t.name, kind: "float", shape: t.shape, values }];
+    }
     return t.columns.map((c) => ({ name: c.name, kind: "float", shape: [c.values.length], values: c.values }));
   });
 }
@@ -114,10 +120,10 @@ export function compile(source: ProgramSource, options: CompileOptions = {}): Pr
     if (typeof name !== "string" || !NAME.test(name) || name.startsWith("__") || name in {}) throw new Error(`"${name}" cannot be the name of an input.`);
     if (inputs.has(name)) throw new Error(`The input name "${name}" is used twice.`);
     const groups = kind === "groups";
-    const ok = Array.isArray(shape) && shape.length <= 2 && shape.every((n) => Number.isInteger(n) && n >= 0) &&
+    const ok = Array.isArray(shape) && (shape.length <= 2 || (data && shape.length <= MAX_AXES && shape.every((n) => n > 0))) && shape.every((n) => Number.isInteger(n) && n >= 0) &&
       (kind === "float" || kind === "int" || (groups && !data && shape.length === 1));
     if (!ok) throw new Error(`The input "${name}" has a kind or shape that is not supported.`);
-    const ty: Ty = { r: groups ? 3 : shape.length, d: kind === "float" ? 32 : 16 };
+    const ty: Ty = { r: groups ? 3 : shape.length > 2 ? 5 : shape.length, d: kind === "float" ? 32 : 16 };
     const input = { name, ty, data, index: data ? bound.length : variables.length, shape };
     inputs.set(name, input);
     return input;
@@ -128,14 +134,15 @@ export function compile(source: ProgramSource, options: CompileOptions = {}): Pr
     const flat = [spec.values].flat(2) as number[];
     const rows = Array.isArray(spec.values) ? spec.values.length : -1;
     const size = spec.shape.reduce((a, b) => a * b, 1);
-    const shaped = spec.shape.length === 0 ? rows === -1 : rows === spec.shape[0] && flat.length === size &&
+    const shaped = spec.shape.length === 0 ? rows === -1 : spec.shape.length > 2 ? rows === size && flat.length === size && (spec.values as unknown[]).every((v) => typeof v === "number")
+      : rows === spec.shape[0] && flat.length === size &&
       (spec.values as unknown[]).every((row) => (spec.shape.length === 2 ? Array.isArray(row) && row.length === spec.shape[1] : typeof row === "number"));
     if (!shaped || !flat.every((v) => typeof v === "number" && (spec.kind === "float" || Number.isInteger(v)))) {
       throw new Error(`The values of the data "${spec.name}" do not match its kind and shape.`);
     }
     // "+ 0" because a whole number has no negative zero
     const values = Float64Array.from(flat, (v) => (spec.kind === "int" ? v + 0 : v));
-    bound.push(input.ty.r === 0 ? values[0] : input.ty.r === 1 ? values : { d: values, r: spec.shape[0], c: spec.shape[1] });
+    bound.push(input.ty.r === 0 ? values[0] : input.ty.r === 1 || input.ty.r === 5 ? values : { d: values, r: spec.shape[0], c: spec.shape[1] });
   }
   for (const spec of source.variables) variables.push(declare(spec, false));
 
