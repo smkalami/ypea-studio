@@ -85,6 +85,7 @@ function firstFitDecreasing(size: readonly number[], capacity: number): number[]
       ].join("\n"),
       objective: { sense: "min", source: "sum(cost[range(len(task)), task])" },
       reference: { label: "Optimal cost given by OR-Library", objective: opt },
+      view: { kind: "assignment", variable: "task", cost: "cost" },
     },
   );
 }
@@ -122,6 +123,7 @@ for (const [file, id, words] of [["binpack1.txt", "u120_00", "uniform"], ["binpa
       constraints: [{ name: "Overflow", left: "overflow(bins)", op: "<=", right: "0" }],
       baseline: { label: "First fit decreasing", solution: { bins } },
       reference: { label: "Best known number of bins given by OR-Library", objective: best },
+      view: { kind: "bins", variable: "bins", size: "size", capacity: "capacity" },
     },
   );
 }
@@ -175,6 +177,7 @@ for (const [file, id, words] of [["binpack1.txt", "u120_00", "uniform"], ["binpa
       constraints: [{ name: "Open sites", left: "sum(open)", op: ">=", right: "1", unit: "sites" }],
       baseline: { label: "Every site open", solution: { open: new Array<number>(m).fill(1) } },
       reference: { label: "Optimal cost given by OR-Library", objective: opt },
+      // cap71 gives costs and no positions, so it keeps the drawing of the chosen sites: a map would need places the data do not have
       view: { kind: "selection", variable: "open", size: "opening_cost" },
     },
   );
@@ -262,6 +265,7 @@ for (const [id, best, citation] of [
       objective: { sense: "min", source: "makespan(order)" },
       baseline: { label: "Operations step by step, job by job", solution: { order: range(M).flatMap((k) => range(J).map((j) => j * M + k)) } },
       reference: { label: "Optimal makespan listed by JSPLIB", objective: best },
+      view: { kind: "gantt", variable: "order", time: "time", machine: "machine" },
     },
   );
 }
@@ -313,6 +317,7 @@ for (const [id, best, citation] of [
       objective: { sense: "min", source: "ops.dot(weight, ops.dot(covariance, weight))" },
       constraints: [{ name: "Expected return", left: "sum(expected_return * weight)", op: ">=", right: "target_return" }],
       reference: { label: "Variance on the efficient frontier given by OR-Library", objective: variance },
+      view: { kind: "weights", variable: "weight" },
     },
   );
 }
@@ -393,6 +398,7 @@ for (const [id, steps, colors, edges] of [["myciel3", 2, 4, 20], ["myciel4", 3, 
       functions: functionsOf("coloring"),
       objective: { sense: "min", unit: "edges", source: "conflicts(color)" },
       reference: { label: `No conflict, since the chromatic number is ${colors}`, objective: 0 },
+      view: { kind: "graph", variable: "color", adjacency: "adjacent" },
     },
   );
 }

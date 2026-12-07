@@ -16,6 +16,7 @@ const open = () => (process.env.BROWSER === "firefox" ? firefox.launch() : chrom
 import { summarize } from "../../engine/compare.ts";
 import { METHODS } from "../../engine/methods/index.ts";
 import { parseProject } from "../../engine/project.ts";
+import { defaultSizes, GENERATORS } from "../../engine/generators.ts";
 import { deriveSeed } from "../../engine/rng.ts";
 import { APP_VERSION, runProject, testCandidate, YPEA_TESTED } from "../../engine/run.ts";
 import { parseResultFile } from "../../export/data.ts";
@@ -719,6 +720,36 @@ async function check(browser, prefix) {
   await status.filter({ hasText: "Run cancelled." }).waitFor();
   say(`vehicle routing: ${shown(expected.best.objective)} km against ${shown(expected.baseline.objective)} km of the baseline, the heaviest load is ${load} kg of at most 60 kg, ${used} routes are drawn in ${used} colors with legend lengths that add up to ${shown(legendTotal)} km, and the drawing changes while a run improves it`);
   await toList();
+
+  // The six drawings of the problem library: a generated project of each kind runs, and its result draws the solution with its legend.
+  const drawings = [
+    ["job_shop", "gantt", /^Schedule of 6 jobs on 6 machines, ending after [\d.]+ min\./, /^Makespan, [\d.]+ min$/],
+    ["bin_packing", "bins", /^40 items in \d+ of \d+ groups/, /^Capacity, 150$/],
+    ["coloring", "graph", /^A graph of 30 nodes and \d+ edges, colored with \d colors?\./, /^Conflict: /],
+    ["portfolio", "weights", /^Shares of the 10 items of weight/, /^Equal share, 10%$/],
+    ["assignment", "assignment", /^Each of 8 rows is given one column: /, /^Chosen pair, [\d.]+ \$ in all$/],
+    ["facility_location", "facility", /^\d+ of 10 sites (is|are) open/, /^Open site \(\d+\)$/],
+  ];
+  for (const [id, kind, words, key] of drawings) {
+    const generator = GENERATORS.find((g) => g.id === id);
+    const made = { ...generator.make(defaultSizes(generator), 1), name: `Drawing ${kind}`, run: { method: "ga", settings: {}, budget: 2000, seed: 1 } };
+    assert.equal(made.view.kind, kind);
+    await projectFile.setInputFiles({ name: `${kind}.ypea.json`, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(made)) });
+    await heading(`Drawing ${kind}`).waitFor();
+    await run();
+    await finished();
+    await openResult();
+    const picture = result.getByRole("img", { name: words });
+    await picture.waitFor();
+    await picture.locator("text").filter({ hasText: key }).first().waitFor();
+    await shot(`09-drawing-${kind}`);
+    await toList();
+    // the list of projects is counted later, so each of these goes again
+    await button(`Delete Drawing ${kind}`).click();
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    await button(`Delete Drawing ${kind}`).waitFor({ state: "detached" });
+  }
+  say("problem library: the Gantt chart, the bins, the colored graph, the shares, the assignment grid and the facility map each draw the result of a run, with their legends");
 
   // 8. The line fit, built from a blank project with its own CSV.
   await button("New Blank Project").click();
@@ -2662,9 +2693,9 @@ async function check(browser, prefix) {
   // one worker per run, and for each of the four comparisons (the knapsack, the long benchmark, the one of the menu and the one of the run bar) as many workers as the app's rule gives on this computer
   const pools = 3 * Math.max(1, Math.min((cores || 2) - 1, 8, 10)) + Math.max(1, Math.min((cores || 2) - 1, 8, 4));
   // 25 runs counted on 2026-12-06 after the redesign, the run of Ctrl+Enter among them
-  assert.equal(runWorkers, 25 + applications.length + pools, "one worker per run, and one pool per comparison");
+  assert.equal(runWorkers, 25 + applications.length + drawings.length + pools, "one worker per run, and one pool per comparison");
   assert.deepEqual(problems, []);
-  say(`${runWorkers} run workers (${25 + applications.length} runs and ${pools} for four comparisons) and ${helpWorkers} helper workers loaded, no page errors, no failed requests, no requests outside the site`);
+  say(`${runWorkers} run workers (${25 + applications.length + drawings.length} runs and ${pools} for four comparisons) and ${helpWorkers} helper workers loaded, no page errors, no failed requests, no requests outside the site`);
   await context.close();
 }
 

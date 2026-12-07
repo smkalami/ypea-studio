@@ -174,5 +174,10 @@
   "reference": {
     "label": "No conflict, since the chromatic number is 4",
     "objective": 0
+  },
+  "view": {
+    "kind": "graph",
+    "variable": "color",
+    "adjacency": "adjacent"
   }
 }

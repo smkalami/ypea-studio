@@ -35,3 +35,20 @@ test("an imported TSPLIB file opens with the suggested solver, and a refused fil
   assert.ok(sameSetup(project.run, suggest(project.variables)));
   assert.throws(() => importedProject([{ name: "bad.tsp", text: text.replace("EUC_2D", "GEOM") }]), /bad\.tsp: the edge weight type "GEOM" is not supported/);
 });
+
+test("every type of the library and every known instance draws its solution, with a legend under the drawing", async () => {
+  const { solutionFigure } = await import("../../export/figures/build.ts");
+  const { randomCandidate } = await import("../../engine/run.ts");
+  const { INSTANCES } = await import("../../examples/instances/index.ts");
+  const projects = [
+    ...PROBLEM_TYPES.map((p) => parseProject(generatedProject(p.generator, defaultSizes(p.generator), 1))),
+    ...INSTANCES.map((r) => parseProject({ ...JSON.parse(readFileSync(new URL(`../../examples/instances/${r.id}.json`, import.meta.url), "utf8")), run: { method: "ga", settings: {}, budget: 10, seed: 1 } })),
+  ];
+  for (const project of projects) {
+    assert.ok(project.view, project.name);
+    const drawn = solutionFigure(project, project.baseline?.solution ?? randomCandidate(project, 1));
+    assert.ok(drawn && "figure" in drawn, project.name);
+    // the figure ends with its legend: text below the lowest part of the plot
+    assert.ok(drawn.figure.shapes.some((s) => s.kind === "text" && s.y > drawn.figure.height - 30), project.name);
+  }
+});

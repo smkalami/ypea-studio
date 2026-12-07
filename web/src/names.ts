@@ -5,7 +5,7 @@
 // `weight_limit` or in a comment. Nothing here translates or runs the code. No browser code.
 
 import { heuristicData } from "../../engine/construction.ts";
-import { objectiveName, type Project } from "../../engine/project.ts";
+import { objectiveName, type Project, VIEW_DATA_KEYS } from "../../engine/project.ts";
 
 /** What a name belongs to. The three kinds are visible in different places (spec/language.md, section 1). */
 export type NameKind = "variable" | "data" | "function";
@@ -186,7 +186,7 @@ export function usesOf(project: Project, name: string, kind: NameKind, texts: Re
   });
   for (const def of new Set(inFunctions(project.functions ?? "", name, kind).map((r) => r.def))) found.push({ where: "functions", place: `The function ${def}` });
   const view = (project.view ?? {}) as Record<string, unknown>;
-  const picked = kind === "variable" ? [view.variable] : kind === "data" ? [view.x, view.y, view.size, view.distance, view.demand] : [];
+  const picked = kind === "variable" ? [view.variable] : kind === "data" ? VIEW_DATA_KEYS.map((key) => view[key]) : [];
   if (picked.includes(name) || uses(view.expression, name)) found.push({ where: "view", place: "The solution visualization" });
   // a distance matrix computed from two columns of positions
   if (kind === "data") (project.data ?? []).forEach((t, i) => {
@@ -220,7 +220,7 @@ export function renameUses(project: Project, from: string, to: string, kind: Nam
   if (project.functions) next.functions = replaceAll(project.functions, inFunctions(project.functions, from, kind), to);
   if (project.view) {
     const view: Record<string, unknown> = { ...project.view };
-    for (const key of kind === "variable" ? ["variable"] : kind === "data" ? ["x", "y", "size", "distance", "demand"] : []) if (view[key] === from) view[key] = to;
+    for (const key of kind === "variable" ? ["variable"] : kind === "data" ? VIEW_DATA_KEYS : []) if (view[key] === from) view[key] = to;
     if (typeof view.expression === "string") view.expression = rename(view.expression, from, to);
     next.view = view;
   }

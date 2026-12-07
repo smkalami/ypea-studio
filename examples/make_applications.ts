@@ -124,15 +124,23 @@ function save(name: string, project: { name: string; description: string }) {
 // The 6 by 6 queen graph of the DIMACS coloring benchmarks: the vertices are the squares of a
 // chessboard, and two squares are neighbors when a queen on one attacks the other. It needs 7
 // colors (the DIMACS graph coloring instances, M. Trick, and OEIS A088202). The graph has 290
-// edges and no data: the text below finds the pairs from the positions of the squares.
+// edges. The text below finds the pairs from the positions of the squares. The table adjacent
+// holds the same pairs for the drawing only, which puts the squares on a circle in their order.
 {
   const n = 6, colors = 7;
+  const attacks = (a: number, b: number) => {
+    const [ra, ca, rb, cb] = [Math.floor(a / n), a % n, Math.floor(b / n), b % n];
+    return a !== b && (ra === rb || ca === cb || Math.abs(ra - rb) === Math.abs(ca - cb));
+  };
+  const adjacent = Array.from({ length: n * n }, (_, a) => Array.from({ length: n * n }, (_, b) => (attacks(a, b) ? 1 : 0)));
+  if (adjacent.flat().reduce((s, v) => s + v, 0) !== 2 * 290) throw new Error("queen6_6 must have 290 edges");
   save("coloring", {
     ...header,
     name: "Graph coloring",
     description:
       "Give each square of a 6 by 6 chessboard one of 7 colors, with as few pairs of squares of one color on the same row, column or diagonal as possible. A coloring with none exists. Square r * 6 + c is row r, column c. " +
-      "The queen graph queen6_6 of the DIMACS benchmarks, from the application examples of the ypea documentation.",
+      "The queen graph queen6_6 of the DIMACS benchmarks, from the application examples of the ypea documentation. Row i of the table adjacent marks the squares that square i attacks, for the drawing.",
+    data: [{ name: "adjacent", kind: "matrix", values: adjacent }],
     variables: [{ name: "color", type: "integer", shape: [n * n], lb: 0, ub: colors - 1 }],
     functions: [
       "def conflicts(color):",
@@ -158,6 +166,7 @@ function save(name: string, project: { name: string; description: string }) {
     ].join("\n"),
     objective: { sense: "min", unit: "pairs", source: "conflicts(color)" },
     reference: { label: "A valid coloring", objective: 0 },
+    view: { kind: "graph", variable: "color", adjacency: "adjacent" },
     // Tabu Search with a short tabu time, as in ypea's example
     run: { name: "Quick run", method: "tabu", settings: { tenure_min: 2, tenure_max: 10 }, budget: 100000, seed: 1 },
   });

@@ -26,7 +26,7 @@
           <img src="./docs-img/drawing.png" alt="The page Solution Visualization of the example Traveling salesman. What to draw: A route through points. Ordering variable: route. Column with the x position: x. Column with the y position: y. Table of distances: None, show no length." />
           <figcaption>The drawing of the example "Traveling salesman": which variable is the route, and which columns place the points.</figcaption>
         </figure>
-        <p>"What to draw" offers four kinds of picture, each for a kind of variable:</p>
+        <p>"What to draw" offers ten kinds of picture, each for a kind of variable. The last six are those of the problem types under "New Problem" on the start page, whose projects come with them set:</p>
         <div class="table-box">
           <table class="table">
             <thead><tr><th>What to draw</th><th>It needs</th><th>Example</th></tr></thead>
@@ -35,6 +35,12 @@
               <tr><th>Several routes from one depot</th><td>An ordered groups variable, the two columns of positions, and the row of the depot. With a table of distances, the legend gives the length of each route.</td><td><a href="./#/example/vrp">Vehicle routing</a></td></tr>
               <tr><th>A fitted line over data points</th><td>A column along the bottom, a column up the side, and the expression of the line, for example <code>offset + gain * voltage</code>.</td><td><a href="./#/example/linefit">Calibration line fit</a></td></tr>
               <tr><th>Which items are chosen</th><td>A yes or no variable, and optionally a column for the size of each item, which becomes the height of its bar.</td><td><a href="./#/example/knapsack">0/1 knapsack</a></td></tr>
+              <tr><th>A schedule of jobs on machines</th><td>An ordering of the operations, and two tables with a row for each job: the time of each of its operations, and the machine each runs on. Operation o belongs to job o // machines. The Gantt chart shows each machine as a row, each operation as a bar with its job's number, and the makespan as a dashed line.</td><td>Job Shop Scheduling, and the instances ft06 and la01</td></tr>
+              <tr><th>Items packed into groups</th><td>An ordered groups variable (or groups without an order), a column with the size of each item, and optionally a number of the data as the capacity. Each group is a bar of its items, stacked, and a group over the capacity has a dashed outline.</td><td>Bin Packing, and the instances u120_00 and t60_00</td></tr>
+              <tr><th>A graph with a color for each node</th><td>A list of whole numbers, the color of each node, and a square table whose nonzero values are the edges. Two columns may place the nodes. Without them the nodes stand on a circle in their order. An edge whose two ends share a color is drawn bold and dashed.</td><td><a href="./#/example/coloring">Graph coloring</a>, Graph Coloring, myciel3 and myciel4</td></tr>
+              <tr><th>The share of each item</th><td>A list of decimal numbers. Each value is a bar of its share of the sum, in percent, with the equal share as a dashed line.</td><td>Portfolio, and the instance port1</td></tr>
+              <tr><th>Which column each row is given</th><td>An ordering variable, whose position i is row i and whose value is the column that row is given. A square table of costs is optional, and its values then stand in the cells.</td><td>Assignment, and the instance assign100</td></tr>
+              <tr><th>Open sites and their customers on a map</th><td>A yes or no variable with one value for each site, two columns with the positions of the sites and two with those of the customers. A table of distances, with a row for each customer and a column for each site, is optional: it decides which open site is nearest, as the objective does.</td><td>Facility Location</td></tr>
             </tbody>
           </table>
         </div>
@@ -48,7 +54,8 @@
         <p>The drawings follow the practice of scientific figures:</p>
         <ul>
           <li>Axes have labels with their units, and a map has a scale bar.</li>
-          <li>Several routes get distinct colors that people with color blindness can tell apart. Color is never the only sign: each route also carries its name beside its line, and the legend lists them.</li>
+          <li>Several routes, jobs or colors of a graph get distinct colors that people with color blindness can tell apart. Color is never the only sign: a route carries its name beside its line, a bar of a job its number, a color of a graph its own shape, and the legend lists them.</li>
+          <li>A large problem stays readable: numbers are left out where they would touch, a dense graph draws only its conflicts, and the words under the drawing say what was left out.</li>
           <li>Under each drawing, a few sentences say in words what the picture shows, with the numbers that matter.</li>
           <li>Drawings can be saved as SVG and PNG pictures (<a href="./docs/export/">chapter 17</a>).</li>
         </ul>
@@ -124,7 +131,7 @@
 
         <h3 id="learned">What You Learned</h3>
         <ul>
-          <li>A drawing shows a solution as a route, several routes, a fitted line or chosen items, in the candidate test and in every result.</li>
+          <li>A drawing shows a solution as a route, several routes, a fitted line, chosen items, a schedule, packed groups, a colored graph, shares, an assignment or a map of sites, in the candidate test and in every result.</li>
           <li>"Test a Candidate" evaluates one solution by hand and finds mistakes of the model before a run.</li>
           <li>The baseline is what you do today, and the reference solution is an answer that is already known. Results are compared with both.</li>
         </ul>

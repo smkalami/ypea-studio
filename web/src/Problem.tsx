@@ -1365,6 +1365,9 @@ const DRAWINGS = [
   { value: "", label: "No visualization" }, { value: "route", label: "A route through points" },
   { value: "routes", label: "Several routes from one depot" },
   { value: "line", label: "A fitted line over data points" }, { value: "selection", label: "Which items are chosen" },
+  { value: "gantt", label: "A schedule of jobs on machines" }, { value: "bins", label: "Items packed into groups" },
+  { value: "graph", label: "A graph with a color for each node" }, { value: "weights", label: "The share of each item" },
+  { value: "assignment", label: "Which column each row is given" }, { value: "facility", label: "Open sites and their customers on a map" },
 ];
 
 export function ViewPanel({ project, set, issues }: PanelProps) {
@@ -1373,6 +1376,12 @@ export function ViewPanel({ project, set, issues }: PanelProps) {
   const orderings = project.variables.filter((v) => v.type === "permutation").map((v) => v.name);
   const choices = optionsFor(project, "yes-no-variable");
   const groups = optionsFor(project, "groups-variable");
+  const matrices = optionsFor(project, "matrix");
+  const dims = (v: Project["variables"][number]) => ("shape" in v && Array.isArray(v.shape) ? v.shape.length : 0);
+  const wholes = project.variables.filter((v) => v.type === "integer" && dims(v) === 1).map((v) => v.name);
+  const decimals = project.variables.filter((v) => (v.type === "real" || v.type === "fixed_sum") && dims(v) === 1).map((v) => v.name);
+  const unordered = [...groups, ...project.variables.filter((v) => v.type === "binary_partition").map((v) => v.name)];
+  const constants = (project.data ?? []).filter((t) => t.kind === "number").map((t) => t.name);
   // The table of distances is optional. With one, the drawing gives the length that the table gives.
   const distance = (rows: string) => (
     <Pick
@@ -1386,6 +1395,12 @@ export function ViewPanel({ project, set, issues }: PanelProps) {
     : kind === "routes" ? { kind, variable: groups[0] ?? "", x: columns[0] ?? "", y: columns[1] ?? columns[0] ?? "", depot: 0 }
     : kind === "line" ? { kind, x: columns[0] ?? "", y: columns[1] ?? columns[0] ?? "", expression: "" }
     : kind === "selection" ? { kind, variable: choices[0] ?? "" }
+    : kind === "gantt" ? { kind, variable: orderings[0] ?? "", time: matrices[0] ?? "", machine: matrices[1] ?? matrices[0] ?? "" }
+    : kind === "bins" ? { kind, variable: unordered[0] ?? "", size: columns[0] ?? "" }
+    : kind === "graph" ? { kind, variable: wholes[0] ?? "", adjacency: matrices[0] ?? "" }
+    : kind === "weights" ? { kind, variable: decimals[0] ?? "" }
+    : kind === "assignment" ? { kind, variable: orderings[0] ?? "" }
+    : kind === "facility" ? { kind, variable: choices[0] ?? "", x: columns[0] ?? "", y: columns[1] ?? columns[0] ?? "", customer_x: columns[2] ?? columns[0] ?? "", customer_y: columns[3] ?? columns[1] ?? columns[0] ?? "" }
     : undefined;
   const change = (next: object) => set({ ...project, view: { ...view, ...next } as View });
   return (
@@ -1440,6 +1455,57 @@ export function ViewPanel({ project, set, issues }: PanelProps) {
         <div className="row">
           <Pick label="Yes or no variable" value={view.variable} options={choices} onChange={(variable) => change({ variable })} />
           <Pick label="Column for the size of each item" value={view.size} options={columns} none="All the same size" onChange={(size) => change({ size: optional(size) })} />
+        </div>
+      )}
+      {view?.kind === "gantt" && (
+        <>
+          <p className="hint">Operation o of the ordering belongs to job o // machines, and each starts as early as its job and its machine allow. Both tables have a row for each job and a column for each of its operations, in order.</p>
+          <div className="row">
+            <Pick label="Ordering variable" value={view.variable} options={orderings} onChange={(variable) => change({ variable })} />
+            <Pick label="Table of times" value={view.time} options={matrices} onChange={(time) => change({ time })} />
+            <Pick label="Table of machines" value={view.machine} options={matrices} hint="The machine of each operation, numbered from 0." onChange={(machine) => change({ machine })} />
+          </div>
+        </>
+      )}
+      {view?.kind === "bins" && (
+        <div className="row">
+          <Pick label="Groups variable" value={view.variable} options={unordered} onChange={(variable) => change({ variable })} />
+          <Pick label="Column with the size of each item" value={view.size} options={columns} onChange={(size) => change({ size })} />
+          <Pick label="Capacity" value={view.capacity} options={constants} none="None, draw no line" hint="A number of the data. Each group is drawn against it." onChange={(capacity) => change({ capacity: optional(capacity) })} />
+        </div>
+      )}
+      {view?.kind === "graph" && (
+        <div className="row">
+          <Pick label="Whole number variable" value={view.variable} options={wholes} hint="The color of each node." onChange={(variable) => change({ variable })} />
+          <Pick label="Table of edges" value={view.adjacency} options={matrices} hint="A square table: a value other than 0 joins row i and column j." onChange={(adjacency) => change({ adjacency })} />
+          {/* the positions are both given or both left out, so clearing one clears the other */}
+          <Pick label="Column with the x position" value={view.x} options={columns} none="None, place the nodes on a circle" onChange={(x) => change(x ? { x, y: view.y ?? x } : { x: undefined, y: undefined })} />
+          <Pick label="Column with the y position" value={view.y} options={columns} none="None, place the nodes on a circle" onChange={(y) => change(y ? { y, x: view.x ?? y } : { x: undefined, y: undefined })} />
+        </div>
+      )}
+      {view?.kind === "weights" && (
+        <div className="row">
+          <Pick label="Decimal number variable" value={view.variable} options={decimals} hint="Each value is drawn as its share of the sum of all of them." onChange={(variable) => change({ variable })} />
+        </div>
+      )}
+      {view?.kind === "assignment" && (
+        <div className="row">
+          <Pick label="Ordering variable" value={view.variable} options={orderings} hint="Position i is row i, and its value is the column it is given." onChange={(variable) => change({ variable })} />
+          <Pick label="Table of costs" value={view.cost} options={matrices} none="None, show no cost" onChange={(cost) => change({ cost: optional(cost) })} />
+        </div>
+      )}
+      {view?.kind === "facility" && (
+        <div className="row">
+          <Pick label="Yes or no variable" value={view.variable} options={choices} hint="1 opens a site." onChange={(variable) => change({ variable })} />
+          <Pick label="Column with the x position of each site" value={view.x} options={columns} onChange={(x) => change({ x })} />
+          <Pick label="Column with the y position of each site" value={view.y} options={columns} onChange={(y) => change({ y })} />
+          <Pick label="Column with the x position of each customer" value={view.customer_x} options={columns} onChange={(customer_x) => change({ customer_x })} />
+          <Pick label="Column with the y position of each customer" value={view.customer_y} options={columns} onChange={(customer_y) => change({ customer_y })} />
+          <Pick
+            label="Table of distances" value={view.distance} options={matrices} none="None, use straight lines"
+            hint="A row for each customer and a column for each site. It decides which open site is nearest, as the objective does."
+            onChange={(distance) => change({ distance: optional(distance) })}
+          />
         </div>
       )}
     </section>

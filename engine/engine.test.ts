@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Evaluator } from "./evaluator.ts";
+import { defaultSizes, GENERATORS } from "./generators.ts";
 import { npMean, npSum } from "./numpy.ts";
 import { buildCurve, buildProblem, parseProject, type Solution } from "./project.ts";
 import { deriveSeed, philox, Rng } from "./rng.ts";
@@ -409,7 +410,71 @@ test("a view names real columns and variables, and a fitted line gives its curve
   // the drawing of one route does not take a partition, and the drawing of several does not take a permutation
   bad("vrp", (p) => (p.view.kind = "route"), /"view.variable" must be the name of a permutation variable/);
   bad("tsp", (p) => (p.view = { ...p.view, kind: "routes", depot: 0 }), /"view.variable" must be the name of a partition variable/);
-  bad("vrp", (p) => (p.view.kind = "tours"), /"view.kind" must be "route", "routes", "line" or "selection"/);
+  bad("vrp", (p) => (p.view.kind = "tours"), /"view.kind" must be "route", "routes", "line", "selection", "gantt", "bins", "graph", "weights", "assignment" or "facility"/);
+});
+
+test("the views of the problem library name tables, columns and variables of the right sizes", () => {
+  const made = (id: string, size?: Record<string, number>) => {
+    const g = GENERATORS.find((x) => x.id === id)!;
+    return { ...g.make(size ?? defaultSizes(g), 1), run: { method: "ga", settings: {}, budget: 100, seed: 1 } } as any;
+  };
+  const instance = (id: string) => ({ ...read(`../examples/instances/${id}.json`), run: { method: "ga", settings: {}, budget: 100, seed: 1 } });
+  const bad = (p: any, change: (p: any) => void, message: RegExp) => {
+    const copy = structuredClone(p);
+    change(copy);
+    assert.throws(() => parseProject(copy), message);
+  };
+  // a Gantt chart: two tables of jobs by machines, with an entry for every operation, also when they are not square (la01 is 10 by 5)
+  for (const p of [made("job_shop"), instance("la01"), made("job_shop", { jobs: 7, machines: 3 })]) assert.equal(parseProject(p).view!.kind, "gantt");
+  const shop = made("job_shop", { jobs: 7, machines: 3 });
+  bad(shop, (p) => (p.view.time = "nothing"), /"view.time" must be the name of a data table/);
+  bad(shop, (p) => (p.view.machine = 3), /"view.machine" must be the name of a data table/);
+  bad(shop, (p) => p.data[1].values.pop(), /"view.time" and "view.machine" must have the same size, jobs by machines, with one entry for every position of "order"/);
+  bad(shop, (p) => ((p.variables[0].n = 20), delete p.baseline), /one entry for every position of "order"/);
+  bad(shop, (p) => (p.view.variable = "time"), /"view.variable" must be the name of a permutation variable/);
+  // bins: groups, a size for every item, and a data number as the capacity (optional)
+  const packing = made("bin_packing");
+  assert.equal(parseProject(packing).view!.kind, "bins");
+  bad(packing, (p) => (p.view.size = "capacity"), /"view.size" must be the name of a data column/);
+  bad(packing, (p) => p.data[0].columns[0].values.pop(), /"view.size" must have one value for every item of "bins"/);
+  bad(packing, (p) => (p.view.capacity = "size"), /"view.capacity" must be the name of a data number/);
+  const open = structuredClone(packing);
+  delete open.view.capacity;
+  assert.equal("capacity" in parseProject(open).view!, false);
+  // groups without an order are drawn too
+  const groups = structuredClone(open);
+  groups.variables[0].type = "binary_partition";
+  delete groups.baseline;
+  assert.equal(parseProject(groups).view!.kind, "bins");
+  // a colored graph: whole numbers, a square table of edges, and positions that are both given or both left out
+  for (const p of [made("coloring"), instance("myciel4"), read("../examples/coloring.json")]) assert.equal(parseProject(p).view!.kind, "graph");
+  const graph = made("coloring");
+  bad(graph, (p) => (p.view.adjacency = "nothing"), /"view.adjacency" must be the name of a square data table with a row and a column for every node of "color"/);
+  bad(graph, (p) => ((p.variables[0].shape = [29]), delete p.reference), /a row and a column for every node of "color"/);
+  bad(graph, (p) => (p.variables[0].type = "real"), /"view.variable" must be the name of a list of whole numbers/);
+  bad(graph, (p) => (p.view.x = "nothing"), /"view.x" must be the name of a data column/);
+  const placed = structuredClone(graph);
+  placed.data.push({ name: "spots", kind: "columns", columns: [{ name: "px", values: Array(30).fill(1) }, { name: "py", values: Array(30).fill(2) }] });
+  placed.view = { ...placed.view, x: "px", y: "py" };
+  assert.equal(parseProject(placed).view!.kind, "graph");
+  bad(placed, (p) => p.data.at(-1).columns.forEach((c: any) => c.values.pop()), /"view.x" and "view.y" must have one value for every node of "color"/);
+  bad(placed, (p) => delete p.view.y, /"view.y" must be the name of a data column/);
+  // weights: a list of decimal numbers
+  assert.equal(parseProject(made("portfolio")).view!.kind, "weights");
+  bad(made("assignment"), (p) => (p.view = { kind: "weights", variable: "task" }), /"view.variable" must be the name of a list of decimal numbers/);
+  // assignment: a permutation and an optional square table of costs
+  assert.equal(parseProject(instance("assign100")).view!.kind, "assignment");
+  bad(made("assignment"), (p) => (p.view.cost = "task"), /"view.cost" must be the name of a square data table with a row and a column for every position of "task"/);
+  const free = made("assignment");
+  delete free.view.cost;
+  assert.equal("cost" in parseProject(free).view!, false);
+  // facility map: a column of positions for every site, two columns of the same length for the customers, and a table of customers by sites
+  const facility = made("facility_location");
+  assert.equal(parseProject(facility).view!.kind, "facility");
+  bad(facility, (p) => (p.view.x = "x"), /"view.x" and "view.y" must have one value for every site of "open"/);
+  bad(facility, (p) => (p.view.customer_y = "site_y"), /"view.customer_x" and "view.customer_y" must have the same length/);
+  bad(facility, (p) => (p.view.distance = "rate"), /"view.distance" must be the name of a data table with a row for every customer and a column for every site of "open"/);
+  bad(facility, (p) => (p.view.variable = "nothing"), /"view.variable" must be the name of a list of 0 or 1 values/);
 });
 
 test("a project carries more experiments, each checked as the run is", () => {

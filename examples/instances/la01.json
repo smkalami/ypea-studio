@@ -229,5 +229,11 @@
   "reference": {
     "label": "Optimal makespan listed by JSPLIB",
     "objective": 666
+  },
+  "view": {
+    "kind": "gantt",
+    "variable": "order",
+    "time": "time",
+    "machine": "machine"
   }
 }

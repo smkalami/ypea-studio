@@ -7,8 +7,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { summarize } from "../../engine/compare.ts";
 import { parseProject, type Project } from "../../engine/project.ts";
-import { runProject } from "../../engine/run.ts";
-import { experimentFigures, historyFigure, LABEL_LIMIT, routeSeries, runsFigure, solutionFigure } from "./build.ts";
+import { defaultSizes, GENERATORS } from "../../engine/generators.ts";
+import { runProject, testCandidate } from "../../engine/run.ts";
+import { CONFLICT_LIMIT, EDGE_LIMIT, experimentFigures, historyFigure, LABEL_LIMIT, routeSeries, runsFigure, solutionFigure } from "./build.ts";
 import { type Figure, figureCss, figureSvg, PAINTS, SERIES_COLORS, seriesStyle, type Shape, stack } from "./figure.ts";
 import { type Box, crosses, everyNth, LabelPlacer, type Mark, type Segment, textWidth } from "./labels.ts";
 import { binsFor, logTicks, logViewOf, maxNTicks, minorText, minus, powerText, PT, scalarLabels, tickText, useLog, viewOf } from "./scale.ts";
@@ -307,8 +308,9 @@ test("every chart has at least three ticks on each axis, inside the figure and a
 });
 
 test("a saved picture stands on its own, the report writes its colors out, and the screen reads tokens", () => {
-  for (const name of ["linefit", "knapsack", "tsp", "vrp"]) {
-    const project = parseProject(example(name)), result = runProject({ ...project, run: { ...project.run, budget: 500 } });
+  const library = ["job_shop", "bin_packing", "coloring", "portfolio", "assignment", "facility_location"].map((id) => [id, () => generated(id)] as const);
+  for (const [name, make] of [...["linefit", "knapsack", "tsp", "vrp"].map((name) => [name, () => parseProject(example(name))] as const), ...library]) {
+    const project = make(), result = runProject({ ...project, run: { ...project.run, budget: 500 } });
     const figure = figureOf(project, result.best.solution);
     for (const drawn of [figure, historyFigure(result, project.objective.unit)!]) {
       const file = figureSvg(drawn, "file", "drawing");
@@ -342,4 +344,181 @@ test("a saved picture stands on its own, the report writes its colors out, and t
   const stacked = figureSvg(sheet, "file");
   assert.equal(stacked.match(/<g transform="translate\(0 \d+\)">/g)!.length, 2);
   assert.equal(stacked.match(/<svg /g)!.length, 1);
+});
+
+// ---------------------------------------------------------------- the drawings of the problem library
+
+const run = { method: "ga", settings: {}, budget: 100, seed: 1 };
+const generated = (id: string, size?: Record<string, number>) => {
+  const g = GENERATORS.find((x) => x.id === id)!;
+  return parseProject({ ...g.make(size ?? defaultSizes(g), 1), run });
+};
+const largest = (id: string) => Object.fromEntries(GENERATORS.find((x) => x.id === id)!.sizes.map((f) => [f.key, f.max]));
+const instance = (id: string) => parseProject({ ...JSON.parse(readFileSync(new URL(`../../examples/instances/${id}.json`, import.meta.url), "utf8")), run });
+const legendTexts = (figure: Figure) => texts(figure).map((t) => t.text);
+const captionText = (figure: Figure) => figure.caption.map((part) => (typeof part === "string" ? part : part.code)).join("");
+
+test("the drawings of the problem library: each type, each known instance and the coloring application has one, and it fits its data", () => {
+  const kinds: Record<string, string> = { job_shop: "gantt", bin_packing: "bins", coloring: "graph", portfolio: "weights", assignment: "assignment", facility_location: "facility" };
+  for (const [id, kind] of Object.entries(kinds)) {
+    const project = generated(id);
+    assert.equal(project.view?.kind, kind, id);
+    const solution = project.baseline?.solution ?? project.reference!.solution!;
+    const figure = figureOf(project, solution);
+    // every figure has a legend under it, and words that say what it shows
+    assert.ok(figure.words.length > 40 && figure.caption.length > 0, id);
+    assert.ok(figure.height > 250 && figure.width === 440, id);
+  }
+  for (const [id, kind] of [["ft06", "gantt"], ["la01", "gantt"], ["t60_00", "bins"], ["u120_00", "bins"], ["myciel3", "graph"], ["myciel4", "graph"], ["port1", "weights"], ["assign100", "assignment"], ["cap71", "selection"]]) {
+    assert.equal(instance(id).view?.kind, kind, id);
+  }
+  const queens = parseProject(example("coloring"));
+  assert.deepEqual(queens.view, { kind: "graph", variable: "color", adjacency: "adjacent" });
+  const board = figureOf(queens, { color: Array.from({ length: 36 }, (_, i) => i % 7) });
+  assert.match(board.words, /^A graph of 36 nodes and 290 edges, colored with 7 colors\. /);
+  // the conflicts the drawing counts are the objective of the application
+  const conflicts = Number(board.words.match(/(\d+) edges? joins? two nodes of one color/)![1]);
+  assert.equal(conflicts, testCandidate(queens, { color: Array.from({ length: 36 }, (_, i) => i % 7) }).objective);
+});
+
+test("Gantt chart: the schedule it draws ends at the makespan the objective gives, for the generator and for la01 (10 by 5)", () => {
+  for (const project of [generated("job_shop"), instance("ft06"), instance("la01"), generated("job_shop", { jobs: 7, machines: 3 })]) {
+    const order = project.baseline!.solution.order as number[];
+    const figure = figureOf(project, { order });
+    const makespan = Number(figure.words.match(/ending after ([\d.]+)/)![1]);
+    assert.equal(makespan, testCandidate(project, { order }).objective, project.name);
+    // a bar per operation, and every operation once on its machine's line of the words
+    const time = (project.data!.find((t) => t.name === "time") as { values: number[][] }).values;
+    assert.equal(figure.shapes.filter((s) => s.kind === "path" && s.opacity !== undefined && s.series !== undefined).length, time.length * time[0].length);
+    assert.equal([...figure.words.matchAll(/Machine \d+: jobs ([\d, ]+)\./g)].reduce((n, m) => n + m[1].split(", ").length, 0), time.length * time[0].length);
+    assert.ok(legendTexts(figure).some((t) => /^Makespan, [\d.]+/.test(t)));
+  }
+  // six jobs: one legend entry for each, and a number in every bar that is wide enough
+  const six = figureOf(generated("job_shop"), generated("job_shop").baseline!.solution);
+  assert.deepEqual(legendTexts(six).filter((t) => /^Job \d$/.test(t)), ["Job 0", "Job 1", "Job 2", "Job 3", "Job 4", "Job 5"]);
+  // fifty jobs share the colors, so the legend names what a bar is, and the caption says the number names the job
+  const big = generated("job_shop", largest("job_shop"));
+  const many = figureOf(big, big.baseline!.solution);
+  assert.ok(legendTexts(many).some((t) => t.startsWith("Operation, ")));
+  // no bar is wide enough for its number, and the caption says the picture cannot tell the jobs apart
+  assert.match(captionText(many), /Every bar is too short for its job's number, and the 50 jobs share 7 colors, so the picture shows how busy each machine is but cannot tell the jobs apart\./);
+  assert.ok(legendTexts(many).includes("Operation, in the color of its job"));
+  // twenty jobs on two machines: long bars, each with its number
+  const wide = generated("job_shop", { jobs: 20, machines: 2 });
+  assert.match(captionText(figureOf(wide, wide.baseline!.solution)), /share 7 colors, so the number in a bar is what names its job/);
+  // an order that does not fit the tables is not drawn
+  assert.deepEqual(solutionFigure(big, { order: [0, 1, 2] }), { misfit: true });
+});
+
+test("bins: each group's total is the sum of its items, the groups in use are the objective, and a group over the capacity is outlined", () => {
+  for (const project of [generated("bin_packing"), instance("t60_00"), instance("u120_00")]) {
+    const bins = project.baseline!.solution.bins as number[][];
+    const figure = figureOf(project, { bins });
+    const used = Number(figure.words.match(/items in (\d+) of/)![1]);
+    assert.equal(used, testCandidate(project, { bins }).objective, project.name);
+    assert.ok(legendTexts(figure).some((t) => /^Capacity, \d+$/.test(t)));
+    assert.equal(figure.shapes.filter((s) => s.kind === "rect" && s.dash).length, 0, "first fit decreasing keeps the capacity");
+  }
+  const project = generated("bin_packing");
+  const size = (project.data![0] as { columns: { values: number[] }[] }).columns[0].values;
+  const all = [Array.from({ length: size.length }, (_, i) => i), ...Array.from({ length: 21 }, () => [])];
+  const over = figureOf(project, { bins: all });
+  assert.match(over.words, new RegExp(`^40 items in 1 of 22 groups, each with a capacity of 150\\. Group 0: items 0, 1, [\\d, ]+, total ${size.reduce((a, b) => a + b, 0)}\\.`));
+  assert.equal(over.shapes.filter((s) => s.kind === "rect" && s.dash).length, 2, "the outline of the group, and its swatch in the legend");
+  assert.ok(legendTexts(over).includes("Group over the capacity"));
+  // groups without an order give a row of 0 or 1 for each group
+  const g = GENERATORS.find((x) => x.id === "bin_packing")!, raw = g.make({ items: 5 }, 1);
+  const unordered = parseProject({ ...raw, baseline: undefined, variables: [{ ...raw.variables[0], type: "binary_partition" }], run });
+  const k = (raw.variables[0] as { k: number }).k, table = Array.from({ length: k }, (_, j) => [0, 1, 2, 3, 4].map((i) => (i % k === j ? 1 : 0)));
+  assert.match(figureOf(unordered, { bins: table }).words, /^5 items in \d+ of \d+ groups[^.]*\. Group 0: items 0, /);
+  // every item is numbered or none is
+  const few = generated("bin_packing", { items: 5 });
+  const numbers = texts(figureOf(few, few.baseline!.solution)).filter((t) => /^\d$/.test(t.text) && t.anchor === "middle" && !t.tick).length;
+  assert.ok(numbers === 0 || numbers === 5, `${numbers} items numbered`);
+  // the largest generator draws all its groups, a bar for each, too narrow for an outline when one goes over
+  const big = generated("bin_packing", largest("bin_packing"));
+  assert.ok("figure" in solutionFigure(big, big.baseline!.solution)!);
+  const crowded = (big.baseline!.solution.bins as number[][]).map((g, i, all) => (i === 0 ? [...g, ...all[1]] : i === 1 ? [] : g));
+  const narrow = figureOf(big, { bins: crowded });
+  assert.equal(narrow.shapes.filter((s) => s.kind === "rect" && s.dash).length, 0);
+  assert.match(captionText(narrow), /1 group goes over it, each a bar that crosses the line, too narrow for an outline\./);
+});
+
+test("colored graph: conflicts are the objective, every color has its own mark, and a dense graph draws only what can be read", () => {
+  for (const project of [generated("coloring"), instance("myciel3"), instance("myciel4")]) {
+    const n = (project.variables[0] as { shape: number[] }).shape[0];
+    const color = Array.from({ length: n }, (_, i) => i % 3);
+    const figure = figureOf(project, { color });
+    const words = figure.words.match(/(\d+) edges? joins? two nodes of one color|No edge joins/)!;
+    assert.equal(words[1] ? Number(words[1]) : 0, testCandidate(project, { color }).objective, project.name);
+  }
+  // twenty colors: the first seven filled, the next seven hollow, the rest with a dot, so no two look alike
+  const big = generated("coloring", largest("coloring"));
+  const n = 200, color = Array.from({ length: n }, (_, i) => i % 20);
+  const figure = figureOf(big, { color });
+  const marks = new Set(figure.shapes.filter((s) => (s.kind === "circle" || s.kind === "path") && "mark" in s && s.mark).map((s) => `${(s as { mark: string }).mark} ${(s as { series: number }).series} ${(s as { fill: string }).fill}`));
+  assert.equal(marks.size, 14, "7 shapes in their colors, filled and hollow (the dotted ones are filled marks with a dot)");
+  assert.equal(legendTexts(figure).filter((t) => /^Color \d+: \d+ nodes$/.test(t)).length, 20);
+  // 18,917 edges: no plain edge is drawn, and the conflicts only up to their limit
+  const segments = figure.shapes.filter((s) => s.kind === "path" && !("mark" in s && s.mark)).reduce((k, s) => k + ((s as { d: string }).d.match(/M/g) ?? []).length, 0);
+  assert.ok(segments <= CONFLICT_LIMIT, `${segments} segments`);
+  assert.match(captionText(figure), new RegExp(`more than ${EDGE_LIMIT.toLocaleString("en-US")} edges, so only the edges in conflict are drawn`));
+  // at most LABEL_LIMIT numbers stand around the circle
+  assert.ok(texts(figure).filter((t) => /^\d+$/.test(t.text) && !t.bold).length <= LABEL_LIMIT);
+  // positions from two columns place the nodes, and a color that is not a whole number is not drawn
+  const placed = { ...generated("coloring"), data: [...generated("coloring").data!, { name: "spots", kind: "columns" as const, columns: [{ name: "px", values: Array.from({ length: 30 }, (_, i) => i % 6) }, { name: "py", values: Array.from({ length: 30 }, (_, i) => Math.floor(i / 6)) }] }] };
+  placed.view = { kind: "graph", variable: "color", adjacency: "adjacent", x: "px", y: "py" };
+  assert.match(captionText(figureOf(parseProject(placed), { color: Array(30).fill(0) })), /The nodes are placed by px and py\./);
+  assert.deepEqual(solutionFigure(generated("coloring"), { color: Array(30).fill(0.5) }), { misfit: true });
+});
+
+test("weights: the shares add up to 100%, the equal share is a dashed line, and no value touches another", () => {
+  for (const project of [generated("portfolio"), instance("port1"), generated("portfolio", largest("portfolio"))]) {
+    const n = (project.variables[0] as { shape: number[] }).shape[0];
+    const weight = Array.from({ length: n }, (_, i) => (i % 3 === 0 ? 3 : i % 3 === 1 ? 1 : 0)).map((v, _, all) => v / all.reduce((a, b) => a + b, 0));
+    const figure = figureOf(project, { weight });
+    assert.ok(legendTexts(figure).some((t) => t.startsWith("Equal share, ")));
+    const values = texts(figure).filter((t) => t.text.endsWith("%") && t.anchor === "middle");
+    const boxes = values.map((t) => ({ x: t.x - textWidth(t.text) / 2, y: t.y - 9, w: textWidth(t.text), h: 12 }));
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => assert.equal(overlap(a, b), false)));
+  }
+  const two = figureOf(generated("portfolio", { assets: 2 }), { weight: [0.25, 0.75] });
+  assert.match(two.words, /2 items hold at least 1%: 0 \(25%\), 1 \(75%\)\./);
+  assert.deepEqual(solutionFigure(generated("portfolio"), { weight: Array(10).fill(0) }), { misfit: true });
+});
+
+test("assignment: one filled cell in every row and column, its cost in bold, and the total is the objective", () => {
+  for (const project of [generated("assignment"), instance("assign100"), generated("assignment", largest("assignment"))]) {
+    const n = (project.variables[0] as { n: number }).n;
+    const task = Array.from({ length: n }, (_, i) => (i * 7 + 3) % n);
+    if (new Set(task).size !== n) task.sort((a, b) => a - b);
+    const figure = figureOf(project, { task });
+    const filled = figure.shapes.filter((s) => s.kind === "rect" && s.fill === "accent" && s.w < 100 && !s.stroke);
+    assert.equal(filled.length, n);
+    assert.equal(new Set(filled.map((s) => (s as { x: number }).x)).size, n, "one in every column");
+    const total = figure.words.match(/The total cost is ([\d.]+)/);
+    assert.equal(Number(total![1]), testCandidate(project, { task }).objective, project.name);
+  }
+  // eight workers: every cost is in its cell, the chosen ones in bold
+  const eight = figureOf(generated("assignment"), generated("assignment").baseline!.solution);
+  assert.equal(texts(eight).filter((t) => t.bold && !t.tick).length, 8);
+  assert.equal(texts(eight).filter((t) => t.fill === "muted" && t.anchor === "middle" && !t.tick).length, 56);
+});
+
+test("facility map: open sites filled, closed ones hollow, each customer joined to the open site its row of the distance table makes nearest", () => {
+  const project = generated("facility_location");
+  const open = [0, 1, 0, 0, 1, 0, 0, 0, 0, 1];
+  const figure = figureOf(project, { open });
+  const distance = (project.data!.find((t) => t.name === "distance") as { values: number[][] }).values;
+  const nearest = distance.map((row) => [1, 4, 9].reduce((best, i) => (row[i] < row[best] ? i : best)));
+  for (const i of [1, 4, 9]) assert.ok(figure.words.includes(`Site ${i} serves ${nearest.filter((s) => s === i).length} customer`), `site ${i}`);
+  assert.match(figure.words, /^3 of 10 sites are open: 1, 4, 9, for 40 customers\./);
+  assert.equal(figure.shapes.filter((s) => s.kind === "rect" && s.fill === "accent").length, 3 + 1, "three open sites and the swatch");
+  assert.deepEqual(legendTexts(figure).slice(-4), ["Open site (3)", "Closed site (7)", "Customer (40)", "To its nearest open site"]);
+  // every open site has its number, in bold
+  assert.deepEqual(texts(figure).filter((t) => t.bold).map((t) => t.text).sort(), ["1", "4", "9"]);
+  // no site open: nothing joins the customers, and the caption says so
+  assert.match(captionText(figureOf(project, { open: Array(10).fill(0) })), /No site is open, so no customer is served\./);
+  const big = generated("facility_location", largest("facility_location"));
+  assert.ok("figure" in solutionFigure(big, big.baseline!.solution)!);
 });

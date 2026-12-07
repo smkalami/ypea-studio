@@ -13,7 +13,7 @@ export const APPLICATIONS = [
   {
     "id": "coloring",
     "name": "Graph coloring",
-    "description": "Give each square of a 6 by 6 chessboard one of 7 colors, with as few pairs of squares of one color on the same row, column or diagonal as possible. A coloring with none exists. Square r * 6 + c is row r, column c. The queen graph queen6_6 of the DIMACS benchmarks, from the application examples of the ypea documentation."
+    "description": "Give each square of a 6 by 6 chessboard one of 7 colors, with as few pairs of squares of one color on the same row, column or diagonal as possible. A coloring with none exists. Square r * 6 + c is row r, column c. The queen graph queen6_6 of the DIMACS benchmarks, from the application examples of the ypea documentation. Row i of the table adjacent marks the squares that square i attacks, for the drawing."
   },
   {
     "id": "pid",

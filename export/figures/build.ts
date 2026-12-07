@@ -10,7 +10,7 @@ import { buildCurve, objectiveName, objectivesOf, type PlainSolution, type Proje
 import { METHODS } from "../../engine/methods/index.ts";
 import type { FrontResult, SingleResult as RunResult } from "../../engine/run.ts";
 import { count, show } from "../report-html.ts";
-import { type Figure, type Paint, pathOf, seriesStyle, type Shape, type Words } from "./figure.ts";
+import { type Figure, type Paint, pathOf, SERIES_COLORS, seriesStyle, type Shape, type Words } from "./figure.ts";
 import { crosses, everyNth, LabelPlacer, type Mark, type Placed, type Segment, textWidth } from "./labels.ts";
 import { binsFor, FONT_PT, logTicks, logViewOf, maxNTicks, minorText, powerText, PT, scalarLabels, tickText, useLog, viewOf } from "./scale.ts";
 
@@ -97,7 +97,7 @@ const resolve = (axis: Axis, length: number, dir: "x" | "y") => (typeof axis ===
  * the value axis, so no label is ever cut there, and a label that would touch its neighbor along
  * the bottom is skipped.
  */
-function frame(xAxis: Axis, yAxis: Axis, xTitle: string, yTitle: string, top: number, bottom: number, options: { xLabels?: boolean; left?: number; grid?: "x" | "y" | "xy" } = {}) {
+function frame(xAxis: Axis, yAxis: Axis, xTitle: string, yTitle: string, top: number, bottom: number, options: { xLabels?: boolean; left?: number; grid?: "" | "x" | "y" | "xy" } = {}) {
   const { xLabels = true, grid = "y" } = options;
   let y = resolve(yAxis, bottom - top, "y");
   // the power of ten or offset of the value axis stands above its top
@@ -273,7 +273,10 @@ function labelNote(total: number, step: number, missing: number, what: string): 
 }
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 
-type AnyView = { kind: string; variable?: string; x?: string; y?: string; depot?: number; distance?: string; demand?: string; expression?: string; size?: string };
+type AnyView = {
+  kind: string; variable?: string; x?: string; y?: string; depot?: number; distance?: string; demand?: string; expression?: string; size?: string;
+  time?: string; machine?: string; capacity?: string; adjacency?: string; cost?: string; customer_x?: string; customer_y?: string;
+};
 
 /**
  * The series of route g (S5.4). Routes take the colors of the palette around the color wheel, so that two routes in a row never
@@ -522,7 +525,392 @@ export function solutionFigure(project: Project, solution: PlainSolution, curve?
     };
   }
 
+  if (view.kind === "gantt") return ganttFigure(project, view, solution);
+  if (view.kind === "bins") return binsFigure(project, view, solution, column);
+  if (view.kind === "graph") return graphFigure(project, view, solution, column);
+  if (view.kind === "weights") return weightsFigure(view, solution);
+  if (view.kind === "assignment") return assignmentFigure(project, view, solution);
+  if (view.kind === "facility") return facilityFigure(project, view, solution, column);
   return { unknown: String(view.kind) };
+}
+
+// ---------------------------------------------------------------- the drawings of the problem library
+
+type ColumnOf = (name?: string) => { name: string; unit?: string; values: number[] } | undefined;
+const range = (n: number) => Array.from({ length: n }, (_, i) => i);
+/** A matrix of the data with rows of equal length and finite numbers, or nothing. */
+function matrixOf(project: Project, name?: string) {
+  const t = (project.data ?? []).find((t) => t.kind === "matrix" && t.name === name);
+  if (!t || t.kind !== "matrix" || t.values.length === 0 || !t.values.every((row) => numbers(row) && row.length === t.values[0].length)) return undefined;
+  return { values: t.values, unit: t.unit };
+}
+/** A rectangle filled with a light tint of its color and edged in the color itself, as matplotlib draws a bar with an alpha and an edge color. Dark text reads on it in both themes. */
+const tinted = (x: number, y: number, w: number, h: number, paint: Paint, series?: number): Shape =>
+  ({ kind: "path", d: `${pathOf([[x, y], [x + w, y], [x + w, y + h], [x, y + h]])} Z`, fill: paint, opacity: 0.3, stroke: paint, width: PT, series });
+/** Positions 0 to n - 1 along an axis, each one unit wide, with a label at every `every`-th. `reverse` puts 0 at the top of a vertical axis. */
+const positions = (n: number, every: number, reverse = false, name: (i: number) => string = String): Scale => {
+  const ticks = range(n).filter((i) => i % every === 0);
+  return { low: reverse ? n - 0.5 : -0.5, high: reverse ? -0.5 : n - 0.5, ticks, labels: ticks.map(name), f: (v) => v };
+};
+/** The smallest step of labels along an axis of n positions, `cell` wide each, at which the widest label keeps a gap. */
+const everyFor = (cell: number, widest: string) => [1, 2, 5, 10, 20, 50, 100].find((e) => e * cell >= textWidth(widest) + 6) ?? 100;
+/** Where the legend under a chart starts: under the labels and the title of its bottom axis, at a whole unit, so that the figure has a whole height as the others have. */
+const underAxis = (bottom: number) => Math.round(bottom + 2 * TICK + ASC + DESC + 4 * PT + ASC + DESC + 10);
+const sumOf = (values: number[]) => values.reduce((a, b) => a + b, 0);
+const swatch = (paint: Paint): Entry["swatch"] => (x, y) => [tinted(x, y - 5, 16, 10, paint)];
+
+/**
+ * A job shop schedule as a Gantt chart. The order of operations is decoded as the job shop of the
+ * problem library does it: operation o belongs to job o // machines, and each time a job appears
+ * its next operation starts as early as its job and its machine allow (a semi-active schedule).
+ */
+function ganttFigure(project: Project, view: AnyView, solution: PlainSolution): Drawn {
+  const order = numbers(solution[view.variable!]), time = matrixOf(project, view.time), machine = matrixOf(project, view.machine);
+  if (!order || !time || !machine) return MISFIT;
+  const J = time.values.length, M = time.values[0].length;
+  if (machine.values.length !== J || machine.values[0].length !== M || order.length !== J * M) return MISFIT;
+  const step = new Array<number>(J).fill(0), jobReady = new Array<number>(J).fill(0), machineReady = new Array<number>(M).fill(0);
+  const ops: { j: number; m: number; start: number; end: number }[] = [];
+  for (const o of order) {
+    const j = Math.floor(o / M);
+    if (!(j >= 0 && j < J) || step[j] >= M) return MISFIT;
+    const k = step[j]++, m = machine.values[j][k];
+    if (!Number.isInteger(m) || m < 0 || m >= M) return MISFIT;
+    const start = Math.max(jobReady[j], machineReady[m]), end = start + time.values[j][k];
+    jobReady[j] = machineReady[m] = end;
+    ops.push({ j, m, start, end });
+  }
+  const makespan = Math.max(...jobReady), suffix = time.unit ? ` ${time.unit}` : "";
+  // a row for each machine, lower as there are more of them, so that twenty machines still fit a page
+  const rowH = M <= 8 ? 28 : M <= 14 ? 22 : 18, top = PAD, bottom = top + M * rowH;
+  const plot = frame(auto([0, makespan], { view: [0, viewOf(0, makespan)[1]] }), positions(M, 1, true), `Time${unitOf(time.unit)}`, "Machine", top, bottom, { grid: "x" });
+  let unlabeled = 0;
+  const bars = ops.flatMap(({ j, m, start, end }): Shape[] => {
+    const x = plot.px(start), w = plot.px(end) - x, y = plot.py(m), text = String(j);
+    const fits = w >= textWidth(text) + 4;
+    if (!fits) unlabeled++;
+    return [tinted(x, y - rowH * 0.4, w, rowH * 0.8, seriesStyle(j).paint, j % SERIES_COLORS), ...(fits ? [{ kind: "text", x: x + w / 2, y: y + 4.4, text, anchor: "middle", fill: "ink" } as Shape] : [])];
+  });
+  const end = plot.px(makespan);
+  // Past 14 jobs the colors repeat twice over, so the legend names what a bar is rather than every job: the number in the bar tells the jobs apart.
+  const many = J > 14;
+  const key = legend(underAxis(bottom), [
+    ...(many ? [[{ text: unlabeled === ops.length ? "Operation, in the color of its job" : "Operation, with the number of its job", width: 16, swatch: swatch("series-1") }]] : [range(J).map((j): Entry => ({ text: `Job ${j}`, width: 16, series: j % SERIES_COLORS, swatch: swatch(seriesStyle(j).paint) }))]),
+    [lineEntry(`Makespan, ${show(makespan)}${suffix}`, "ink", LW, DASHED)],
+  ]);
+  const byMachine = range(M).map((m) => `Machine ${m}: jobs ${ops.filter((op) => op.m === m).sort((a, b) => a.start - b.start).map((op) => op.j).join(", ")}.`);
+  const words = `Schedule of ${plural(J, "job")} on ${plural(M, "machine")}, ending after ${show(makespan)}${suffix}. ${byMachine.join(" ")}`;
+  return {
+    figure: {
+      width: W, height: key.bottom, title: "Schedule of the jobs", words,
+      caption: [
+        `Schedule of ${plural(J, "job")} on ${plural(M, "machine")}, ending after ${show(makespan)}${suffix}. Each row is a machine and each bar one operation, from its start to its end, in the color of its job${unlabeled === ops.length ? "" : " and with the job's number in it where it fits"}. `,
+        "The operations are taken in the order of ", { code: view.variable! }, ": operation o belongs to job o // machines, and each starts as early as its job and its machine allow. The times are read from ",
+        { code: view.time! }, " and the machines from ", { code: view.machine! }, ". The dashed line is the makespan, when the last job ends.",
+        many && unlabeled < ops.length ? ` The ${count(J)} jobs share ${SERIES_COLORS} colors, so the number in a bar is what names its job.` : "",
+        unlabeled === ops.length
+          ? ` Every bar is too short for its job's number${many ? `, and the ${count(J)} jobs share ${SERIES_COLORS} colors, so the picture shows how busy each machine is but cannot tell the jobs apart` : ""}. The text of the drawing lists the jobs of every machine in order.`
+          : unlabeled ? ` ${unlabeled === 1 ? "1 bar is too short for its number" : `${count(unlabeled)} bars are too short for their numbers`}. The text of the drawing lists the jobs of every machine in order.` : "",
+      ],
+      shapes: [
+        ...plot.shapes, ...bars,
+        { kind: "line", x1: end, x2: end, y1: top, y2: bottom, stroke: "ink", width: LW, dash: DASHED },
+        ...key.shapes,
+      ],
+    },
+  };
+}
+
+/** The items of each group stacked as one bar, with the capacity as a dashed line. */
+function binsFigure(project: Project, view: AnyView, solution: PlainSolution, column: ColumnOf): Drawn {
+  const value = solution[view.variable!], sizeColumn = column(view.size), sizes = numbers(sizeColumn?.values);
+  const table = project.variables.find((v) => v.name === view.variable)?.type === "binary_partition";
+  // ordered groups give the items of each group, and groups without an order (binary_partition) a row of 0 or 1 for each group, over the items
+  const rows = Array.isArray(value) && value.every((g) => numbers(g)) ? (value as number[][]) : undefined;
+  const groups = table ? rows?.map((row) => range(row.length).filter((i) => row[i] === 1)) : rows;
+  if (!groups || !sizes || groups.flat().some((i) => sizes[i] === undefined)) return MISFIT;
+  const held = (project.data ?? []).find((t) => t.kind === "number" && t.name === view.capacity);
+  const capacity = held?.kind === "number" && finite(held.value) ? held.value : undefined;
+  const used = groups.flatMap((items, g) => (items.length ? [{ g, items, fill: sumOf(items.map((i) => sizes[i])) }] : []));
+  if (used.length === 0) return MISFIT;
+  const n = used.length, unit = sizeColumn?.unit ?? (held?.kind === "number" ? held.unit : undefined), suffix = unit ? ` ${unit}` : "";
+  const over = capacity === undefined ? [] : used.filter((b) => b.fill > capacity + 1e-9);
+  const high = Math.max(capacity ?? 0, ...used.map((b) => b.fill)), top = PAD, bottom = 240;
+  const yAxis = auto([0, high], { view: [0, viewOf(0, high)[1]] });
+  const xTitle = `Group of ${view.variable}, by its number`, yTitle = `Total ${view.size}${unitOf(unit)}`;
+  const probe = frame(positions(n, 1), yAxis, xTitle, yTitle, top, bottom), cell = (probe.right - probe.left) / n;
+  const plot = frame(positions(n, everyFor(cell, String(used.at(-1)!.g)), false, (i) => String(used[i].g)), yAxis, xTitle, yTitle, top, bottom);
+  const wide = Math.max(1.5, Math.min(36, cell * 0.75)), pad = Math.min(2, (cell - wide) / 2);
+  // Below 6 units a cell has no room for an outline beside its neighbors: the bar that crosses the capacity line shows it alone.
+  const outlined = cell >= 6;
+  // Every item is numbered or none is: numbers on a few items only would read as if those items were special.
+  const numbered = used.every((b) => b.items.every((item) => plot.py(0) - plot.py(sizes[item]) >= 13 && wide >= textWidth(String(item)) + 4));
+  const shapes: Shape[] = [...plot.shapes];
+  used.forEach((b, i) => {
+    let below = 0;
+    const x = plot.px(i) - wide / 2;
+    for (const item of b.items) {
+      const y0 = plot.py(below), y1 = plot.py(below + sizes[item]), text = String(item);
+      shapes.push(tinted(x, y1, wide, y0 - y1, "accent"));
+      if (numbered) shapes.push({ kind: "text", x: x + wide / 2, y: (y0 + y1) / 2 + 4.4, text, anchor: "middle", fill: "ink" });
+      below += sizes[item];
+    }
+    // a group over the capacity has a dashed outline, so that it is not told by a color
+    if (over.includes(b) && outlined) shapes.push({ kind: "rect", x: x - pad, y: plot.py(b.fill) - pad, w: wide + 2 * pad, h: bottom - plot.py(b.fill) + pad, stroke: "ink", width: LW, dash: DASHED });
+  });
+  if (capacity !== undefined) shapes.push({ kind: "line", x1: plot.left, x2: plot.right, y1: plot.py(capacity), y2: plot.py(capacity), stroke: "ink", width: LW, dash: DASHED });
+  const key = legend(underAxis(bottom), [[
+    { text: numbered ? "Item, with its number" : "Item", width: 16, swatch: swatch("accent") },
+    ...(capacity !== undefined ? [lineEntry(`Capacity, ${show(capacity)}${suffix}`, "ink", LW, DASHED)] : []),
+    ...(over.length && outlined ? [{ text: "Group over the capacity", width: 16, swatch: (x: number, y: number) => [{ kind: "rect", x, y: y - 6, w: 16, h: 12, stroke: "ink", width: LW, dash: DASHED } as Shape] }] : []),
+  ]]);
+  const empty = groups.length - n, items = groups.flat().length;
+  const words = `${plural(items, "item")} in ${count(n)} of ${plural(groups.length, "group")}${capacity !== undefined ? `, each with a capacity of ${show(capacity)}${suffix}` : ""}. ` +
+    used.map((b) => `Group ${b.g}: ${b.items.length === 1 ? "item" : "items"} ${b.items.join(", ")}, total ${show(b.fill)}${suffix}.`).join(" ") +
+    (over.length ? ` ${plural(over.length, "group is", "groups are")} over the capacity: ${over.map((b) => b.g).join(", ")}.` : "");
+  return {
+    figure: {
+      width: W, height: key.bottom, title: "Items in each group", words,
+      caption: [
+        `${plural(items, "item")} in ${count(n)} of ${plural(groups.length, "group")}. Each bar is one group of `, { code: view.variable! }, " that holds items, with its items stacked from the bottom in their order. The height of an item is its ",
+        { code: view.size! }, `${unitOf(unit)}${numbered ? ", and the number in it is its position" : ""}.`,
+        ...(capacity !== undefined ? [" The dashed line is the capacity, ", { code: view.capacity! }, !over.length ? ", and no group goes over it." : outlined ? `, and a dashed outline marks each of the ${count(over.length)} ${over.length === 1 ? "group" : "groups"} that go over it.` : `. ${plural(over.length, "group goes", "groups go")} over it, each a bar that crosses the line, too narrow for an outline.`] : []),
+        empty ? ` ${plural(empty, "group is", "groups are")} empty and not drawn.` : "",
+        numbered ? "" : " Some items are too small for their numbers, so no item is numbered. The text of the drawing lists the items of every group.",
+      ],
+      shapes: [...shapes, ...key.shapes],
+    },
+  };
+}
+
+/**
+ * The mark of a node of color c: the color and the shape of the series c (both repeat after seven),
+ * filled for the first seven colors, hollow for the next seven and with a dot in the middle after
+ * that, so that no two of twenty-one colors look the same.
+ */
+function nodeMark(c: number, x: number, y: number, size: number): Shape[] {
+  const mark = markAt(c % SERIES_COLORS, x, y, size), tier = Math.floor(c / SERIES_COLORS) % 3;
+  if (tier === 1) return [{ ...mark, fill: "surface", width: 1.5 * PT } as Shape];
+  return tier === 2 ? [mark, { kind: "circle", cx: x, cy: y, r: (size * PT) / 6, fill: "surface" }] : [mark];
+}
+
+/**
+ * More edges than this are not drawn: only the edges in conflict are, so that a dense graph stays a
+ * picture and not a gray disk. More conflicts than CONFLICT_LIMIT are not drawn either: the legend counts them.
+ */
+export const EDGE_LIMIT = 1000, CONFLICT_LIMIT = 200;
+
+/** A graph whose nodes carry their color, on a circle or where two columns place them, with the edges whose ends share a color in bold. */
+function graphFigure(project: Project, view: AnyView, solution: PlainSolution, column: ColumnOf): Drawn {
+  const color = numbers(solution[view.variable!]), adjacency = matrixOf(project, view.adjacency);
+  if (!color || !adjacency || adjacency.values.length !== color.length || adjacency.values[0].length !== color.length || color.some((c) => !Number.isInteger(c) || c < 0)) return MISFIT;
+  const n = color.length, xs = numbers(column(view.x)?.values), ys = numbers(column(view.y)?.values);
+  const placed = view.x !== undefined;
+  if (placed && (!xs || !ys || xs.length !== n || ys.length !== n)) return MISFIT;
+  // Without positions the nodes stand on a circle in their order, the first at the top and the rest clockwise: a layout that depends on nothing but n.
+  const H = placed ? MAP : 400, R = H / 2 - 34, angle = (i: number) => -Math.PI / 2 + (2 * Math.PI * i) / n;
+  const map = placed ? mapScale(xs!, ys!, range(n)) : undefined;
+  const px = (i: number) => (map ? map.px(i) : W / 2 + R * Math.cos(angle(i))), py = (i: number) => (map ? map.py(i) : H / 2 + R * Math.sin(angle(i)));
+  const edges: [number, number][] = [];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (adjacency.values[i][j] !== 0 || adjacency.values[j][i] !== 0) edges.push([i, j]);
+  const conflicts = edges.filter(([i, j]) => color[i] === color[j]);
+  const plain = edges.length <= EDGE_LIMIT, drawnConflicts = conflicts.length <= CONFLICT_LIMIT ? conflicts : [];
+  const pathOfEdges = (list: [number, number][]) => list.map(([i, j]) => `M${c2(px(i))},${c2(py(i))} L${c2(px(j))},${c2(py(j))}`).join(" ");
+  // nodes smaller as there are more, and lines thinner past 200 edges, so that the conflicts stand out of a dense graph
+  const size = n <= 40 ? 9 : n <= 100 ? 6 : 4, thin = edges.length > 200 ? 0.5 * PT : PT;
+  const step = everyNth(n, LABEL_LIMIT), wanted = range(n).filter((i) => i % step === 0);
+  let labels: Shape[] = [], missing = 0;
+  if (map) {
+    const marks = range(n).map((i): Mark => ({ x: px(i), y: py(i), r: (size * PT) / 2 + 1 }));
+    const placer = new LabelPlacer({ x: 2, y: 2, w: W - 4, h: H - 4 }, (plain ? edges : drawnConflicts).map(([i, j]): Segment => [px(i), py(i), px(j), py(j)]), marks);
+    const placedLabels = wanted.flatMap((i) => placer.place(String(i), [marks[i]]) ?? []);
+    missing = wanted.length - placedLabels.length;
+    labels = placedLabels.flatMap((label) => labelShapes(label));
+  } else {
+    // on the circle each number stands just outside its node, along the line from the center
+    labels = wanted.map((i): Shape => {
+      const a = angle(i), cos = Math.cos(a), r = R + 6 + (size * PT) / 2;
+      return { kind: "text", x: W / 2 + r * cos, y: H / 2 + r * Math.sin(a) + 4.4, text: String(i), anchor: cos > 0.3 ? "start" : cos < -0.3 ? "end" : "middle", fill: "ink" };
+    });
+  }
+  const used = [...new Set(color)].sort((a, b) => a - b);
+  const key = legend(H + 8, [
+    used.map((c): Entry => ({ text: `Color ${c}: ${plural(color.filter((v) => v === c).length, "node")}`, width: 14, series: c % SERIES_COLORS, swatch: (x, y) => nodeMark(c, x + 7, y, 9) })),
+    [
+      ...(plain && edges.length > conflicts.length ? [lineEntry(`Edge: ${count(edges.length - conflicts.length)} with two colors`, "axis", thin)] : []),
+      lineEntry(drawnConflicts.length < conflicts.length ? `Conflict: ${plural(conflicts.length, "edge")}, too many to draw` : `Conflict: ${plural(conflicts.length, "edge")} with one color at both ends`, "ink", 2.5 * PT, DASHED),
+    ],
+  ]);
+  const words = `A graph of ${plural(n, "node")} and ${plural(edges.length, "edge")}, colored with ${plural(used.length, "color")}. ` +
+    `${conflicts.length ? `${plural(conflicts.length, "edge joins", "edges join")} two nodes of one color: ${conflicts.map(([i, j]) => `${i} and ${j}`).join(", ")}.` : "No edge joins two nodes of one color."} ` +
+    used.map((c) => `Color ${c}: ${plural(color.filter((v) => v === c).length, "node")}, ${range(n).filter((i) => color[i] === c).join(", ")}.`).join(" ");
+  return {
+    figure: {
+      width: W, height: key.bottom, title: "Colored graph", words,
+      caption: [
+        `A graph of ${plural(n, "node")} and ${plural(edges.length, "edge")}, read from `, { code: view.adjacency! }, ". Each node carries its color from ", { code: view.variable! },
+        ", and its shape as well, so that a color is never told by its hue alone. An edge between two nodes of one color is a conflict, drawn bold and dashed.",
+        ...(map ? [" The nodes are placed by ", { code: view.x! }, " and ", { code: view.y! }, "."] : [" The nodes stand on a circle in their order, node 0 at the top and the others clockwise."]),
+        used.at(-1)! >= SERIES_COLORS ? " After seven colors the shapes repeat: hollow for colors 7 to 13, and with a dot in the middle from color 14." : "",
+        plain ? "" : ` The graph has more than ${count(EDGE_LIMIT)} edges, so only the edges in conflict are drawn.`,
+        drawnConflicts.length < conflicts.length ? ` ${plain ? "The" : "Of those, the"} ${count(conflicts.length)} edges in conflict are more than ${count(CONFLICT_LIMIT)}, so they are counted in the legend and listed in the text of the drawing, but not drawn.` : "",
+        labelNote(n, step, missing, "node"),
+      ],
+      shapes: [
+        ...(plain && edges.length ? [{ kind: "path", d: pathOfEdges(edges.filter(([i, j]) => color[i] !== color[j])), stroke: "axis", width: thin } as Shape] : []),
+        ...(drawnConflicts.length ? [{ kind: "path", d: pathOfEdges(drawnConflicts), stroke: "ink", width: 2.5 * PT, dash: DASHED } as Shape] : []),
+        ...range(n).flatMap((i) => nodeMark(color[i], px(i), py(i), size)),
+        ...labels, ...key.shapes,
+      ],
+    },
+  };
+}
+
+/** The share of every item in the sum of a list, as bars, with the equal share as a dashed line. */
+function weightsFigure(view: AnyView, solution: PlainSolution): Drawn {
+  const w = numbers(solution[view.variable!]);
+  const total = w ? sumOf(w) : 0;
+  if (!w || w.length === 0 || !(total > 0) || w.some((v) => v < -1e-12 * total)) return MISFIT;
+  const n = w.length, share = w.map((v) => (100 * v) / total), equal = 100 / n, top = PAD, bottom = 230;
+  // room above the highest bar for its value, as matplotlib's bar_label needs a margin
+  const high = Math.max(...share, equal), yAxis = auto([0, high], { view: [0, viewOf(0, high * 1.1)[1]] });
+  const xTitle = `Item of ${view.variable}, by its position`, yTitle = "Share of the total (%)";
+  const probe = frame(positions(n, 1), yAxis, xTitle, yTitle, top, bottom), cell = (probe.right - probe.left) / n;
+  const plot = frame(positions(n, everyFor(cell, String(n - 1))), yAxis, xTitle, yTitle, top, bottom);
+  const wide = Math.max(1, Math.min(28, cell * 0.72));
+  const pct = (v: number) => `${show(Number(v.toPrecision(3)))}%`;
+  // The value stands above a bar from the largest share down, where it touches neither a label already placed nor a taller bar beside it.
+  const boxes: { x: number; y: number; w: number; h: number }[] = [];
+  const values = range(n).filter((i) => share[i] >= 1).sort((a, b) => share[b] - share[a] || a - b).flatMap((i): Shape[] => {
+    const text = pct(share[i]), tw = textWidth(text), box = { x: plot.px(i) - tw / 2 - 1, y: plot.py(share[i]) - 4 - ASC, w: tw + 2, h: ASC + DESC };
+    const clash = box.y < top || box.x < plot.left || box.x + box.w > plot.right || boxes.some((b) => box.x < b.x + b.w && b.x < box.x + box.w && box.y < b.y + b.h && b.y < box.y + box.h) ||
+      range(n).some((k) => k !== i && Math.abs(plot.px(k) - plot.px(i)) < box.w / 2 + wide / 2 && plot.py(share[k]) < box.y + box.h);
+    if (clash) return [];
+    boxes.push(box);
+    return [{ kind: "text", x: plot.px(i), y: box.y + ASC, text, anchor: "middle", fill: "ink" }];
+  });
+  const key = legend(underAxis(bottom), [[
+    { text: "Share of one item", width: 14, swatch: (x, y) => [{ kind: "rect", x, y: y - 6, w: 12, h: 12, fill: "accent", stroke: "accent" }] },
+    lineEntry(`Equal share, ${pct(equal)}`, "ink", LW, DASHED),
+  ]]);
+  const big = range(n).filter((i) => share[i] >= 1), small = n - big.length, rest = sumOf(range(n).filter((i) => share[i] < 1).map((i) => share[i]));
+  const words = `Shares of the ${plural(n, "item")} of ${view.variable} in their total of ${show(total)}. ` +
+    (big.length ? `${plural(big.length, "item holds", "items hold")} at least 1%: ${big.map((i) => `${i} (${pct(share[i])})`).join(", ")}.` : "No item holds 1% or more.") +
+    (small ? ` ${plural(small, "item holds", "items hold")} less than 1%, together ${pct(rest)}.` : "");
+  return {
+    figure: {
+      width: W, height: key.bottom, title: "Share of each item", words,
+      caption: [
+        words, " Each bar is the value of one item of ", { code: view.variable! }, " as a percentage of their sum, and the dashed line is the share each would have if all were equal.",
+        values.length < big.length ? ` ${plural(big.length - values.length, "share of 1% or more has", "shares of 1% or more have")} no number above the bar, where it would touch another number, a taller bar or the frame. The text of the drawing gives every one.` : "",
+      ],
+      shapes: [
+        ...plot.shapes,
+        ...range(n).map((i): Shape => ({ kind: "rect", x: plot.px(i) - wide / 2, y: plot.py(share[i]), w: wide, h: bottom - plot.py(share[i]), fill: "accent", stroke: "accent", width: 0.5 })),
+        { kind: "line", x1: plot.left, x2: plot.right, y1: plot.py(equal), y2: plot.py(equal), stroke: "ink", width: LW, dash: DASHED },
+        ...values, ...key.shapes,
+      ],
+    },
+  };
+}
+
+/** Which column each row is given to, as a grid of rows by columns with the chosen pairs filled, and the cost of each pair where it fits. */
+function assignmentFigure(project: Project, view: AnyView, solution: PlainSolution): Drawn {
+  const task = numbers(solution[view.variable!]);
+  if (!task || task.length === 0 || task.some((t) => !Number.isInteger(t) || t < 0 || t >= task.length)) return MISFIT;
+  const n = task.length, cost = view.cost === undefined ? undefined : matrixOf(project, view.cost);
+  if (view.cost !== undefined && (!cost || cost.values.length !== n || cost.values[0].length !== n)) return MISFIT;
+  // room above the plot for half of the label of row 0
+  const suffix = cost?.unit ? ` ${cost.unit}` : "", top = PAD + 6;
+  const xTitle = `Column: the value in ${view.variable}`, yTitle = "Row: the position";
+  const probe = frame(positions(n, 1), positions(n, 1, true), xTitle, yTitle, top, top + 300);
+  // square cells: the plot is as tall as it is wide
+  const side = probe.right - probe.left, cell = side / n, bottom = top + side;
+  const every = everyFor(cell, String(n - 1));
+  const plot = frame(positions(n, every), positions(n, every, true), xTitle, yTitle, top, bottom, { grid: "" });
+  // the corner of cell i: the plot's own scales, which keep a cell square unless a label at the right made the plot narrower
+  const at = (i: number) => plot.px(i - 0.5), atY = (i: number) => plot.py(i - 0.5), cw = (plot.right - plot.left) / n;
+  const paid = cost ? range(n).map((i) => cost.values[i][task[i]]) : undefined;
+  const text = (v: number) => show(Number(v.toPrecision(4)));
+  const widest = cost ? Math.max(...cost.values.flat().map((v) => textWidth(text(v)))) : Infinity;
+  const numbered = cost !== undefined && cell >= widest + 4 && cell >= 15;
+  const lines = cell >= 6 ? range(n - 1).map((i) => `M${c2(at(i + 1))},${c2(top)} V${c2(bottom)} M${c2(plot.left)},${c2(atY(i + 1))} H${c2(plot.right)}`).join(" ") : "";
+  const dot = Math.max(3, Math.min(cell, cw));
+  const total = paid ? ` The total cost is ${show(sumOf(paid))}${suffix}.` : "";
+  const key = legend(underAxis(bottom), [[
+    { text: paid ? `Chosen pair, ${show(sumOf(paid))}${suffix} in all` : "Chosen pair", width: 14, swatch: (x, y) => [{ kind: "rect", x, y: y - 6, w: 12, h: 12, fill: "accent", stroke: "accent" }] },
+    ...(numbered ? [{ text: `Number: the cost of the pair, from ${view.cost}`, width: 14, swatch: (x: number, y: number) => [{ kind: "rect", x, y: y - 6, w: 12, h: 12, fill: "surface", stroke: "axis" } as Shape] }] : []),
+  ]]);
+  const words = `Each of ${plural(n, "row")} is given one column: ${range(n).map((i) => `${i} to ${task[i]}${paid ? ` (${text(paid[i])}${suffix})` : ""}`).join(", ")}.${total}`;
+  return {
+    figure: {
+      width: W, height: key.bottom, title: "Assignment of rows to columns", words,
+      caption: [
+        `A grid of ${count(n)} rows by ${count(n)} columns. Row i is position i of `, { code: view.variable! }, ", and its filled cell is the column that position holds, so every row and every column has one filled cell.",
+        ...(numbered ? [" The number in a cell is its cost from ", { code: view.cost! }, ", in bold where the pair is chosen."] : cost ? [" The cells are too small for their costs, which the text of the drawing gives for the chosen pairs."] : []),
+        total,
+      ],
+      shapes: [
+        ...(lines ? [{ kind: "path", d: lines, stroke: "grid", width: SPINE } as Shape] : []),
+        ...range(n).map((i): Shape => ({ kind: "rect", x: plot.px(task[i]) - dot / 2, y: plot.py(i) - dot / 2, w: dot, h: dot, fill: "accent" })),
+        ...(numbered ? range(n).flatMap((i) => range(n).map((j): Shape => ({ kind: "text", x: plot.px(j), y: plot.py(i) + 4.4, text: text(cost!.values[i][j]), anchor: "middle", fill: task[i] === j ? "surface" : "muted", bold: task[i] === j }))) : []),
+        ...plot.shapes, ...key.shapes,
+      ],
+    },
+  };
+}
+
+/** Open and closed sites on a map, with a line from every customer to its nearest open site. */
+function facilityFigure(project: Project, view: AnyView, solution: PlainSolution, column: ColumnOf): Drawn {
+  const open = numbers(solution[view.variable!]), siteX = column(view.x), sx = numbers(siteX?.values), sy = numbers(column(view.y)?.values);
+  const cx = numbers(column(view.customer_x)?.values), cy = numbers(column(view.customer_y)?.values);
+  if (!open || !sx || !sy || !cx || !cy || sx.length !== open.length || sy.length !== open.length || cx.length !== cy.length || cx.length === 0) return MISFIT;
+  const m = open.length, nC = cx.length, table = view.distance === undefined ? undefined : matrixOf(project, view.distance);
+  if (view.distance !== undefined && (!table || table.values.length !== nC || table.values[0].length !== m)) return MISFIT;
+  // the distance that decides which open site is nearest: the table's when there is one, as the objective reads it, else a straight line
+  const d = (j: number, i: number) => (table ? table.values[j][i] : Math.hypot(cx[j] - sx[i], cy[j] - sy[i]));
+  const opened = range(m).filter((i) => open[i] === 1);
+  const serve = range(nC).map((j) => (opened.length ? opened.reduce((best, i) => (d(j, i) < d(j, best) ? i : best)) : -1));
+  const { px, py, k } = mapScale([...sx, ...cx], [...sy, ...cy], range(m + nC));
+  const unit = siteX?.unit && siteX.unit === column(view.customer_x)?.unit && siteX.unit === column(view.y)?.unit ? ` ${siteX.unit}` : "";
+  const links: Segment[] = range(nC).filter((j) => serve[j] >= 0).map((j) => [px(m + j), py(m + j), px(serve[j]), py(serve[j])]);
+  const siteMarks = range(m).map((i): Mark => ({ x: px(i), y: py(i), r: 7 })), customerMarks = range(nC).map((j): Mark => ({ x: px(m + j), y: py(m + j), r: 3 }));
+  const placer = new LabelPlacer({ x: 2, y: 2, w: W - 4, h: MAP - 4 }, links, [...siteMarks, ...customerMarks]);
+  // every open site has its number, and the closed ones every k-th, so that at most LABEL_LIMIT numbers are drawn
+  const closed = range(m).filter((i) => open[i] !== 1), step = everyNth(closed.length, Math.max(1, LABEL_LIMIT - opened.length));
+  const wanted = [...opened, ...closed.filter((_, n) => n % step === 0)];
+  const labels = wanted.flatMap((i) => placer.place(String(i), [siteMarks[i]]) ?? []);
+  const bar = scaleBar(k, unit, MAP + 8);
+  const openSquare = (x: number, y: number): Shape => ({ kind: "rect", x: x - 6, y: y - 6, w: 12, h: 12, fill: "accent", stroke: "surface", width: 1.5 });
+  const closedSquare = (x: number, y: number): Shape => ({ kind: "rect", x: x - 5, y: y - 5, w: 10, h: 10, fill: "surface", stroke: "axis", width: 1.5 });
+  const key = legend(MAP + 22, [[
+    { text: `Open site (${count(opened.length)})`, width: 14, swatch: (x, y) => [openSquare(x + 7, y)] },
+    { text: `Closed site (${count(m - opened.length)})`, width: 14, swatch: (x, y) => [closedSquare(x + 7, y)] },
+    { text: `Customer (${count(nC)})`, width: 8, swatch: (x, y) => [dotAt(x + 4, y)] },
+    lineEntry("To its nearest open site", "axis", PT),
+  ]]);
+  const words = `${count(opened.length)} of ${plural(m, "site")} ${opened.length === 1 ? "is" : "are"} open${opened.length ? `: ${opened.join(", ")}` : ""}, for ${plural(nC, "customer")}. ` +
+    opened.map((i) => `Site ${i} serves ${plural(serve.filter((s) => s === i).length, "customer")}.`).join(" ");
+  return {
+    figure: {
+      width: W, height: key.bottom, title: "Open sites and their customers", words,
+      caption: [
+        words, " A filled square is an open site and a hollow one a closed site, each with its number. A dot is a customer, and its line goes to the open site nearest to it",
+        ...(table ? [" in the data table ", { code: view.distance! }] : [" in a straight line"]), ". The sites are placed by ", { code: view.x! }, " and ", { code: view.y! }, ", the customers by ",
+        { code: view.customer_x! }, " and ", { code: view.customer_y! }, `, on one scale for both directions (the bar is ${bar.text} long).`,
+        opened.length ? "" : " No site is open, so no customer is served.",
+        step > 1 ? ` Every open site is numbered, and only every ${ordinal(step)} closed site, because ${count(m)} numbers would not fit.` : "",
+        wanted.length > labels.length ? ` ${plural(wanted.length - labels.length, "number is", "numbers are")} left out where no free place was found.` : "",
+      ],
+      shapes: [
+        ...(links.length ? [{ kind: "path", d: links.map(([x1, y1, x2, y2]) => `M${c2(x1)},${c2(y1)} L${c2(x2)},${c2(y2)}`).join(" "), stroke: "axis", width: PT } as Shape] : []),
+        ...customerMarks.map((p) => dotAt(p.x, p.y)),
+        ...range(m).map((i) => (open[i] === 1 ? openSquare(px(i), py(i)) : closedSquare(px(i), py(i)))),
+        ...labels.flatMap((label) => labelShapes(label, open[Number(label.text)] === 1 ? { bold: true } : {})),
+        ...bar.shapes, ...key.shapes,
+      ],
+    },
+  };
 }
 
 // ---------------------------------------------------------------- the best value during a run

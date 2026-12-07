@@ -313,6 +313,7 @@ const assignment: Generator = {
       ].join("\n"),
       objective: { sense: "min", unit: "$", source: "sum(cost[range(len(task)), task])" },
       baseline: { label: "Row-by-row greedy assignment", solution: { task } },
+      view: { kind: "assignment", variable: "task", cost: "cost" },
     };
   },
 };
@@ -362,6 +363,7 @@ const coloring: Generator = {
       ].join("\n"),
       objective: { sense: "min", unit: "edges", source: "conflicts(color)" },
       reference: { label: "The hidden coloring the graph was built from", objective: 0, solution: { color: hidden } },
+      view: { kind: "graph", variable: "color", adjacency: "adjacent" },
     };
   },
 };
@@ -462,6 +464,7 @@ const binPacking: Generator = {
       objective: { sense: "min", unit: "bins", source: "used(bins)" },
       constraints: [{ name: "Overflow", left: "overflow(bins)", op: "<=", right: "0" }],
       baseline: { label: "First fit decreasing", solution: { bins: groups } },
+      view: { kind: "bins", variable: "bins", size: "size", capacity: "capacity" },
     };
   },
 };
@@ -516,7 +519,7 @@ const facility: Generator = {
       objective: { sense: "min", unit: "$", source: "sum(opening_cost * open) + service_cost(open)" },
       constraints: [{ name: "Open sites", left: "sum(open)", op: ">=", right: "1", unit: "sites" }],
       baseline: { label: "Every site open", solution: { open: new Array<number>(m).fill(1) } },
-      view: { kind: "selection", variable: "open", size: "opening_cost" },
+      view: { kind: "facility", variable: "open", x: "site_x", y: "site_y", customer_x: "x", customer_y: "y", distance: "distance" },
     };
   },
 };
@@ -568,6 +571,7 @@ const portfolio: Generator = {
       objective: { sense: "min", unit: "%/year", source: "ops.sqrt(ops.dot(weight, ops.dot(covariance, weight)))" },
       constraints: [{ name: "Expected return", left: "sum(expected_return * weight)", op: ">=", right: "target_return", unit: "%/year" }],
       baseline: { label: "Everything in the asset with the highest expected return", solution: { weight: range(n).map((i) => (i === best ? 1 : 0)) } },
+      view: { kind: "weights", variable: "weight" },
     };
   },
 };
@@ -650,6 +654,7 @@ const jobShop: Generator = {
       ].join("\n"),
       objective: { sense: "min", unit: "min", source: "makespan(order)" },
       baseline: { label: "Operations step by step, job by job", solution: { order } },
+      view: { kind: "gantt", variable: "order", time: "time", machine: "machine" },
     };
   },
 };

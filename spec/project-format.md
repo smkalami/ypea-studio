@@ -117,13 +117,19 @@ This one holds when the total is within 0.5 + 0.001 * 500 = 1 kg of 500 kg.
 
 ## View
 
-A view tells the app how to draw a solution. Without one, a solution is shown as a table only. There are four kinds:
+A view tells the app how to draw a solution. Without one, a solution is shown as a table only. There are ten kinds:
 
 ```json
 { "kind": "route", "variable": "route", "x": "x", "y": "y" }
 { "kind": "routes", "variable": "routes", "x": "x", "y": "y", "depot": 0, "distance": "distance", "demand": "demand" }
 { "kind": "line", "x": "voltage", "y": "pressure", "expression": "offset + gain * voltage" }
 { "kind": "selection", "variable": "take", "size": "weight" }
+{ "kind": "gantt", "variable": "order", "time": "time", "machine": "machine" }
+{ "kind": "bins", "variable": "bins", "size": "size", "capacity": "capacity" }
+{ "kind": "graph", "variable": "color", "adjacency": "adjacent" }
+{ "kind": "weights", "variable": "weight" }
+{ "kind": "assignment", "variable": "task", "cost": "cost" }
+{ "kind": "facility", "variable": "open", "x": "site_x", "y": "site_y", "customer_x": "x", "customer_y": "y", "distance": "distance" }
 ```
 
 - **`route`** draws a closed tour. `variable` is a `permutation`, and `x` and `y` are two data columns of the same length that hold the coordinates of every position. The optional `distance` is described below.
@@ -131,6 +137,12 @@ A view tells the app how to draw a solution. Without one, a solution is shown as
 - **`distance`**, in a `route` or a `routes` view, is optional. It names a square `matrix` table with a row and a column for every row of the `x` column, in the same order (for `routes`, the depot included). With it the drawing gives the length of each tour as the table gives it, leg by leg, in the unit of the table. That is the length an objective built on the same table uses. Without it the drawing gives no length, because a length in straight lines between the points could disagree with the result.
 - **`line`** draws the data points of two columns of the same length, and the curve that `expression` gives. The expression is written in the same language as the objective (`spec/language.md`), can use the same names, and must give a list with one value for each row of the `x` column (`buildCurve` in `engine/project.ts`).
 - **`selection`** draws which items are chosen. `variable` is a list of `binary` values or a `binary_selection`. The optional `size` is a data column with one value for each item, which sets how large each item is drawn.
+- **`gantt`** draws a job shop schedule. `variable` is a `permutation` of jobs times machines operations, and `time` and `machine` are two `matrix` tables of the same size, a row for each job and a column for each of its operations in order: how long the operation takes, and the machine it runs on, numbered from 0. Operation o belongs to job o // machines, and each time a job appears its next operation starts as early as its job and its machine allow (a semi-active schedule). Each machine is a row and each operation a bar in the color of its job, with the job's number where it fits. The makespan is a dashed line.
+- **`bins`** draws the items of each group stacked as one bar. `variable` is a `partition` or a `binary_partition`, and `size` is a data column with one value for every item. The optional `capacity` names a `number` of the data, drawn as a dashed line, and a group over it has a dashed outline. Empty groups are not drawn.
+- **`graph`** draws a graph with a color for each node. `variable` is a list of `integer` values with one dimension, the color of each node, and `adjacency` names a square `matrix` table with a row and a column for every node: a value other than 0 joins the two nodes. An edge between two nodes of one color is a conflict, drawn bold and dashed. A color has its own color and its own shape, filled for colors 0 to 6, hollow for 7 to 13 and with a dot after that. The optional `x` and `y`, both or neither, are data columns with one value for every node that place the nodes. Without them the nodes stand on a circle in their order, node 0 at the top. Past 1,000 edges only the conflicts are drawn, and past 200 conflicts none: the legend counts them.
+- **`weights`** draws the share of every value of a list in their sum, as bars in percent, with the equal share as a dashed line. `variable` is a `real` or `fixed_sum` variable with one dimension, whose values are not negative.
+- **`assignment`** draws a grid of rows by columns. `variable` is a `permutation`, whose position i is row i and whose value is the column that row is given. The optional `cost` names a square `matrix` table with a row and a column for every position, whose values stand in the cells where they fit.
+- **`facility`** draws sites and customers on a map. `variable` is a list of `binary` values, one for each site, 1 for an open site. `x` and `y` are data columns with one value for every site, and `customer_x` and `customer_y` two columns of the same length for the customers. Each customer is joined to its nearest open site. The optional `distance` names a `matrix` table with a row for every customer and a column for every site, which decides which site is nearest, as an objective built on it does. Without it the nearest site is the one in a straight line.
 
 ## Experiments
 

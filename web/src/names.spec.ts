@@ -6,6 +6,7 @@ import knapsack from "../../examples/knapsack.json" with { type: "json" };
 import linefit from "../../examples/linefit.json" with { type: "json" };
 import tsp from "../../examples/tsp.json" with { type: "json" };
 import vrp from "../../examples/vrp.json" with { type: "json" };
+import { GENERATORS } from "../../engine/generators.ts";
 import { parseProject, type Project } from "../../engine/project.ts";
 import { checkProject } from "./protocol.ts";
 import { defNames, helpersOf, isName, joinFunctions, refs, rename, renamedTexts, renameUses, usesOf, writtenOn } from "./names.ts";
@@ -60,6 +61,12 @@ test("the uses of a data column are found in every place that can hold one", () 
   // and as the table of distances of the drawing
   assert.deepEqual(usesOf(routes, "distance", "data"), [{ where: "functions", place: "The function route_length" }, { where: "view", place: "The solution visualization" }]);
   assert.deepEqual(usesOf(routes, "demand", "data"), [{ where: "functions", place: "The function heaviest_load" }, { where: "view", place: "The solution visualization" }]);
+  // the tables and columns of the drawings of the problem library: a rename carries to them
+  const shop = parseProject({ ...GENERATORS.find((g) => g.id === "job_shop")!.make({ jobs: 3, machines: 2 }, 1), run: { method: "ga", settings: {}, budget: 10, seed: 1 } });
+  assert.ok(usesOf(shop, "machine", "data").some((use) => use.where === "view"));
+  assert.deepEqual(renameUses(shop, "machine", "station", "data").view, { kind: "gantt", variable: "order", time: "time", machine: "station" });
+  const sites = parseProject({ ...GENERATORS.find((g) => g.id === "facility_location")!.make({ sites: 3, customers: 4 }, 1), run: { method: "ga", settings: {}, budget: 10, seed: 1 } });
+  assert.equal((renameUses(sites, "y", "north", "data").view as { customer_y: string }).customer_y, "north");
 });
 
 /** The knapsack with a baseline that takes nothing. */

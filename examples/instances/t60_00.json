@@ -225,5 +225,11 @@
   "reference": {
     "label": "Best known number of bins given by OR-Library",
     "objective": 20
+  },
+  "view": {
+    "kind": "bins",
+    "variable": "bins",
+    "size": "size",
+    "capacity": "capacity"
   }
 }

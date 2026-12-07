@@ -606,5 +606,10 @@
   "reference": {
     "label": "No conflict, since the chromatic number is 5",
     "objective": 0
+  },
+  "view": {
+    "kind": "graph",
+    "variable": "color",
+    "adjacency": "adjacent"
   }
 }

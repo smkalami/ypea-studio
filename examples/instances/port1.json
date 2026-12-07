@@ -1107,5 +1107,9 @@
   "reference": {
     "label": "Variance on the efficient frontier given by OR-Library",
     "objective": 0.0010585969
+  },
+  "view": {
+    "kind": "weights",
+    "variable": "weight"
   }
 }

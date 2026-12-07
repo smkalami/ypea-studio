@@ -51,7 +51,33 @@ export type View =
   /** The data points, and the curve that the expression gives over the x column. */
   | { kind: "line"; x: string; y: string; expression: string }
   /** Which items are chosen. `size` is a data column that sets the size of each item. */
-  | { kind: "selection"; variable: string; size?: string };
+  | { kind: "selection"; variable: string; size?: string }
+  /**
+   * A schedule of a job shop as a Gantt chart. `variable` is a permutation of jobs times machines
+   * operations, operation o of job o // machines. `time` and `machine` are tables of jobs by
+   * machines: the time of each job's k-th operation and the machine it runs on.
+   */
+  | { kind: "gantt"; variable: string; time: string; machine: string }
+  /** The items in each group as a stacked bar. `size` is a data column with the size of every item, `capacity` a data number. */
+  | { kind: "bins"; variable: string; size: string; capacity?: string }
+  /**
+   * A graph with a color for each node. `adjacency` is a square data table that marks the edges.
+   * `x` and `y` are data columns that place the nodes. Without them the nodes stand on a circle.
+   */
+  | { kind: "graph"; variable: string; adjacency: string; x?: string; y?: string }
+  /** The share of every item in the sum of a list of numbers, as bars. */
+  | { kind: "weights"; variable: string }
+  /** Which column each row is given to, as a grid. `cost` is a square data table with the cost of every pair. */
+  | { kind: "assignment"; variable: string; cost?: string }
+  /**
+   * Open and closed sites on a map, with every customer joined to its nearest open site. `x` and
+   * `y` place the sites, `customer_x` and `customer_y` the customers. `distance` is a data table
+   * with a row for every customer and a column for every site, which says which open site is nearest.
+   */
+  | { kind: "facility"; variable: string; x: string; y: string; customer_x: string; customer_y: string; distance?: string };
+
+/** The fields of a view that name data, so that a rename of the data carries to them. */
+export const VIEW_DATA_KEYS = ["x", "y", "size", "distance", "demand", "time", "machine", "capacity", "adjacency", "cost", "customer_x", "customer_y"] as const;
 
 /** A solver setup: the method, its settings, the budget in evaluations and the seed. */
 export interface RunSetup {
@@ -191,7 +217,7 @@ export function parseProject(json: unknown): Project {
 
   let dataValues = 0;
   /** Length of every data column, and the number of rows of every square table, for the drawing. */
-  const columns = new Map<string, number>(), squares = new Map<string, number>();
+  const columns = new Map<string, number>(), squares = new Map<string, number>(), matrices = new Map<string, [number, number]>(), scalars = new Set<string>();
   if (p.data !== undefined && !Array.isArray(p.data)) fail(`"data" must be a list`);
   for (const t of p.data ?? []) {
     if (!isObject(t)) fail(`every data table must be an object`);
@@ -215,6 +241,7 @@ export function parseProject(json: unknown): Project {
       if (!ok) fail(`table "${t.name}": "values" must be rows of numbers of equal length`);
       dataValues += rows.length * rows[0].length;
       if (rows.length === rows[0].length) squares.set(t.name, rows.length);
+      matrices.set(t.name, [rows.length, rows[0].length]);
     } else if (t.kind === "vector") {
       optionalText(t, "unit", `vector "${t.name}":`);
       if (!Array.isArray(t.values) || t.values.length === 0 || !t.values.every(isFinite)) fail(`vector "${t.name}": "values" must be a non-empty list of numbers`);
@@ -222,6 +249,7 @@ export function parseProject(json: unknown): Project {
     } else if (t.kind === "number") {
       optionalText(t, "unit", `number "${t.name}":`);
       if (!isFinite(t.value)) fail(`number "${t.name}": "value" must be a number`);
+      scalars.add(t.name);
       dataValues += 1;
     } else {
       fail(`table "${t.name}": "kind" must be "columns", "matrix", "vector" or "number"`);
@@ -337,8 +365,44 @@ export function parseProject(json: unknown): Project {
     } else if (w.kind === "selection") {
       const n = variable(["binary", "binary_selection"], "a list of 0 or 1 values").shape[0];
       if (w.size !== undefined && column("size") !== n) fail(`"view.size" must have one value for every item of "${w.variable}"`);
+    } else if (w.kind === "gantt") {
+      const n = variable(["permutation"], "a permutation variable").shape[0];
+      const time = matrices.get(w.time), machine = matrices.get(w.machine);
+      if (!isText(w.time) || !time) fail(`"view.time" must be the name of a data table`);
+      if (!isText(w.machine) || !machine) fail(`"view.machine" must be the name of a data table`);
+      if (time![0] !== machine![0] || time![1] !== machine![1] || time![0] * time![1] !== n) {
+        fail(`"view.time" and "view.machine" must have the same size, jobs by machines, with one entry for every position of "${w.variable}"`);
+      }
+    } else if (w.kind === "bins") {
+      // a partition gives the items of each group, and a binary_partition a table of groups by items: neither has one dimension
+      const found = variables.find((v) => v.spec.name === w.variable && ["partition", "binary_partition"].includes(v.spec.type));
+      if (!found) fail(`"view.variable" must be the name of a partition or binary_partition variable`);
+      const n = (found!.spec as { n: number }).n;
+      if (column("size") !== n) fail(`"view.size" must have one value for every item of "${w.variable}"`);
+      if (w.capacity !== undefined && !(isText(w.capacity) && scalars.has(w.capacity))) fail(`"view.capacity" must be the name of a data number`);
+    } else if (w.kind === "graph") {
+      const n = variable(["integer"], "a list of whole numbers").shape[0];
+      if (!isText(w.adjacency) || squares.get(w.adjacency) !== n) fail(`"view.adjacency" must be the name of a square data table with a row and a column for every node of "${w.variable}"`);
+      // the positions are optional, both or neither
+      if (w.x !== undefined || w.y !== undefined) {
+        if (column("x") !== n || column("y") !== n) fail(`"view.x" and "view.y" must have one value for every node of "${w.variable}"`);
+      }
+    } else if (w.kind === "weights") {
+      variable(["real", "fixed_sum"], "a list of decimal numbers");
+    } else if (w.kind === "assignment") {
+      const n = variable(["permutation"], "a permutation variable").shape[0];
+      if (w.cost !== undefined && !(isText(w.cost) && squares.get(w.cost) === n)) fail(`"view.cost" must be the name of a square data table with a row and a column for every position of "${w.variable}"`);
+    } else if (w.kind === "facility") {
+      const m = variable(["binary"], "a list of 0 or 1 values").shape[0];
+      if (column("x") !== m || column("y") !== m) fail(`"view.x" and "view.y" must have one value for every site of "${w.variable}"`);
+      const n = column("customer_x");
+      if (column("customer_y") !== n) fail(`"view.customer_x" and "view.customer_y" must have the same length`);
+      const d = matrices.get(w.distance);
+      if (w.distance !== undefined && !(isText(w.distance) && d && d[0] === n && d[1] === m)) {
+        fail(`"view.distance" must be the name of a data table with a row for every customer and a column for every site of "${w.variable}"`);
+      }
     } else {
-      fail(`"view.kind" must be "route", "routes", "line" or "selection"`);
+      fail(`"view.kind" must be "route", "routes", "line", "selection", "gantt", "bins", "graph", "weights", "assignment" or "facility"`);
     }
   }
 

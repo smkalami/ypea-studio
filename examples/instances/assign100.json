@@ -10226,5 +10226,10 @@
   "reference": {
     "label": "Optimal cost given by OR-Library",
     "objective": 305
+  },
+  "view": {
+    "kind": "assignment",
+    "variable": "task",
+    "cost": "cost"
   }
 }
