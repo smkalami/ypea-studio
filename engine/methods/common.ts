@@ -117,7 +117,7 @@ export interface Method {
    */
   objects?: Record<string, [string, Record<string, string>]>;
   /**
-   * Settings that ypea 1.0.0 renamed, as its class attribute `renamed`: the old name, then the new
+   * Settings that ypea 1.0.0 renamed, as its class attribute `renamed` of 1.0 (1.1.0 dropped it with the old names): the old name, then the new
    * name and, where the values changed too, the new value of each old one (keyed by the old value as
    * text). Old files and stored runs are read with the new names (renameSettings), and a script for an
    * earlier ypea release writes the old ones (oldSettings).
@@ -125,6 +125,32 @@ export interface Method {
   renamed?: Record<string, [string, Record<string, SettingValue>?]>;
   /** ypea's initialize(): evaluates the first population. Returns ypea's iterate(). */
   start(ctx: Context): () => void;
+}
+
+/** ypea's ORDERING_TYPES: the types for which the setting space "auto" chooses the native operators. */
+const ORDERING_TYPES = ["permutation", "selection", "binary_selection", "partition", "binary_partition"];
+
+/**
+ * The search space of a run, ypea's resolve_space: the setting `space` when it is "encoded" or "native". With
+ * "auto" (ypea's default from 1.1.0), "encoded" when a setting of an operator object differs from its default,
+ * because a script then writes that object and ypea takes an operator on the codes as asking for the codes, and
+ * otherwise "native" exactly when every variable is an ordering, selection or partition type. `settings` may
+ * leave out settings at their defaults. `types` are the types of the project's variables, in any order.
+ */
+export function searchSpace(method: Method, settings: Settings, types: readonly string[]): "encoded" | "native" {
+  const space = settings.space ?? method.params.space?.default;
+  if (space === "encoded" || space === "native") return space;
+  const changed = Object.values(method.objects ?? {}).some(([, args]) => Object.values(args).some((key) => settings[key] !== undefined && settings[key] !== method.params[key].default));
+  return !changed && types.length > 0 && types.every((t) => ORDERING_TYPES.includes(t)) ? "native" : "encoded";
+}
+
+/**
+ * `settings` with `space` set to the space it resolves to on variables of these types, for a method that has the
+ * setting. Two setups compared this way differ in `space` only when they search different spaces, so "auto" and
+ * "encoded" on decimal numbers are the same.
+ */
+export function withResolvedSpace(method: Method | undefined, settings: Settings, types: readonly string[]): Settings {
+  return method?.params.space ? { ...settings, space: searchSpace(method, settings, types) } : settings;
 }
 
 export const popSize: Extract<ParamSpec, { kind: "number" }> = {

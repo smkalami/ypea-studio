@@ -6,7 +6,7 @@ import type { Population } from "../evaluator.ts";
 import { NativeOperators, polynomialMutation, sbx } from "../operators.ts";
 import { crowdingDistance, nondominatedSort } from "../pareto.ts";
 import type { Rng } from "../rng.ts";
-import { type Context, initialPopulation, type Method, type ParamSpec, popSize } from "./common.ts";
+import { type Context, initialPopulation, type Method, type ParamSpec, popSize, searchSpace } from "./common.ts";
 
 /** Rows `idx` of a population with m objectives per row. */
 export function takeRows(pop: Population, idx: ArrayLike<number>, dim: number, m: number): Population {
@@ -57,7 +57,7 @@ export const OPERATOR_SETTINGS = ["crossover_eta", "crossover_prob", "mutation_e
  */
 export function variation(ctx: Context) {
   const { rng, dim } = ctx, s = ctx.settings as Record<string, number>;
-  const native = ctx.settings.space === "native" ? new NativeOperators(ctx.evaluator.problem.variables, {}, ["real"]) : null;
+  const native = searchSpace(ctx.method, ctx.settings, ctx.evaluator.problem.variables.map((v) => v.spec.type)) === "native" ? new NativeOperators(ctx.evaluator.problem.variables, {}, ["real"]) : null;
   // ypea takes SBX and polynomial mutation as objects on the codes, which space "native" refuses: there decimal
   // numbers get the paper's operators, so the four settings must keep their defaults
   const own = OPERATOR_SETTINGS.filter((key) => ctx.settings[key] !== ctx.method.params[key].default);
@@ -80,7 +80,7 @@ export function nsgaParams(crossoverEta: number, crossoverProb: number): Record<
     crossover_prob: { kind: "number", default: crossoverProb, min: 0, max: 1, help: "Probability that a pair of parents is crossed." },
     mutation_eta: { kind: "number", default: 20, min: 0, max: 1000, help: "Distribution index of polynomial mutation. Larger values give smaller changes." },
     mutation_prob: { kind: "number", default: null, min: 0, max: 1, nullable: true, help: "Probability that each code changes. Empty gives 1 / n for n codes." },
-    space: { kind: "choice", default: "encoded", options: ["encoded", "native"], help: "What crossover and mutation work on: the codes in [0, 1], or the values themselves (an ordering stays an ordering). Decimal numbers keep SBX and polynomial mutation." },
+    space: { kind: "choice", default: "auto", options: ["auto", "encoded", "native"], help: "What crossover and mutation work on: the codes in [0, 1], or the values themselves (an ordering stays an ordering). Decimal numbers keep SBX and polynomial mutation. Auto works on the values when every variable is an ordering, a selection or a set of groups and the four settings above keep their defaults, and on the codes otherwise." },
     max_archive: { kind: "number", default: null, min: 1, max: 1e6, integer: true, nullable: true, help: "Largest size of the front. Empty keeps every non-dominated solution. When there are more, the most crowded are dropped." },
   };
 }

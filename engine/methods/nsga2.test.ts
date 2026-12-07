@@ -16,6 +16,8 @@ for (const [name, what] of [
   ["nsga2_three_eta0", "with three objectives"],
   ["nsga2_x0_eta0", "from the baseline"],
   ["nsga2_route_native", "with native operators on an ordering"],
+  ["nsga2_route_auto", "with space \"auto\" on an ordering, which works on the values themselves"],
+  ["nsga2_route_auto_eta0", "with space \"auto\" on an ordering and its own SBX and mutation, which work on the codes"],
 ]) test(`NSGA-II ${what} follows ypea's NSGAII bit for bit`, () => assertSameFront(name, nsga2));
 
 // With the default settings (eta = 20): the same solutions enter and leave the front at the same evaluations, and

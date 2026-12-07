@@ -141,7 +141,7 @@
         </p>
         <p>So some solvers can also work on the decoded values, with moves made for each type:</p>
         <ul>
-          <li>The Genetic Algorithm and Simulated Annealing have the setting "Work on", with the choices "Codes between 0 and 1" and "The values themselves". On the values, an ordering is changed as an ordering: two items are swapped, one item is moved, or a part is reversed.</li>
+          <li>The Genetic Algorithm and Simulated Annealing have the setting "Work on", with the choices "Codes between 0 and 1" and "The values themselves". On the values, an ordering is changed as an ordering: two items are swapped, one item is moved, or a part is reversed. The default, "Auto, from the variables", works on the values when every variable is an ordering, a selection or a set of groups, and on the codes otherwise. NSGA-II, NSGA-III, SPEA2 and MOEA/D have the same setting and default, and with "Auto" they keep the codes when you change a setting of their crossover or mutation.</li>
           <li>Hill Climbing, Tabu Search, Variable Neighborhood Search and Iterated Local Search always move through the values.</li>
           <li>The other solvers always search the codes.</li>
         </ul>

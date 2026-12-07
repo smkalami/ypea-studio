@@ -4,7 +4,8 @@
 // No browser code.
 
 import { type ComparableRun, type ExperimentRuns, runSeeds } from "../../engine/compare.ts";
-import { type Project, renamedProject, renamedSetup, type RunSetup } from "../../engine/project.ts";
+import { METHODS, withResolvedSpace } from "../../engine/methods/index.ts";
+import { keptSpace, keptSpaceProject, type Project, renamedProject, renamedSetup, type RunSetup } from "../../engine/project.ts";
 import { isFrontResult, type RunResult } from "../../engine/run.ts";
 import { count, definitionOf, type Experiment, experimentsOf, plural } from "./draft.ts";
 import type { RunRequest } from "./protocol.ts";
@@ -183,9 +184,12 @@ export function readComparison(record: any, projectId: string): StoredComparison
       typeof e.setup.budget === "number" && typeof e.setup.seed === "number" && (e.reference === undefined || e.reference === true) &&
       Array.isArray(e.results) && e.results.length > 0 && e.results.every(run));
   if (!ok) return undefined;
-  // one stored before the pin moved to ypea 1.0.0 is read with the settings' new names
-  const experiments = record.experiments.map((e: any) => ({ ...e, setup: renamedSetup(e.setup), results: e.results.map(renamedSetup) }));
-  return { ...record, projectId, project: renamedProject(record.project), experiments };
+  // one stored before the pin moved to ypea 1.0.0 is read with the settings' new names, and one stored before 1.1.0
+  // keeps the search space of that time (keptSpace)
+  const version = record.versions.ypeaTested, types = p.variables.map((v: any) => v?.type);
+  const kept = (setup: any) => keptSpace(renamedSetup(setup), types, version);
+  const experiments = record.experiments.map((e: any) => ({ ...e, setup: kept(e.setup), results: e.results.map(kept) }));
+  return { ...record, projectId, project: keptSpaceProject(renamedProject(record.project), version), experiments };
 }
 
 /**
@@ -195,7 +199,10 @@ export function readComparison(record: any, projectId: string): StoredComparison
  * own budget, and neither do ids, which move when the first experiment is deleted.
  */
 export function comparisonChanged(stored: StoredComparison, project: Project): boolean {
-  const same = (setup: RunSetup) => definitionOf({ ...stored.project, run: { ...setup, budget: 1 } });
-  const live = new Set(experimentsOf(project).map((e) => definitionOf({ ...project, run: { ...e, budget: 1 } })));
+  // `space` by the space it resolves to on each definition's own variables (withResolvedSpace), as on a run's page
+  const of = (p: Project, setup: RunSetup) =>
+    definitionOf({ ...p, run: { ...setup, settings: withResolvedSpace(Object.hasOwn(METHODS, setup.method) ? METHODS[setup.method] : undefined, setup.settings, p.variables.map((v) => v.type)), budget: 1 } });
+  const same = (setup: RunSetup) => of(stored.project, setup);
+  const live = new Set(experimentsOf(project).map((e) => of(project, e)));
   return stored.experiments.some((e) => !e.reference && !live.has(same(e.setup)));
 }

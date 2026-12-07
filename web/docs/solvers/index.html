@@ -23,7 +23,7 @@
           its last 10 runs, and a run you pin is kept beyond them. Its page lists its runs as links.
         </p>
         <figure class="drawing">
-          <img src="./docs-img/solver.png" alt="The page of the solver GA 1 of the knapsack project. Name of the solver: GA 1. Algorithm: GA, Genetic Algorithm, with the button Browse Algorithms. Budget (evaluations): 20,000. Seed: 1. The box Start from the baseline. Under Settings of Genetic Algorithm, with the button Reset to Defaults, a table of eleven settings, each with its readable name, its key in ypea, its value and a description: Population size pop_size 100, Share made by crossover crossover_prob 0.7, Blend range crossover_inflation 0.1 marked Changed: the default is 0.5, and so on down to Work on space, Codes between 0 and 1." />
+          <img src="./docs-img/solver.png" alt="The page of the solver GA 1 of the knapsack project. Name of the solver: GA 1. Algorithm: GA, Genetic Algorithm, with the button Browse Algorithms. Budget (evaluations): 20,000. Seed: 1. The box Start from the baseline. Under Settings of Genetic Algorithm, with the button Reset to Defaults, a table of eleven settings, each with its readable name, its key in ypea, its value and a description: Population size pop_size 100, Share made by crossover crossover_prob 0.7, Blend range crossover_inflation 0.1 marked Changed: the default is 0.5, and so on down to Work on space, Auto, from the variables." />
           <figcaption>The page of a solver: its name, the algorithm, the budget, the seed, and the settings of the algorithm.</figcaption>
         </figure>
         <ul>
@@ -143,7 +143,7 @@
             all are kept. <code>crossover_prob</code> and <code>mutation_prob</code> say how many children each makes, as a fraction of
             the population, and <code>selection</code> chooses how parents are picked: by roulette wheel, by tournament, or at random.
             With "Work on" set to "The values themselves" it uses crossovers and mutations made for each type, so an ordering stays an
-            ordering. A sound first choice for yes or no values, whole numbers and mixed projects.
+            ordering. The default, "Auto", does so when every variable is an ordering, a selection or a set of groups. A sound first choice for yes or no values, whole numbers and mixed projects.
           </li>
           <li>
             <strong>Biogeography-based Optimization.</strong> Candidates are habitats. Good habitats give their features away, poor ones

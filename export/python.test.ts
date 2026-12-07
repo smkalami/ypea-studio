@@ -86,7 +86,7 @@ for (const name of EXAMPLES) {
 test("the header names the versions, the Python version and how closely the runs agree", () => {
   const { project, result } = exampleRun(EXAMPLES[0]);
   const script = exportPython(project, result);
-  assert.match(script, new RegExp(`^# Exported from YPEA Studio ${result.versions.app.replaceAll(".", "\\.")}\\. Tested with ypea ${YPEA_TESTED.replaceAll(".", "\\.")}, which needs Python 3\\.12 or newer\\.$`, "m"));
+  assert.match(script, new RegExp(`^# Exported from YPEA Studio ${result.versions.app.replaceAll(".", "\\.")}\\. Tested with ypea ${YPEA_TESTED.replaceAll(".", "\\.")}, which needs Python 3\\.10 or newer\\.$`, "m"));
   assert.ok(script.includes(`# Install it with: pip install ypea==${YPEA_TESTED}\n`));
   assert.match(script, /CMA-ES .* agree within a small tolerance/);
   assert.match(script, /IPOP-CMA-ES \(ypea\.IPOPCMAES\) the same holds/);
@@ -175,7 +175,7 @@ test("the first two lines of a script hold no text of the project", () => {
   for (const name of ["coding: raw_unicode_escape", "-*- coding: utf_7 -*-", "Huffman coding: test"]) {
     const project = ENCODING(name);
     const lines = exportPython(project, runProject(project)).split("\n");
-    assert.match(lines[0], /^# Exported from YPEA Studio [0-9.]+\. Tested with ypea [0-9.]+, which needs Python 3\.12 or newer\.$/);
+    assert.match(lines[0], /^# Exported from YPEA Studio [0-9.]+\. Tested with ypea [0-9.]+, which needs Python 3\.10 or newer\.$/);
     assert.match(lines[1], /^# Install it with: pip install ypea==[0-9.]+$/);
     assert.equal(lines[2], "#");
     assert.equal(lines[3], `# ${name}`);
@@ -413,6 +413,8 @@ test("a setting that ypea 1.0.0 renamed is written with the name of the release 
   assert.ok(exportPython(pso, result).includes("        w_damp=0.95,\n"));
   const old = exportPython(pso, { ...result, versions: { ...result.versions, ypeaTested: "0.11.0" } });
   assert.ok(old.includes("pip install ypea==0.11.0") && old.includes("        wdamp=0.95,\n") && !old.includes("w_damp"), old);
+  // a release before 1.1.0 needs Python 3.12
+  assert.match(old, /^# Exported from YPEA Studio [0-9.]+\. Tested with ypea 0\.11\.0, which needs Python 3\.12 or newer\.$/m);
   // a value renamed with its setting: CA's selection was true or false, and is now survival "best" or "offspring"
   const ca = small({}, { method: "ca", settings: { selection: false } }), stored = runProject(ca);
   assert.equal(stored.settings.survival, "offspring");

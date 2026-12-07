@@ -4,7 +4,7 @@
 import type { Op } from "./constraints.ts";
 import { compile, dataInputs, type InputSpec, LanguageError, type Plain, RuntimeError } from "./lang/index.ts";
 import type { Settings } from "./methods/common.ts";
-import { renameSettings } from "./methods/index.ts";
+import { METHODS, renameSettings, searchSpace } from "./methods/index.ts";
 import { fromPlain, makeVariable, toPlain, type Value, type Variable, type VariableSpec } from "./variables.ts";
 
 export const FORMAT = "ypea-studio-project";
@@ -382,6 +382,37 @@ export const renamedSetup = <T extends { method: string; settings: Settings }>(s
 /** A stored project with the settings' names of ypea 1.0.0 in its `run` and its experiments, without checking it again. */
 export function renamedProject(project: Project): Project {
   return { ...project, run: renamedSetup(project.run), ...(Array.isArray(project.experiments) ? { experiments: project.experiments.map(renamedSetup) } : {}) };
+}
+
+/**
+ * A setup that ran under a ypea release from 0.4.0 to before 1.1.0 (`ypeaTested`), with `space: "encoded"` written
+ * out wherever it relied on the default of that time. From ypea 1.1.0 on, GA, SA and the solvers of several objectives
+ * default to "auto", which works on the values themselves when every variable is an ordering, selection or partition
+ * type, so a stored run without the setting would no longer say what it ran with. The solvers inside a setting (a
+ * local search, the stages of a Sequence) are kept the same way. Before 0.4.0 the setting did not exist, and a newer
+ * setup is left as it is. `types` are the types of the variables the setup ran on.
+ */
+export function keptSpace<T extends { method: string; settings: Settings }>(setup: T, types: readonly string[], ypeaTested: unknown): T {
+  const [major, minor] = isText(ypeaTested) ? ypeaTested.split(".").map(Number) : [];
+  if (!(major === 0 ? minor >= 4 : major === 1 && minor < 1) || !isObject(setup) || !isText(setup.method) || !isObject(setup.settings)) return setup;
+  const keep = (method: string, settings: Settings): Settings => {
+    const m = Object.hasOwn(METHODS, method) ? METHODS[method] : undefined;
+    if (!m) return settings;
+    const out: Settings = { ...settings };
+    if (m.params.space && settings.space === undefined && searchSpace(m, settings, types) === "native") out.space = "encoded";
+    const inner = (v: unknown) => (isObject(v) && isText(v.method) && isObject(v.settings) ? { ...v, settings: keep(v.method, v.settings as Settings) } : v);
+    if (isObject(settings.local_search)) out.local_search = inner(settings.local_search) as Settings[string];
+    if (Array.isArray(settings.stages)) out.stages = settings.stages.map(inner) as Settings[string];
+    return out;
+  };
+  return { ...setup, settings: keep(setup.method, setup.settings) };
+}
+
+/** A stored project, as a run under the release `ypeaTested` kept it, with `space` written out as in keptSpace. */
+export function keptSpaceProject(project: Project, ypeaTested: unknown): Project {
+  const types = Array.isArray(project.variables) ? project.variables.map((v) => v?.type) : [];
+  const keep = <T extends { method: string; settings: Settings }>(setup: T) => keptSpace(setup, types, ypeaTested);
+  return { ...project, run: keep(project.run), ...(Array.isArray(project.experiments) ? { experiments: project.experiments.map(keep) } : {}) };
 }
 
 /** A typed-in solution in the engine's form. Throws a message for the user when it is not valid. */

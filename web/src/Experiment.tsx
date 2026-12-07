@@ -4,7 +4,7 @@
 import { Fragment, useId, useState, type ReactNode } from "react";
 import { type ConstructionOptions, heuristicOptions } from "../../engine/construction.ts";
 import { makeVariable } from "../../engine/variables.ts";
-import { type Method, METHODS, type ParamSpec, type Settings, type SettingValue, SOLVER_IDS, type SolverValue } from "../../engine/methods/index.ts";
+import { type Method, METHODS, type ParamSpec, type Settings, type SettingValue, searchSpace, SOLVER_IDS, withResolvedSpace, type SolverValue } from "../../engine/methods/index.ts";
 import { objectivesOf, type PlainSolution, type Project } from "../../engine/project.ts";
 import { type FrontResult, isFrontResult, type RunResult, type SingleResult } from "../../engine/run.ts";
 import { FrontRun } from "./FrontRun.tsx";
@@ -398,7 +398,7 @@ function SettingsTable({ project, method, heading, settings, at, onChange }: { p
   const current = atDefaults ? "defaults" : preset >= 0 ? String(preset) : "own";
   // Settings in code units act on the codes, which is not plain for an ordering, a selection or a set of groups.
   // Working on the values themselves (GA and SA) gives those types moves of their own.
-  const coded = project.variables.some((v) => KIND_OF[v.type] === "ordering") && !(Object.hasOwn(method.params, "space") && valueOf(settings, "space") === "native");
+  const coded = project.variables.some((v) => KIND_OF[v.type] === "ordering") && !(Object.hasOwn(method.params, "space") && searchSpace(method, settings as Settings, project.variables.map((v) => v.type)) === "native");
   return (
     <>
       <h4>{heading ?? `Settings of ${method.name}`}</h4>
@@ -526,6 +526,8 @@ export const runValue = (stored: Pick<StoredResult, "result" | "project">): stri
 
 /** The setup of a stored run: its solver, every setting with the defaults filled in, its budget and its base seed. */
 export interface Setup { method: string; settings: Record<string, unknown>; budget: unknown; seed: unknown }
+/** The types of a project's variables, which decide what the setting `space` "auto" means. */
+export const typesOf = (project: Pick<Project, "variables">): string[] => project.variables.map((v) => v.type);
 export const setupOfRun = (stored: StoredResult): Setup => ({ method: stored.result.method, settings: stored.result.settings ?? {}, budget: stored.result.evaluations.budget, seed: stored.result.seed.base });
 /** The setup of an experiment as a run would use it: the defaults of its solver, with its own settings over them. */
 export function setupOfExperiment(e: Experiment): Setup {
@@ -552,12 +554,16 @@ const STAGE_ENDS: Record<string, string> = {
 /**
  * What differs in `now` from `then`, one entry each, as "Population size 20, was 100". The words of a run's page
  * (against the run before it) and of the note on a result of an earlier setup (the setup now, against the run).
+ * `space` counts as changed only when it resolves to another space on variables of these `types`, the run's, so that
+ * a run under the old default "encoded" is not marked when "auto" gives the codes too.
  */
-export function setupChanges(then: Setup, now: Setup): string[] {
+export function setupChanges(then: Setup, now: Setup, types: readonly string[]): string[] {
   if (then.method !== now.method) return [`Algorithm ${solverName(now.method)}, was ${solverName(then.method)}`];
+  const resolved = (s: Setup) => withResolvedSpace(methodOf(s.method), s.settings as Settings, types);
+  const a = resolved(then), b = resolved(now);
   const keys = [...new Set([...Object.keys(then.settings), ...Object.keys(now.settings)])];
   return [
-    ...keys.filter((key) => JSON.stringify(then.settings[key]) !== JSON.stringify(now.settings[key]))
+    ...keys.filter((key) => JSON.stringify(a[key]) !== JSON.stringify(b[key]))
       .map((key) => `${settingName(now.method, key) ?? key} ${valueWords(now.settings[key], key)}, was ${valueWords(then.settings[key], key)}`),
     ...(now.budget !== then.budget ? [`Budget ${show(now.budget)}, was ${show(then.budget)}`] : []),
     ...(now.seed !== then.seed ? [`Base seed ${show(now.seed)}, was ${show(then.seed)}`] : []),
@@ -565,7 +571,7 @@ export function setupChanges(then: Setup, now: Setup): string[] {
 }
 /** The note on a result of an earlier definition, with what changed in the setup since, in the words of a run's page. */
 export function Earlier({ stored, setup }: { stored: StoredResult; setup?: Experiment }) {
-  const changes = setup ? setupChanges(setupOfRun(stored), setupOfExperiment(setup)) : [];
+  const changes = setup ? setupChanges(setupOfRun(stored), setupOfExperiment(setup), typesOf(stored.project)) : [];
   return <Alert kind="warning">{EARLIER}{changes.length > 0 && <> Changed since this run: {changes.join("; ")}.</>}</Alert>;
 }
 
@@ -645,7 +651,7 @@ export function Result(props: ResultProps) {
 /** The settings that produced a run, and what changed since the run before it. */
 function RunSettings({ stored, previous }: { stored: StoredResult; previous?: StoredResult }) {
   const { result, project } = stored;
-  const own = setupOfRun(stored), since = previous && previous.number !== undefined ? setupChanges(setupOfRun(previous), own) : [];
+  const own = setupOfRun(stored), since = previous && previous.number !== undefined ? setupChanges(setupOfRun(previous), own, typesOf(project)) : [];
   return (
     <>
       <h4>Settings of This Run</h4>

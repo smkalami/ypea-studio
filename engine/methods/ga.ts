@@ -2,7 +2,7 @@
 
 import type { Population } from "../evaluator.ts";
 import { NativeOperators } from "../operators.ts";
-import { argsort, concat, type Method, popSize, initialPopulation, selectionProbs, take } from "./common.ts";
+import { argsort, concat, type Method, popSize, initialPopulation, searchSpace, selectionProbs, take } from "./common.ts";
 
 export const ga: Method = {
   id: "ga",
@@ -21,7 +21,7 @@ export const ga: Method = {
     selection: { kind: "choice", default: "roulette", options: ["roulette", "tournament", "random"], help: "How parents are chosen for crossover." },
     selection_pressure: { kind: "number", default: 5, min: 0, max: 100, help: "Pressure of roulette wheel selection." },
     tournament_size: { kind: "number", default: 3, min: 1, max: 1e6, integer: true, help: "Number of competitors in tournament selection." },
-    space: { kind: "choice", default: "encoded", options: ["encoded", "native"], help: "What crossover and mutation work on: the codes in [0, 1], or the values themselves (an ordering stays an ordering). Types without operators of their own keep the code operators." },
+    space: { kind: "choice", default: "auto", options: ["auto", "encoded", "native"], help: "What crossover and mutation work on: the codes in [0, 1], or the values themselves (an ordering stays an ordering). Types without operators of their own keep the code operators. Auto works on the values when every variable is an ordering, a selection or a set of groups, and on the codes otherwise." },
   },
   start(ctx) {
     const { rng, evaluator: ev, dim } = ctx;
@@ -34,7 +34,7 @@ export const ga: Method = {
     let pop = sorted(initialPopulation(ctx, n));
     ctx.population = () => pop;
     let sigma = s.mutation_step_size;
-    const native = ctx.settings.space === "native"
+    const native = searchSpace(ctx.method, ctx.settings, ev.problem.variables.map((v) => v.spec.type)) === "native"
       ? new NativeOperators(ev.problem.variables, { alpha: g, rate: s.mutation_rate, sigma }) : null;
 
     const select = (count: number): Int32Array => {

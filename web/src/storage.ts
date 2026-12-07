@@ -2,7 +2,7 @@
 // project files that go to and from disk.
 
 import { checkComparable } from "../../engine/compare.ts";
-import { type DetailsOutcome, parseProject, type Project, renamedProject, renamedSetup } from "../../engine/project.ts";
+import { type DetailsOutcome, keptSpace, keptSpaceProject, parseProject, type Project, renamedProject, renamedSetup } from "../../engine/project.ts";
 import type { Member, RunResult } from "../../engine/run.ts";
 import { parseResultFile, RESULT_FORMAT, RESULT_FORMAT_VERSION, type ResultFile } from "../../export/data.ts";
 import { readComparison, runsOf, type StoredComparison } from "./compare.ts";
@@ -218,8 +218,10 @@ export function readResult(record: any, projectId: string, experiment: string): 
     typeof r.seed.runIndex === "number" && typeof r.seed.run === "number" && typeof r.versions.app === "string" && typeof r.versions.ypeaTested === "string" &&
     isObject(p) && (isObject(p.objective) || Array.isArray(p.objectives)) && Array.isArray(p.variables) && isObject(p.run) &&
     (record.curve === undefined || Array.isArray(record.curve)) && (record.details === undefined || isDetails(record.details));
-  // a run stored before the pin moved to ypea 1.0.0 is read with the settings' new names, in its snapshot too
-  return ok ? { ...record, projectId, experiment, project: renamedProject(p), result: renamedSetup(r) } : undefined;
+  // a run stored before the pin moved to ypea 1.0.0 is read with the settings' new names, in its snapshot too, and
+  // one stored before 1.1.0 keeps the search space of that time (keptSpace)
+  const version = r?.versions?.ypeaTested, types = ok ? p.variables.map((v: any) => v?.type) : [];
+  return ok ? { ...record, projectId, experiment, project: keptSpaceProject(renamedProject(p), version), result: keptSpace(renamedSetup(r), types, version) } : undefined;
 }
 
 /** Every readable run of a project, of every solver and of deleted ones, newest first. */

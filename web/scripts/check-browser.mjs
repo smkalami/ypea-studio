@@ -963,8 +963,8 @@ async function check(browser, prefix) {
   await heading("Settings of Genetic Algorithm").waitFor();
   assert.equal(await page.locator(".panel details").count(), 0);
   // a setting whose own name says little has readable words on screen, and the project keeps the names of the file
-  assert.deepEqual(await choices(field("Work on")), ["Codes between 0 and 1", "The values themselves"]);
-  await page.getByText("Working on the values themselves changes orderings, selections and yes or no values directly, which suits routes and assignments.").waitFor();
+  assert.deepEqual(await choices(field("Work on")), ["Auto, from the variables", "Codes between 0 and 1", "The values themselves"]);
+  await page.getByText("Working on the values themselves changes orderings, selections and yes or no values directly, which suits routes and assignments. Auto chooses the values when every variable is an ordering, a selection or a set of groups, and the codes otherwise.").waitFor();
   assert.equal(await page.getByLabel("space", { exact: true }).count(), 0);
   // a setting is named in words first, with its key of the project file and the exported script beside it
   await page.locator("tr", { has: field("Population size", page) }).locator("code", { hasText: /^pop_size$/ }).waitFor();
@@ -973,7 +973,7 @@ async function check(browser, prefix) {
   // a changed setting says so in words, with its default, and a setting at its default does not
   // a setting is a row of the table of settings, with its description in the row
   const settingHint = (label) => page.locator("tr", { has: field(label, page) }).locator(".hint").innerText();
-  assert.match(await settingHint("Work on"), /Changed: the default is "Codes between 0 and 1"\.$/);
+  assert.match(await settingHint("Work on"), /Changed: the default is "Auto, from the variables"\.$/);
   assert.doesNotMatch(await settingHint("Population size"), /Changed/);
   await field("Population size").fill("60");
   assert.match(await settingHint("Population size"), /Changed: the default is 100\.$/);
@@ -985,7 +985,7 @@ async function check(browser, prefix) {
   [download] = await Promise.all([page.waitForEvent("download"), button("Download project").click()]);
   assert.deepEqual((await read(download)).experiments[0].settings, { space: "native" });
   await button("Reset to Defaults").click();
-  assert.equal(await chosen(field("Work on")), "encoded");
+  assert.equal(await chosen(field("Work on")), "auto");
   // an empty setting is refused by the engine, with its message at that setting
   await field("Population size").fill("");
   const settingProblems = page.locator("tr", { has: field("Population size", page) }).locator(".problems");
@@ -1544,7 +1544,7 @@ async function check(browser, prefix) {
   await side("Constraints").getByRole("img", { name: "has a problem" }).waitFor({ state: "detached" });
   await side("First setup").click();
   assert.equal(await suggestion.innerText(), `${solverOf("ga")} is suggested for this project because it holds yes or no values or whole numbers. You can change it.`);
-  assert.deepEqual([await field("Mutation step size").inputValue(), await field("Step size damping").inputValue(), await chosen(field("Work on"))], ["0.3", "1", "encoded"]);
+  assert.deepEqual([await field("Mutation step size").inputValue(), await field("Step size damping").inputValue(), await chosen(field("Work on"))], ["0.3", "1", "auto"]);
 
   // In a narrow window the settings make the form long, and the result starts far below. A run moves the page to it, under the run bar.
   await page.setViewportSize({ width: 390, height: 900 });
@@ -2014,7 +2014,7 @@ async function check(browser, prefix) {
   download = await save("Python Script (.py)");
   assert.equal(download.suggestedFilename(), `0-1-knapsack-${sack.name.replaceAll(" ", "-")}.py`);
   const script = await text(download);
-  assert.match(script, /^# Exported from YPEA Studio \d+\.\d+\.\d+\. Tested with ypea \d+\.\d+\.\d+, which needs Python 3\.12 or newer\.\n/);
+  assert.match(script, /^# Exported from YPEA Studio \d+\.\d+\.\d+\. Tested with ypea \d+\.\d+\.\d+, which needs Python 3\.10 or newer\.\n/);
   assert.ok(script.includes("import ypea") && script.includes(`# In the app it gave the objective value ${objectiveShown} after ${resultOnScreen.used} evaluations.`));
 
   download = await save("Report (.html)");
@@ -2438,7 +2438,7 @@ async function check(browser, prefix) {
   assert.equal(await chosen(field("Algorithm")), "de");
   await side("GA 1").click();
   assert.equal(await page.locator(".suggested").innerText(), `${METHODS.ga.name} is suggested for this project because it holds yes or no values or whole numbers. You can change it.`);
-  assert.equal(await chosen(field("Work on")), "encoded");
+  assert.equal(await chosen(field("Work on")), "auto");
   // the first experiment is deleted: the next one takes its place, and is still the suggestion
   await side("First setup").click();
   await button("Delete").click();

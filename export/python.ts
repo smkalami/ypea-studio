@@ -15,7 +15,7 @@
 //   out of the way of the project's names (`free` below).
 
 import { type ConstructionOptions, heuristicData, resolveHeuristic } from "../engine/construction.ts";
-import { METHODS, oldSettings, renameSettings, resolveSettings, type Method, type SettingValue, type SolverValue } from "../engine/methods/index.ts";
+import { METHODS, oldSettings, renameSettings, resolveSettings, searchSpace, type Method, type SettingValue, type SolverValue } from "../engine/methods/index.ts";
 import { isSolverValue } from "../engine/methods/sequence.ts";
 import { buildProblem, objectiveName, objectivesOf, parseProject, type Project } from "../engine/project.ts";
 import { deriveSeed } from "../engine/rng.ts";
@@ -32,8 +32,6 @@ export type ExportedRun = Pick<SingleResult | FrontResult, "method" | "settings"
   reference?: { objective?: number | null };
 };
 
-/** The Python version that ypea needs. */
-const PYTHON_NEEDED = "3.12";
 const WIDTH = 100;
 
 const fail = (message: string): never => {
@@ -224,8 +222,9 @@ function solverOf(project: Project, methodId: string, given: Record<string, unkn
     ...(x0 ? [`${indent}x0=${baseline},  # starts from the baseline, which ypea encodes into codes as the app does`] : []),
     ...pairs.filter(([, keys]) => keys.some((key) => Object.hasOwn(given, key)))
       .map(([argument, keys]) => `${indent}${ident(argument)}=(${keys.map((key) => pythonLiteral(resolved[key])).join(", ")}),`),
-    // an operator object, written with every one of its settings, on the codes only: ypea refuses one with space "native"
-    ...objects.filter(() => resolved.space !== "native").map(([argument, [cls, args]]) =>
+    // an operator object, written with every one of its settings, on the codes only: ypea refuses one with space
+    // "native", and with "auto" it would choose the codes, so it is left out where the run worked on the values
+    ...objects.filter(() => searchSpace(method, resolved, project.variables.map((v) => v.type)) !== "native").map(([argument, [cls, args]]) =>
       `${indent}${ident(argument)}=ypea.${cls.split(".").map(ident).join(".")}(${Object.entries(args).map(([arg, key]) => `${ident(arg)}=${pythonLiteral(resolved[key])}`).join(", ")}),`),
   ];
   const inverse: boolean = (typeof resolved.heuristic === "string" && resolved.heuristic.startsWith("1 /")) || [local, ...stages].some((s) => s?.solver.inverse);
@@ -265,7 +264,9 @@ function versionsOf(versions: { app?: unknown; ypeaTested?: unknown } | undefine
   // ypea scales the constraints itself from 0.7.0 on. The app has scaled them already, so the
   // script turns that off. An earlier release does not know the argument.
   const [major, minor] = ypeaVersion.split(".").map(Number);
-  return { appVersion, ypeaVersion, ypeaScales: major > 0 || minor >= 7 };
+  // the Python version that the release needs: 3.10 from ypea 1.1.0 on, 3.12 before
+  const python = major > 1 || (major === 1 && minor >= 1) ? "3.10" : "3.12";
+  return { appVersion, ypeaVersion, ypeaScales: major > 0 || minor >= 7, python };
 }
 
 const whole = (x: unknown, high: number) => Number.isInteger(x) && (x as number) >= 0 && (x as number) <= high;
@@ -351,7 +352,7 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
     }
   }
   if (!whole(budget, Number.MAX_SAFE_INTEGER) || budget < 1) fail("the result has no valid budget");
-  const { appVersion, ypeaVersion, ypeaScales } = versionsOf(versions);
+  const { appVersion, ypeaVersion, ypeaScales, python } = versionsOf(versions);
 
   const tables = project.data ?? [];
   const functions = code(project.functions ?? "", "the functions").replace(/^\n+/, "").trimEnd();
@@ -384,7 +385,7 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
   // Python reads a comment in the first two lines as the encoding of the file when it looks
   // like "coding: name", so no text of the project may stand there. These two lines are fixed.
   add(
-    `# Exported from YPEA Studio ${appVersion}. Tested with ypea ${ypeaVersion}, which needs Python ${PYTHON_NEEDED} or newer.`,
+    `# Exported from YPEA Studio ${appVersion}. Tested with ypea ${ypeaVersion}, which needs Python ${python} or newer.`,
     `# Install it with: pip install ypea==${ypeaVersion}`,
     "#",
   );

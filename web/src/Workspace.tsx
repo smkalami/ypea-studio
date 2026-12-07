@@ -22,7 +22,7 @@ import {
   setupName, show, tidy, withExperiment, withoutExperiment, withUnit,
 } from "./draft.ts";
 import { Drawing } from "./Drawing.tsx";
-import { ExperimentForm, LatestRun, OUTCOME_AFTER, runOutcome, runStatus, runValue, setupChanges, setupOfExperiment, setupOfRun, solverName } from "./Experiment.tsx";
+import { ExperimentForm, LatestRun, OUTCOME_AFTER, runOutcome, runStatus, runValue, setupChanges, setupOfExperiment, setupOfRun, solverName, typesOf } from "./Experiment.tsx";
 import { Runs } from "./Runs.tsx";
 import { TryIt } from "./TryIt.tsx";
 import { type History, record as recordStep, redo, startHistory, undo } from "./history.ts";
@@ -389,7 +389,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
   /** The solver of a run, while the project still has it. Its own snapshot says what it was. */
   const solverOf = (stored: StoredResult) => experiments.find((e) => e.id === stored.experiment);
   /** What the solver of a run changed since: algorithm, settings and budget. Not its seed, which "Run again with a new seed" moves, and not its name. */
-  const solverChanges = (stored: StoredResult, e: Experiment) => setupChanges({ ...setupOfRun(stored), seed: 0 }, { ...setupOfExperiment(e), seed: 0 });
+  const solverChanges = (stored: StoredResult, e: Experiment) => setupChanges({ ...setupOfRun(stored), seed: 0 }, { ...setupOfExperiment(e), seed: 0 }, typesOf(stored.project));
   const problemNow = problemOf(project);
   /** True when the problem or the solver of a run is no longer what the run used. */
   const stale = (stored: StoredResult, e: Experiment) => problemOf(stored.project) !== problemNow || solverChanges(stored, e).length > 0;

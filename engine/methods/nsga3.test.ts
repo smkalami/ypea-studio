@@ -16,6 +16,7 @@ for (const [name, what] of [
   ["nsga3_three_layers_eta0", "with two layers of reference points"],
   ["nsga3_x0_eta0", "from the baseline"],
   ["nsga3_route_native", "with native operators on an ordering"],
+  ["nsga3_route_auto", "with space \"auto\" on an ordering, which works on the values themselves"],
   ["nsga3_six_eta0", "with six objectives, two default layers and a 6 by 6 solve"],
 ]) test(`NSGA-III ${what} follows ypea's NSGAIII bit for bit`, () => assertSameFront(name, nsga3));
 

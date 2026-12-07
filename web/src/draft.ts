@@ -178,8 +178,8 @@ export function unsuited(project: Project, methodId: string): VariableKind[] {
 export const SETTING_WORDS: Record<string, { label: string; hint: string; options: Record<string, string> }> = {
   space: {
     label: "Work on",
-    hint: "Codes suit every kind of value. Working on the values themselves changes orderings, selections and yes or no values directly, which suits routes and assignments.",
-    options: { encoded: "Codes between 0 and 1", native: "The values themselves" },
+    hint: "Codes suit every kind of value. Working on the values themselves changes orderings, selections and yes or no values directly, which suits routes and assignments. Auto chooses the values when every variable is an ordering, a selection or a set of groups, and the codes otherwise.",
+    options: { auto: "Auto, from the variables", encoded: "Codes between 0 and 1", native: "The values themselves" },
   },
 };
 

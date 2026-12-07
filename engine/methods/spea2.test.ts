@@ -14,6 +14,7 @@ for (const [name, what] of [
   ["spea2_three_eta0", "with three objectives"],
   ["spea2_x0_eta0", "from the baseline"],
   ["spea2_route_native", "with native operators on an ordering"],
+  ["spea2_route_auto", "with space \"auto\" on an ordering, which works on the values themselves"],
 ]) test(`SPEA2 ${what} follows ypea's SPEA2 bit for bit`, () => assertSameFront(name, spea2));
 
 // Measured on Node 26 against ypea 1.0.0 over 20 more seeded runs at the default settings (ZDT1 with 30

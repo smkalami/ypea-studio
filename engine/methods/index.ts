@@ -37,6 +37,7 @@ import { tlbo } from "./tlbo.ts";
 import { vns } from "./vns.ts";
 
 export type { Method, ParamSpec, Settings, SettingValue, SolverValue } from "./common.ts";
+export { searchSpace, withResolvedSpace } from "./common.ts";
 
 export const METHODS: Record<string, Method> = Object.fromEntries([random, pso, de, jade, shade, lshade, ga, sa, cmaes, nelderMead, ica, tlbo, acor, bbo, fa, hs, iwo, hillClimbing, tabu, vns, ils, abc, ba, ca, grasp, ipopCmaes, antSystem, antColonySystem, maxMinAntSystem, nsga2, nsga3, spea2, moead, mopso, sequence].map((m) => [m.id, m]));
 

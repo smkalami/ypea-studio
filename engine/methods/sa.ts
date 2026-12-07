@@ -1,7 +1,7 @@
 // Simulated Annealing, from ypea/algorithms/sa.py.
 
 import { NativeOperators } from "../operators.ts";
-import { argsort, copyRow, type Method, plannedIterations, popSize, initialPopulation, ranks, take } from "./common.ts";
+import { argsort, copyRow, type Method, plannedIterations, popSize, initialPopulation, ranks, searchSpace, take } from "./common.ts";
 
 export const sa: Method = {
   id: "sa",
@@ -21,7 +21,7 @@ export const sa: Method = {
     mutation_rate: { kind: "number", default: 0.1, min: 0, max: 1, help: "Probability that a component changes in a move. At least one changes." },
     mutation_step_size: { kind: "number", default: 0.1, min: 0, max: 10, help: "Standard deviation of the Gaussian move, in code units." },
     mutation_step_size_damp: { kind: "number", default: 0.99, min: 1e-9, max: 10, help: "The step size is multiplied by this after every iteration." },
-    space: { kind: "choice", default: "encoded", options: ["encoded", "native"], help: "What a move changes: the codes in [0, 1], or the values themselves (an ordering stays an ordering). Types without moves of their own keep the Gaussian move on their codes." },
+    space: { kind: "choice", default: "auto", options: ["auto", "encoded", "native"], help: "What a move changes: the codes in [0, 1], or the values themselves (an ordering stays an ordering). Types without moves of their own keep the Gaussian move on their codes. Auto works on the values when every variable is an ordering, a selection or a set of groups, and on the codes otherwise." },
   },
   start(ctx) {
     const { rng, evaluator: ev, dim } = ctx;
@@ -34,7 +34,7 @@ export const sa: Method = {
     // The temperature reaches final_temp when the budget ends. A power with a fraction as
     // exponent is not guaranteed to match Python's in the last digit.
     const tempDamp = (s.final_temp / s.initial_temp) ** (1 / plannedIterations(ctx, n * m * s.max_sub_iter));
-    const native = ctx.settings.space === "native"
+    const native = searchSpace(ctx.method, ctx.settings, ev.problem.variables.map((v) => v.spec.type)) === "native"
       ? new NativeOperators(ev.problem.variables, { rate: s.mutation_rate, sigma }) : null;
 
     // The Gaussian move on `rows` rows of `d` codes: whole solutions, or with native operators

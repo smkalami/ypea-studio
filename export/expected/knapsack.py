@@ -1,5 +1,5 @@
-# Exported from YPEA Studio 0.1.0. Tested with ypea 1.0.1, which needs Python 3.12 or newer.
-# Install it with: pip install ypea==1.0.1
+# Exported from YPEA Studio 0.1.0. Tested with ypea 1.1.0, which needs Python 3.10 or newer.
+# Install it with: pip install ypea==1.1.0
 #
 # 0/1 knapsack
 # Choose items to carry so that their total value is as large as possible within a weight limit. The
@@ -117,8 +117,8 @@ def main():
         sys.stdout.reconfigure(errors="replace")
     except AttributeError:  # an output without this setting, as in a notebook
         pass
-    if ypea.__version__ != "1.0.1":
-        print("Note: this script was tested with ypea 1.0.1, and ypea " + ypea.__version__,
+    if ypea.__version__ != "1.1.0":
+        print("Note: this script was tested with ypea 1.1.0, and ypea " + ypea.__version__,
               "is installed. The numbers can differ.", file=sys.stderr)
 
     problem = ypea.Problem(
@@ -140,7 +140,7 @@ def main():
         selection="roulette",
         selection_pressure=5,
         tournament_size=3,
-        space="encoded",
+        space="auto",
         max_nfe=20000,  # the budget, in evaluations
     )
     base_seed = 1  # the seed of the experiment in the app

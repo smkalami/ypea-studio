@@ -156,6 +156,20 @@ test("a stored comparison goes with its project, and one from another build read
   for (const nothing of [undefined, null, 5, "text", []]) assert.equal(readComparison(nothing, "p"), undefined);
 });
 
+test("a comparison counts a change of space only when the solver searches another space", async () => {
+  const stored = await compare(2, () => 0);
+  assert.equal(stored.experiments[0].setup.method, "ga");
+  // the GA as a build before ypea 1.1.0 kept it, with the old default written out
+  const encoded = (c: StoredComparison): StoredComparison =>
+    ({ ...c, experiments: c.experiments.map((e, i) => (i === 0 ? { ...e, setup: { ...e.setup, settings: { ...e.setup.settings, space: "encoded" } } } : e)) });
+  // on yes or no values "auto" searches the codes too
+  assert.equal(comparisonChanged(encoded(stored), project), false);
+  // on an ordering "auto" searches the values, which is another space
+  const onRoute = (p: Project): Project => ({ ...p, variables: [{ name: "take", type: "permutation", n: 5 }] });
+  assert.equal(comparisonChanged(encoded({ ...stored, project: onRoute(stored.project) }), onRoute(project)), true);
+  assert.equal(comparisonChanged({ ...stored, project: onRoute(stored.project) }, onRoute(project)), false);
+});
+
 test("a comparison says when the project is no longer what it ran, and deleting the first experiment is no change", async () => {
   const stored = await compare(2, () => 0);
   assert.equal(comparisonChanged(stored, project), false);

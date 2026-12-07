@@ -1,5 +1,5 @@
-# Exported from YPEA Studio 0.1.0. Tested with ypea 1.0.1, which needs Python 3.12 or newer.
-# Install it with: pip install ypea==1.0.1
+# Exported from YPEA Studio 0.1.0. Tested with ypea 1.1.0, which needs Python 3.10 or newer.
+# Install it with: pip install ypea==1.1.0
 #
 # Economic dispatch
 # Share a demand of 1263 MW among 6 generating units at the lowest fuel cost, with transmission
@@ -155,8 +155,8 @@ def main():
         sys.stdout.reconfigure(errors="replace")
     except AttributeError:  # an output without this setting, as in a notebook
         pass
-    if ypea.__version__ != "1.0.1":
-        print("Note: this script was tested with ypea 1.0.1, and ypea " + ypea.__version__,
+    if ypea.__version__ != "1.1.0":
+        print("Note: this script was tested with ypea 1.1.0, and ypea " + ypea.__version__,
               "is installed. The numbers can differ.", file=sys.stderr)
 
     problem = ypea.Problem(

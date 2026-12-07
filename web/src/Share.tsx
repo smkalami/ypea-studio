@@ -14,7 +14,7 @@ import { figureSvg, stack } from "../../export/figures/figure.ts";
 import { dateText } from "../../export/report-html.ts";
 import { comparisonChanged, sameProblem, type StoredComparison } from "./compare.ts";
 import { comparisonFiles, seriesOf, summaryOf } from "./Compare.tsx";
-import { setupChanges, setupOfExperiment, setupOfRun } from "./Experiment.tsx";
+import { setupChanges, setupOfExperiment, setupOfRun, typesOf } from "./Experiment.tsx";
 import { definitionOf, type Experiment, experimentsOf, plural, projectFor } from "./draft.ts";
 import type { HelpReply, HelpRequest } from "./protocol.ts";
 import { download, downloadFolder, fileName, pngOf, saveFile } from "./share.ts";
@@ -183,7 +183,7 @@ export function SharePanel({ project, results, comparison, experimentId, setExpe
   const holds = [plural(runs.length, "run"), comparison && "1 experiment"].filter(Boolean).join(", ");
   // as on the rest of the app: a run is of an earlier definition when the problem changed, or the algorithm, settings or budget of its solver. A new seed or name is not a change.
   const problemOf = (p: Project) => definitionOf({ ...p, run: undefined } as unknown as Project);
-  const staleOf = (e: Experiment) => problemOf(results[e.id].project) !== problemOf(project) || setupChanges({ ...setupOfRun(results[e.id]), seed: 0 }, { ...setupOfExperiment(e), seed: 0 }).length > 0;
+  const staleOf = (e: Experiment) => problemOf(results[e.id].project) !== problemOf(project) || setupChanges({ ...setupOfRun(results[e.id]), seed: 0 }, { ...setupOfExperiment(e), seed: 0 }, typesOf(results[e.id].project)).length > 0;
   const staleComparison = comparison !== undefined && comparisonChanged(comparison, project);
   return (
     <section aria-labelledby="panel-heading">
