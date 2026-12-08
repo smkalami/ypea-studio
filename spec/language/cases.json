@@ -239,6 +239,84 @@
       ]
      ]
     ]
+   },
+   "x3": {
+    "kind": "float",
+    "value": [
+     [
+      [
+       0.1,
+       0.6,
+       1.1,
+       1.6
+      ],
+      [
+       -1.15,
+       -0.65,
+       -0.15,
+       0.35
+      ],
+      [
+       -2.4,
+       -1.9,
+       -1.4,
+       -0.9
+      ]
+     ],
+     [
+      [
+       3.85,
+       4.35,
+       4.85,
+       5.35
+      ],
+      [
+       2.6,
+       3.1,
+       3.6,
+       4.1
+      ],
+      [
+       1.35,
+       1.85,
+       2.35,
+       2.85
+      ]
+     ]
+    ]
+   },
+   "n3": {
+    "kind": "int",
+    "value": [
+     [
+      [
+       0,
+       1
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       1,
+       2
+      ]
+     ],
+     [
+      [
+       1,
+       2
+      ],
+      [
+       0,
+       1
+      ],
+      [
+       2,
+       0
+      ]
+     ]
+    ]
    }
   },
   "fit": {
@@ -388,6 +466,103 @@
    "nil": {
     "kind": "float",
     "value": 0.0
+   },
+   "column": {
+    "kind": "float",
+    "value": [
+     [
+      0.11
+     ],
+     [
+      0.425
+     ],
+     [
+      1.5167
+     ],
+     [
+      3.3575
+     ],
+     [
+      5.942
+     ],
+     [
+      9.2683
+     ],
+     [
+      13.3357
+     ],
+     [
+      18.1438
+     ],
+     [
+      23.6922
+     ],
+     [
+      29.981
+     ],
+     [
+      37.01
+     ],
+     [
+      44.7792
+     ],
+     [
+      53.2885
+     ],
+     [
+      62.5379
+     ],
+     [
+      72.5273
+     ],
+     [
+      83.2569
+     ],
+     [
+      94.7265
+     ],
+     [
+      106.9361
+     ],
+     [
+      119.8858
+     ],
+     [
+      133.5755
+     ]
+    ]
+   },
+   "nine": {
+    "kind": "float",
+    "value": [
+     [
+      0.1
+     ],
+     [
+      100000000.0
+     ],
+     [
+      -100000000.0
+     ],
+     [
+      0.2
+     ],
+     [
+      3.3e-05
+     ],
+     [
+      7.7
+     ],
+     [
+      -2200.0
+     ],
+     [
+      1e-09
+     ],
+     [
+      4.4
+     ]
+    ]
    }
   },
   "snippets": {
@@ -2645,6 +2820,144 @@
    "value": 2.0
   },
   {
+   "name": "whole power just below 2^53",
+   "env": "basic",
+   "expression": "3 ** 33 - k ** 32",
+   "value": 3706040377703682.0
+  },
+  {
+   "name": "whole sum and product just below 2^53",
+   "env": "basic",
+   "expression": "(2 ** 52 - 1) * 2 + 1 - (2 ** 52 + (2 ** 52 - 1))",
+   "value": 0.0
+  },
+  {
+   "name": "whole sums of large numbers",
+   "env": "basic",
+   "expression": "sum([2 ** 51 for i in range(3)]) - ops.sum(n * 2 ** 50) + sum(n * 2 ** 50)",
+   "value": 6755399441055744.0
+  },
+  {
+   "name": "whole power of 2^53",
+   "env": "basic",
+   "expression": "2 ** 53",
+   "refused": true,
+   "python": "9007199254740992"
+  },
+  {
+   "name": "whole power remainder",
+   "env": "basic",
+   "expression": "3 ** 40 % 7",
+   "refused": true,
+   "python": "4"
+  },
+  {
+   "name": "whole power with an exponent from a variable",
+   "env": "basic",
+   "expression": "k ** 34",
+   "refused": true,
+   "python": "16677181699666569"
+  },
+  {
+   "name": "whole power far beyond float64",
+   "env": "basic",
+   "expression": "2 ** 2000 // 2 ** 1999",
+   "refused": true,
+   "python": "2"
+  },
+  {
+   "name": "whole sum reaching 2^53",
+   "env": "basic",
+   "expression": "2 ** 52 + 2 ** 52",
+   "refused": true,
+   "python": "9007199254740992"
+  },
+  {
+   "name": "whole difference reaching -2^53",
+   "env": "basic",
+   "expression": "-(2 ** 52) - 2 ** 52",
+   "refused": true,
+   "python": "-9007199254740992"
+  },
+  {
+   "name": "whole product past 2^53",
+   "env": "basic",
+   "expression": "k * (2 ** 52 - 1)",
+   "refused": true,
+   "python": "13510798882111485"
+  },
+  {
+   "name": "whole list product past 2^53",
+   "env": "basic",
+   "expression": "n * (2 ** 52 - 1)",
+   "refused": true,
+   "python": "[13510798882111485                 0  9007199254740990  4503599627370495]"
+  },
+  {
+   "name": "built-in sum of whole numbers past 2^53",
+   "env": "basic",
+   "expression": "sum([2 ** 52 for i in range(2)])",
+   "refused": true,
+   "python": "9007199254740992"
+  },
+  {
+   "name": "built-in sum of a whole list past 2^53",
+   "env": "basic",
+   "expression": "sum(n * 2 ** 51)",
+   "refused": true,
+   "python": "13510798882111488"
+  },
+  {
+   "name": "built-in sum that passes 2^53 on the way",
+   "env": "basic",
+   "expression": "sum((1 - 2 * (i == 2)) * 2 ** 52 for i in range(3))",
+   "refused": true,
+   "python": "4503599627370496"
+  },
+  {
+   "name": "ops sum of whole numbers past 2^53",
+   "env": "basic",
+   "expression": "ops.sum(n * 2 ** 51)",
+   "refused": true,
+   "python": "13510798882111488"
+  },
+  {
+   "name": "ops prod of whole numbers past 2^53",
+   "env": "basic",
+   "expression": "ops.prod(n + 2 ** 20)",
+   "refused": true,
+   "python": "6917541122275278848"
+  },
+  {
+   "name": "written whole numbers whose product reaches 2^53",
+   "env": "basic",
+   "expression": "67108864 * 134217728",
+   "refused": true,
+   "python": "9007199254740992"
+  },
+  {
+   "name": "written whole numbers whose product stays below 2^53",
+   "env": "basic",
+   "expression": "67108864 * 134217727 + len(x) * 3",
+   "value": 9007199187632140.0
+  },
+  {
+   "name": "loop name times a large written number",
+   "env": "basic",
+   "expression": "f(3)",
+   "functions": "def f(m):\n    t = 0\n    for i in range(m):\n        t = i * 4503599627370496\n    return t\n",
+   "refused": true,
+   "python": "9007199254740992"
+  },
+  {
+   "name": "loop name given a large value in the loop",
+   "env": "basic",
+   "expression": "f()",
+   "functions": "def f():\n    t = 0\n    for i in range(3):\n        i = i * 4503599627370495\n        t = i + i\n    return t\n",
+   "refused": true,
+   "python": "18014398509481980"
+  },
+  {
    "name": "whole number true division",
    "env": "basic",
    "expression": "n / b",
@@ -2975,6 +3288,54 @@
     -0.0,
     -0.0,
     1.0
+   ]
+  },
+  {
+   "name": "ops sum of one column adds in pairs",
+   "env": "long",
+   "expression": "ops.sum(column, axis=0)",
+   "value": [
+    914.2959000000001
+   ]
+  },
+  {
+   "name": "ops mean of one column adds in pairs",
+   "env": "long",
+   "expression": "ops.mean(column, axis=0)",
+   "value": [
+    45.714795
+   ]
+  },
+  {
+   "name": "np sum of one column adds in pairs",
+   "env": "long",
+   "expression": "np.sum(column, axis=0) - np.mean(column, axis=0)",
+   "value": [
+    868.5811050000001
+   ]
+  },
+  {
+   "name": "built-in sum of one column adds in index order",
+   "env": "long",
+   "expression": "sum(column)",
+   "value": [
+    914.2959
+   ]
+  },
+  {
+   "name": "one column of negative zeros sums to zero",
+   "env": "long",
+   "expression": "ops.sum(abs(column) * -nil, axis=0) + ops.mean(abs(column) * -nil, axis=0)",
+   "value": [
+    0.0
+   ]
+  },
+  {
+   "name": "one column of nine rows",
+   "env": "long",
+   "expression": "ops.sum(nine, axis=0) - sum(nine)",
+   "value": [
+    2.980414137709886e-09
    ]
   },
   {
@@ -4483,6 +4844,165 @@
    "error": "index"
   },
   {
+   "name": "pair as a result",
+   "env": "basic",
+   "expression": "details(x, y)",
+   "functions": "def details(x, y):\n    return {\"a\": (x, y)}\n",
+   "details": true,
+   "value": {
+    "keys": [
+     "a"
+    ],
+    "values": [
+     [
+      [
+       1.5,
+       -2.0,
+       3.25,
+       0.5
+      ],
+      [
+       2.0,
+       4.0,
+       -1.0,
+       8.0
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "name": "pairs beside a number and a list, over several lines",
+   "env": "basic",
+   "expression": "details(x, n, s)",
+   "functions": "def details(x, n, s):\n    times = ops.arange(len(x)) * 0.5\n    return {\n        \"Total\": sum(x),\n        \"Response against time (s)\": (times, x * s),\n        'Whole numbers': (n, n * 2),\n        \"Scaled\": x * s,\n        \"Computed in the pair\": (ops.cumsum(x) / 2, ops.sort(x)),\n    }\n",
+   "details": true,
+   "value": {
+    "keys": [
+     "Total",
+     "Response against time (s)",
+     "Whole numbers",
+     "Scaled",
+     "Computed in the pair"
+    ],
+    "values": [
+     3.25,
+     [
+      [
+       0.0,
+       0.5,
+       1.0,
+       1.5
+      ],
+      [
+       3.75,
+       -5.0,
+       8.125,
+       1.25
+      ]
+     ],
+     [
+      [
+       3.0,
+       0.0,
+       2.0,
+       1.0
+      ],
+      [
+       6.0,
+       0.0,
+       4.0,
+       2.0
+      ]
+     ],
+     [
+      3.75,
+      -5.0,
+      8.125,
+      1.25
+     ],
+     [
+      [
+       0.75,
+       -0.25,
+       1.375,
+       1.625
+      ],
+      [
+       -2.0,
+       0.5,
+       1.5,
+       3.25
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "name": "pair in two returns",
+   "env": "basic",
+   "expression": "details(x, k)",
+   "functions": "def details(x, k):\n    if k > 2:\n        return {\"Shifted\": (x, x + k)}\n    return {\"Shifted\": (x, x - k)}\n",
+   "details": true,
+   "value": {
+    "keys": [
+     "Shifted"
+    ],
+    "values": [
+     [
+      [
+       1.5,
+       -2.0,
+       3.25,
+       0.5
+      ],
+      [
+       4.5,
+       1.0,
+       6.25,
+       3.5
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "name": "pair of a slice and a row",
+   "env": "basic",
+   "expression": "details(x, t)",
+   "functions": "def details(x, t):\n    return {\"Row against x\": (x[0:4], t[1])}\n",
+   "details": true,
+   "value": {
+    "keys": [
+     "Row against x"
+    ],
+    "values": [
+     [
+      [
+       1.5,
+       -2.0,
+       3.25,
+       0.5
+      ],
+      [
+       5.0,
+       6.0,
+       7.0,
+       8.5
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "name": "pair of lists of different lengths",
+   "env": "basic",
+   "expression": "details(x, k)",
+   "functions": "def details(x, k):\n    return {\"a\": (x[0:k], x)}\n",
+   "details": true,
+   "error": "value"
+  },
+  {
    "name": "snippet tour_length",
    "env": "snippets",
    "expression": "tour_length(route, distance)",
@@ -5043,6 +5563,350 @@
    "env": "basic",
    "expression": "c3[0, 0, -5]",
    "error": "index"
+  },
+  {
+   "name": "variable tensor element",
+   "env": "basic",
+   "expression": "x3[1, 2, 3]",
+   "value": 2.85
+  },
+  {
+   "name": "variable tensor element from the end",
+   "env": "basic",
+   "expression": "x3[-1, 0, -2]",
+   "value": 4.85
+  },
+  {
+   "name": "integer variable tensor element",
+   "env": "basic",
+   "expression": "n3[1, 2, 1]",
+   "value": 0.0
+  },
+  {
+   "name": "integer variable tensor elements as positions of data",
+   "env": "basic",
+   "expression": "c3[n3[0, 0, 1], n3[1, 1, 0], n3[0, 2, 1]]",
+   "value": -98.25
+  },
+  {
+   "name": "variable tensor table part",
+   "env": "basic",
+   "expression": "x3[1]",
+   "value": [
+    [
+     3.85,
+     4.35,
+     4.85,
+     5.35
+    ],
+    [
+     2.6,
+     3.1,
+     3.6,
+     4.1
+    ],
+    [
+     1.35,
+     1.85,
+     2.35,
+     2.85
+    ]
+   ]
+  },
+  {
+   "name": "variable tensor list part",
+   "env": "basic",
+   "expression": "x3[0, 2]",
+   "value": [
+    -2.4,
+    -1.9,
+    -1.4,
+    -0.9
+   ]
+  },
+  {
+   "name": "integer variable tensor table part",
+   "env": "basic",
+   "expression": "n3[1]",
+   "value": [
+    [
+     1.0,
+     2.0
+    ],
+    [
+     0.0,
+     1.0
+    ],
+    [
+     2.0,
+     0.0
+    ]
+   ]
+  },
+  {
+   "name": "variable tensor parts in arithmetic",
+   "env": "basic",
+   "expression": "ops.sum(x3[0] * t) + ops.sum(c3[1] * x3[1])",
+   "value": -3654.4749999999995
+  },
+  {
+   "name": "integer variable tensor parts in arithmetic",
+   "env": "basic",
+   "expression": "n3[1] * 2 + n3[0]",
+   "value": [
+    [
+     2.0,
+     5.0
+    ],
+    [
+     2.0,
+     2.0
+    ],
+    [
+     5.0,
+     2.0
+    ]
+   ]
+  },
+  {
+   "name": "integer variable tensor list part in a comprehension",
+   "env": "basic",
+   "expression": "sum(v * v for v in n3[1, 2])",
+   "value": 4.0
+  },
+  {
+   "name": "variable tensor weighted by every position",
+   "env": "basic",
+   "expression": "sum(ops.sum(x3[i] * c3[i]) for i in range(len(x3)))",
+   "value": -3803.3249999999994
+  },
+  {
+   "name": "len of a variable tensor",
+   "env": "basic",
+   "expression": "len(x3) + len(n3[0]) * 10 + len(n3[0, 1]) * 100",
+   "value": 232.0
+  },
+  {
+   "name": "ops.sum of a variable tensor",
+   "env": "basic",
+   "expression": "ops.sum(x3)",
+   "value": 35.4
+  },
+  {
+   "name": "ops.mean of a variable tensor",
+   "env": "basic",
+   "expression": "ops.mean(x3)",
+   "value": 1.4749999999999999
+  },
+  {
+   "name": "ops.prod of a variable tensor",
+   "env": "basic",
+   "expression": "ops.prod(x3[0, 1]) + ops.prod(x3)",
+   "value": -20589.972173615828
+  },
+  {
+   "name": "ops.min and ops.max of a variable tensor",
+   "env": "basic",
+   "expression": "ops.min(x3) * 1000 + ops.max(x3)",
+   "value": -2394.65
+  },
+  {
+   "name": "ops.sum of an integer variable tensor",
+   "env": "basic",
+   "expression": "ops.sum(n3)",
+   "value": 12.0
+  },
+  {
+   "name": "ops.mean of an integer variable tensor",
+   "env": "basic",
+   "expression": "ops.mean(n3)",
+   "value": 1.0
+  },
+  {
+   "name": "ops.prod of an integer variable tensor",
+   "env": "basic",
+   "expression": "ops.prod(n3[0, 1]) * 10 + ops.prod(n3)",
+   "value": 0.0
+  },
+  {
+   "name": "ops.min and ops.max of an integer variable tensor",
+   "env": "basic",
+   "expression": "ops.min(n3) * 100 + ops.max(n3)",
+   "value": 2.0
+  },
+  {
+   "name": "np.sum of a variable tensor",
+   "env": "basic",
+   "expression": "np.sum(x3) + np.max(n3)",
+   "value": 37.4
+  },
+  {
+   "name": "variable tensor part passed to a function",
+   "env": "basic",
+   "expression": "weigh(x3[1], 2)",
+   "functions": "def weigh(m, i):\n    s = 0.0\n    for j in range(len(m)):\n        s += m[j, i] * (j + 1)\n    return s\n",
+   "value": 19.1
+  },
+  {
+   "name": "variable tensor element out of range",
+   "env": "basic",
+   "expression": "x3[2, 0, 0]",
+   "error": "index"
+  },
+  {
+   "name": "integer variable tensor element out of range from the end",
+   "env": "basic",
+   "expression": "n3[0, -4, 0]",
+   "error": "index"
+  },
+  {
+   "name": "loop name changed before a position",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    total = 0\n    for i in range(4):\n        i = i + 1\n        total = total + a[i]\n    return total\n",
+   "error": "index"
+  },
+  {
+   "name": "loop name changed after a position",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    total = 0\n    for i in range(len(a)):\n        total = total + a[i]\n        i = 10\n    return total\n",
+   "value": 3.25
+  },
+  {
+   "name": "list changed after a position in its own range",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    total = 0\n    b = a\n    for i in range(len(b)):\n        total = total + b[i]\n        b = b[0:2]\n    return total\n",
+   "error": "index"
+  },
+  {
+   "name": "list changed before a position in its own range",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    total = 0\n    b = a\n    for i in range(len(b)):\n        b = b[1:4]\n        total = total + b[i]\n    return total\n",
+   "error": "index"
+  },
+  {
+   "name": "list changed in a branch of its own range",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    total = 0\n    b = a\n    for i in range(len(b)):\n        total = total + b[i]\n        if i == 1:\n            b = b[0:2]\n    return total\n",
+   "error": "index"
+  },
+  {
+   "name": "loop name moved on by a while loop",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    total = 0\n    for i in range(len(a)):\n        while i < 6:\n            total = total + a[i]\n            i = i + 2\n    return total\n",
+   "error": "index"
+  },
+  {
+   "name": "loop name moved on by a while loop that stays in range",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    total = 0\n    for i in range(len(a)):\n        while i < 3:\n            total = total + a[i]\n            i = i + 2\n    return total\n",
+   "value": 6.0
+  },
+  {
+   "name": "loop name taken over by an inner loop",
+   "env": "basic",
+   "expression": "f(x)",
+   "functions": "def f(a):\n    total = 0\n    for i in range(2):\n        for i in range(len(a) + 1):\n            pass\n        total = total + a[i]\n    return total\n",
+   "error": "index"
+  },
+  {
+   "name": "loop over the length of a name that a comprehension takes over",
+   "env": "long",
+   "expression": "f(w, distance)",
+   "functions": "def f(a, b):\n    total = 0\n    for i in range(len(a)):\n        total = total + sum(a[i] for a in b)\n    return total\n",
+   "error": "index"
+  },
+  {
+   "name": "range from a negative start",
+   "env": "long",
+   "expression": "sum(w[i] for i in range(-1, 3)) + sum(w[i] for i in range(-2, 20))",
+   "value": -2185.5800669896603
+  },
+  {
+   "name": "range up to the size of data",
+   "env": "long",
+   "expression": "sum(w[i] for i in range(20)) + sum(w[i] for i in range(len(w))) + sum(distance[i, i] for i in range(5))",
+   "value": -4373.0401340043545
+  },
+  {
+   "name": "range one past the size of data",
+   "env": "long",
+   "expression": "sum(w[i] for i in range(21))",
+   "error": "index"
+  },
+  {
+   "name": "range with a step one past the size of data",
+   "env": "long",
+   "expression": "sum(w[i] for i in range(0, 21, 2))",
+   "error": "index"
+  },
+  {
+   "name": "range down with a written step",
+   "env": "basic",
+   "expression": "sum(x[i] * (i + 1) for i in range(3, -1, -1)) + sum(x[i] for i in range(3, -5, -2))",
+   "value": 6.25
+  },
+  {
+   "name": "range with a step of zero",
+   "env": "basic",
+   "expression": "sum(x[i] for i in range(0, 4, 0))",
+   "error": "value"
+  },
+  {
+   "name": "table column one past its size",
+   "env": "long",
+   "expression": "sum(distance[0, j] for j in range(6))",
+   "error": "index"
+  },
+  {
+   "name": "loops over every position of a tensor",
+   "env": "basic",
+   "expression": "f()",
+   "functions": "def f():\n    total = 0\n    for i in range(len(c3)):\n        for j in range(3):\n            for k in range(c3.shape[2]):\n                total = total + c3[i, j, k] * (i + 2 * j + 3 * k + 1)\n    return total\n",
+   "value": -7452.0
+  },
+  {
+   "name": "loop one past the first axis of a tensor",
+   "env": "basic",
+   "expression": "f()",
+   "functions": "def f():\n    total = 0\n    for i in range(3):\n        total = total + c3[i, 0, 0]\n    return total\n",
+   "error": "index"
+  },
+  {
+   "name": "parts of a tensor used in place",
+   "env": "basic",
+   "expression": "ops.sum(c3[1]) + ops.mean(c3[0, 2]) + sum(c3[1, 1]) + ops.prod(c3[0, 1]) + ops.min(c3[1]) + ops.sum(c3[1] * c3[0]) + ops.dot(c3[1, 0], c3[0, 2])",
+   "value": 105.84375
+  },
+  {
+   "name": "parts of a tensor in a loop",
+   "env": "basic",
+   "expression": "sum(ops.sum(c3[i]) - ops.mean(c3[i, 1]) for i in range(2))",
+   "value": -836.0
+  },
+  {
+   "name": "parts of a whole-number tensor",
+   "env": "basic",
+   "expression": "ops.sum(n3[1]) + ops.prod(n3[0, 1] + 1) + sum(n3[1, 2])",
+   "value": 11.0
+  },
+  {
+   "name": "whole data reduced once",
+   "env": "long",
+   "expression": "ops.sum(w) + ops.mean(w) * 2 + ops.prod(weight) - ops.sum(w) + ops.sum(distance) + ops.mean(distance)",
+   "value": 2539.531493299782
+  },
+  {
+   "name": "whole tensor data reduced once",
+   "env": "basic",
+   "expression": "ops.sum(c3) + ops.mean(c3) + ops.prod(c3 [0, 0])",
+   "value": -950.0
   }
  ],
  "rejects": [
@@ -6421,10 +7285,136 @@
    "line": 2
   },
   {
-   "name": "pair as a result",
+   "name": "pair returned by another function",
    "where": "functions",
-   "source": "def details(x, y):\n    return {\"a\": (x, y)}\n",
+   "source": "def f(a):\n    return (a, a)\n",
    "line": 2
+  },
+  {
+   "name": "pair kept in a name",
+   "where": "functions",
+   "source": "def details(x, y):\n    p = (x, y)\n    return {\"a\": p}\n",
+   "line": 2
+  },
+  {
+   "name": "pair in the objective",
+   "where": "expression",
+   "source": "(x, y)",
+   "line": 1
+  },
+  {
+   "name": "pair as an argument",
+   "where": "functions",
+   "source": "def f(p):\n    return 1\n\ndef details(x, y):\n    return {\"a\": f((x, y))}\n",
+   "line": 5
+  },
+  {
+   "name": "pair in a list",
+   "where": "functions",
+   "source": "def details(x, y):\n    return {\"a\": [(x, y)]}\n",
+   "line": 2
+  },
+  {
+   "name": "pair of three",
+   "where": "functions",
+   "source": "def details(x, y):\n    return {\"a\": (x, y, x)}\n",
+   "line": 2
+  },
+  {
+   "name": "pair of one",
+   "where": "functions",
+   "source": "def details(x):\n    return {\"a\": (x,)}\n",
+   "line": 2
+  },
+  {
+   "name": "pair in a pair",
+   "where": "functions",
+   "source": "def details(x, y):\n    return {\"a\": ((x, y), y)}\n",
+   "line": 2
+  },
+  {
+   "name": "pair in parentheses",
+   "where": "functions",
+   "source": "def details(x, y):\n    return {\"a\": ((x, y))}\n",
+   "line": 2
+  },
+  {
+   "name": "pair added to",
+   "where": "functions",
+   "source": "def details(x, y):\n    return {\"a\": (x, y) * 2}\n",
+   "line": 2
+  },
+  {
+   "name": "pair indexed",
+   "where": "functions",
+   "source": "def details(x, y):\n    return {\"a\": (x, y)[0]}\n",
+   "line": 2
+  },
+  {
+   "name": "pair in a conditional",
+   "where": "functions",
+   "source": "def details(x, y, k):\n    return {\"a\": (x, y) if k > 2 else (y, x)}\n",
+   "line": 2
+  },
+  {
+   "name": "pair as the second choice of a conditional",
+   "where": "functions",
+   "source": "def details(x, y, k):\n    return {\"a\": x if k > 2 else (y, x)}\n",
+   "line": 2
+  },
+  {
+   "name": "pair of numbers",
+   "where": "functions",
+   "source": "def details(s, k):\n    return {\"a\": (s, k)}\n",
+   "line": 2
+  },
+  {
+   "name": "pair of a number and a list",
+   "where": "functions",
+   "source": "def details(x, s):\n    return {\"a\": (x, s)}\n",
+   "line": 2
+  },
+  {
+   "name": "pair with a table",
+   "where": "functions",
+   "source": "def details(x, t):\n    return {\"a\": (x, t)}\n",
+   "line": 2
+  },
+  {
+   "name": "pair with truth values",
+   "where": "functions",
+   "source": "def details(x):\n    return {\"a\": (x, x > 1)}\n",
+   "line": 2
+  },
+  {
+   "name": "pair with a range",
+   "where": "functions",
+   "source": "def details(x):\n    return {\"a\": (range(4), x)}\n",
+   "line": 2
+  },
+  {
+   "name": "pair with groups",
+   "where": "functions",
+   "source": "def details(x, g):\n    return {\"a\": (x, g)}\n",
+   "line": 2
+  },
+  {
+   "name": "pair without parentheses",
+   "where": "functions",
+   "source": "def details(x, y):\n    return {\"a\": x, y}\n",
+   "line": 2
+  },
+  {
+   "name": "pair returned whole",
+   "where": "functions",
+   "source": "def details(x, y):\n    return (x, y)\n",
+   "line": 2
+  },
+  {
+   "name": "pair and a list at two returns",
+   "where": "functions",
+   "source": "def details(x, y, k):\n    if k > 2:\n        return {\"a\": (x, y)}\n    return {\"a\": y}\n",
+   "line": 4
   },
   {
    "name": "returns with other names",
@@ -6737,6 +7727,99 @@
    "where": "expression",
    "source": "ops.shape[0]",
    "line": 1
+  },
+  {
+   "name": "variable tensor by itself",
+   "where": "expression",
+   "source": "x3",
+   "line": 1
+  },
+  {
+   "name": "variable tensor in arithmetic",
+   "where": "expression",
+   "source": "x3 * 2",
+   "line": 1
+  },
+  {
+   "name": "variable tensor mixed with a tensor of data",
+   "where": "expression",
+   "source": "x3 + c3",
+   "line": 1
+  },
+  {
+   "name": "built-in sum of a variable tensor",
+   "where": "expression",
+   "source": "sum(n3)",
+   "line": 1
+  },
+  {
+   "name": "abs of a variable tensor",
+   "where": "expression",
+   "source": "abs(x3)",
+   "line": 1
+  },
+  {
+   "name": "variable tensor in ops element by element",
+   "where": "expression",
+   "source": "ops.abs(x3)",
+   "line": 1
+  },
+  {
+   "name": "variable tensor with axis",
+   "where": "expression",
+   "source": "ops.sum(n3, axis=0)",
+   "line": 1
+  },
+  {
+   "name": "variable tensor in a comparison",
+   "where": "expression",
+   "source": "n3 == 1",
+   "line": 1
+  },
+  {
+   "name": "shape of a variable tensor",
+   "where": "expression",
+   "source": "x3.shape[0]",
+   "line": 1
+  },
+  {
+   "name": "slice of a variable tensor",
+   "where": "expression",
+   "source": "x3[0, 0:2, 0]",
+   "line": 1
+  },
+  {
+   "name": "list of positions on a variable tensor",
+   "where": "expression",
+   "source": "x3[n, 0, 0]",
+   "line": 1
+  },
+  {
+   "name": "too many positions on a variable tensor",
+   "where": "expression",
+   "source": "x3[0, 0, 0, 0]",
+   "line": 1
+  },
+  {
+   "name": "variable tensor as an argument",
+   "where": "expression",
+   "source": "f(x3)",
+   "line": 1,
+   "functions": "def f(a):\n    return a[0, 0, 0]\n"
+  },
+  {
+   "name": "assignment into a part of a variable tensor",
+   "where": "functions",
+   "source": "def f(m):\n    m[0, 0] = 1\n    return 0\n",
+   "line": 2,
+   "expression": "f(x3[0])"
+  },
+  {
+   "name": "short assignment into a part of a variable tensor",
+   "where": "functions",
+   "source": "def f(v):\n    v[0] += 1\n    return 0\n",
+   "line": 2,
+   "expression": "f(n3[0, 1])"
   }
  ]
 }

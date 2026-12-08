@@ -1,0 +1,54 @@
+{
+ "ypea": "1.1.0",
+ "project": {
+  "format": "ypea-studio-project",
+  "version": 1,
+  "name": "DE parity: sphere_rand1bin",
+  "variables": [
+   {
+    "name": "x",
+    "type": "real",
+    "shape": [
+     10
+    ],
+    "lb": -10,
+    "ub": 10
+   }
+  ],
+  "objective": {
+   "sense": "min",
+   "source": "sum(x ** 2)"
+  },
+  "run": {
+   "method": "de",
+   "settings": {
+    "pop_size": 30
+   },
+   "budget": 1,
+   "seed": 7
+  }
+ },
+ "scales": [],
+ "nfe": 1,
+ "traceNfe": [
+  1
+ ],
+ "traceF": [
+  457.70132534924744
+ ],
+ "traceV": [
+  0.0
+ ],
+ "bestCodes": [
+  0.1862079097721001,
+  0.841897602742887,
+  0.9509428751739436,
+  0.6075676094023511,
+  0.551947854034302,
+  0.16625734721405383,
+  0.91698053984939,
+  0.3958054550679886,
+  0.005929423605559703,
+  0.08641100913258148
+ ]
+}

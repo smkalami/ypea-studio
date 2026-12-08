@@ -43,6 +43,14 @@ test("a tour file becomes the reference solution, and a known TSPLIB name gives 
   assert.deepEqual(known.reference, { label: "Optimal length given by TSPLIB", objective: 426 });
 });
 
+test("a file named after a property of every object gets no optimum and no reference", () => {
+  for (const name of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+    const project = parseProject({ ...importStandard([{ name: "x.tsp", text: text("euc.tsp").replace("NAME : euc", `NAME : ${name}`) }]), run });
+    assert.equal(project.reference, undefined, name);
+    assert.doesNotMatch(project.description ?? "", /optimal length|function|native code/, name);
+  }
+});
+
 test("GEO and EXPLICIT files carry their matrix, and the leg reads it", () => {
   for (const file of ["geo.tsp", "upper_row.tsp", "full.tsp"]) {
     const project = open(file);

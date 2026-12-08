@@ -15,6 +15,7 @@ import { solutionFigure } from "../../export/figures/build.ts";
 import { figureSvg } from "../../export/figures/figure.ts";
 import { experimentReportHtml, type ExperimentReportInput, reportHtml, type ReportInput } from "../../export/report.ts";
 import { helpersOf, linesOf, writtenOn } from "./names.ts";
+import { isObject, messageOf } from "./util.ts";
 
 /**
  * Page to run worker. A worker does one run at a time. Cancel is `worker.terminate()`, so it
@@ -73,7 +74,6 @@ export type HelpReply =
   | { type: "text"; text: string }
   | { type: "error"; message: string };
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Runs the project and posts progress at most once per `minIntervalMs`, then the result or the error. */
 export function handleRun(request: RunRequest, post: (message: RunMessage) => void, minIntervalMs = 50): void {
@@ -107,7 +107,6 @@ export function handleRun(request: RunRequest, post: (message: RunMessage) => vo
   }
 }
 
-const isObject = (v: unknown): v is Record<string, any> => typeof v === "object" && v !== null && !Array.isArray(v);
 const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
 
 /** The part of the editor that a message of `parseProject` is about. */

@@ -5,7 +5,7 @@
 import { Fragment, useState } from "react";
 import { type DetailsOutcome, objectiveName, objectivesOf, type PlainSolution, type Project } from "../../engine/project.ts";
 import type { Inspection } from "../../engine/run.ts";
-import type { VariableSpec } from "../../engine/variables.ts";
+import { MAX_CODES, nest, type VariableSpec } from "../../engine/variables.ts";
 import { breach, type ConstraintSeen, isNotFinite, NOT_FINITE, ruleWords } from "../../export/report.ts";
 import { count, resizedReference, show, withUnit } from "./draft.ts";
 import { DetailsView, Drawing } from "./Drawing.tsx";
@@ -13,18 +13,26 @@ import type { HelpReply, HelpRequest, Issue } from "./protocol.ts";
 import { Alert, Checkbox } from "./ui/controls.tsx";
 import { Field, Num, Problems } from "./ui/fields.tsx";
 import { Icon } from "./ui/Icon.tsx";
+import { Slices } from "./Slices.tsx";
 
 /** The candidate as typed: one text for each variable, by its name. */
 export type Texts = Record<string, string>;
 /** What the last test found, with the candidate it was about. */
 export type Outcome = { solution: PlainSolution; inspection: Inspection; curve?: number[]; details?: DetailsOutcome } | { failure: string };
 
-type Layout = "number" | "list" | "rows" | "groups";
+type Layout = "number" | "list" | "rows" | "groups" | "tensor";
 function layoutOf(v: VariableSpec): Layout {
   if (v.type === "partition") return "groups";
   if (v.type === "binary_partition") return "rows";
   if (!("shape" in v) || !Array.isArray(v.shape)) return "list";
-  return (["number", "list", "rows"] as const)[v.shape.length] ?? "list";
+  // a shape that the check refuses is typed as a list, so that nothing is made for a huge size
+  const sound = v.shape.every((n) => Number.isInteger(n) && n >= 1) && v.shape.reduce((a, b) => a * b, 1) <= MAX_CODES;
+  return (["number", "list", "rows"] as const)[v.shape.length] ?? (sound ? "tensor" : "list");
+}
+/** A variable of 3 or more axes: its shape and its values typed so far, in NumPy's order. Values not typed yet are 0. */
+function tensorOf(v: VariableSpec, text: string): { shape: number[]; values: number[] } {
+  const shape = (v as { shape: number[] }).shape, size = shape.reduce((a, b) => a * b, 1), typed = numbers(text);
+  return { shape, values: Array.from({ length: size }, (_, k) => typed[k] ?? 0) };
 }
 
 const numbers = (text: string) => text.split(/[\s,]+/).filter(Boolean).map(Number);
@@ -43,7 +51,10 @@ export function parseCandidate(project: Project, texts: Texts): PlainSolution {
     // check boxes that were never touched are zeros
     const boxes = checkSize(v), listed = numbers(text);
     const list = boxes ? Array.from({ length: Math.max(boxes, listed.length) }, (_, i) => listed[i] ?? 0) : listed;
-    const value = layout === "number" ? (text.trim() === "" ? NaN : Number(text)) : layout === "list" ? list : lines(text).map(numbers);
+    const value = layout === "number" ? (text.trim() === "" ? NaN : Number(text))
+      : layout === "list" ? list
+      : layout === "tensor" ? (({ shape, values }) => nest(values, shape))(tensorOf(v, text))
+      : lines(text).map(numbers);
     return [v.name, value];
   }));
 }
@@ -60,6 +71,7 @@ const HINTS: Record<Layout, string> = {
   list: "Numbers separated by commas.",
   rows: "One row per line, with the numbers of a row separated by commas.",
   groups: "One group per line, with the positions of a group separated by commas. An empty line is an empty group.",
+  tensor: "Choose the positions of the first axes, then type the table of the last two in the grid. Values not typed are 0.",
 };
 
 function valuesHint(v: VariableSpec & Record<string, any>): string {
@@ -171,6 +183,18 @@ export function CandidatePanel({ project, set, issues, texts, setTexts, outcome,
                   <label key={i} className="check"><Checkbox checked={values[i] === 1} onChange={() => toggle(i)} />{i}</label>
                 ))}
               </div>
+              <div>{draw(v.name)}</div>
+            </fieldset>
+          );
+        }
+        if (layout === "tensor") {
+          // one table of the last two axes at a time, as a tensor of data is edited
+          const { shape, values } = tensorOf(v, text);
+          return (
+            <fieldset key={v.name} className="checks">
+              <legend className="field-label"><code>{label}</code></legend>
+              <p className="hint">{valuesHint(v)}</p>
+              <Slices name={v.name} shape={shape} values={values} unit={v.unit} id={`candidate-${v.name}`} onChange={(next) => type(v.name, next.join(", "))} />
               <div>{draw(v.name)}</div>
             </fieldset>
           );

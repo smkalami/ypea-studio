@@ -400,7 +400,7 @@ const curveFit: Generator = {
         "        \"Sum of squared errors\": sum(error * error),",
         "        \"Root mean square error (degrees C)\": ops.sqrt(ops.mean(error * error)),",
         "        \"Largest error (degrees C)\": max(abs(error)),",
-        "        \"Error of each reading (degrees C)\": error,",
+        "        \"Error (degrees C) against time (min)\": (t, error),",
         "    }",
         "",
       ].join("\n"),

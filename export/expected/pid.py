@@ -1,4 +1,4 @@
-# Exported from YPEA Studio 0.1.0. Tested with ypea 1.1.0, which needs Python 3.10 or newer.
+# Exported from YPEA Studio 0.2.0. Tested with ypea 1.1.0, which needs Python 3.10 or newer.
 # Install it with: pip install ypea==1.1.0
 #
 # PID tuning
@@ -97,7 +97,7 @@ def details(kp, ki, kd):
         "Rise time to 90% (s)": rise,
         "Settling time to within 2% (s)": settle,
         "ITAE": simulate(kp, ki, kd, 0),
-        "Step response, one value every 0.01 s": output,
+        "Step response against time (s)": (ops.arange(2002) * dt, output),
     }
 
 
@@ -232,6 +232,8 @@ def main():
     # the named results of the best solution, from the function details as the app shows them
     print("Details:")
     for name, value in details(best.kp, best.ki, best.kd).items():
+        if isinstance(value, tuple):
+            value = np.stack(value)
         print("  " + name + ":", value)
     print("Evaluations:", result.nfe, "of", 3000)
     # the objective value of the baseline, as the app computed it

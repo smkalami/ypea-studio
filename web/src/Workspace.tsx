@@ -18,7 +18,7 @@ import { CandidatePanel, candidateTexts, type Outcome, type Texts } from "./Cand
 import { comparableRun, COMPARISON_VERSION, jobsOf, keptWords, type Plan, plannedWords, poolSize, type StoredComparison } from "./compare.ts";
 import { COMPARE_FORM, ComparePanel, ComparisonPage, NewestRunsChart } from "./Compare.tsx";
 import {
-  copyName, count, definitionOf, shortOf, EXPERIMENT, type Experiment, experimentPage, experimentsOf, FIRST, groupOf, newExperimentId, partOf, plural, projectFor, renameDefaults,
+  copyName, count, problemOf, shortOf, EXPERIMENT, type Experiment, experimentPage, experimentsOf, FIRST, groupOf, newExperimentId, partOf, plural, projectFor, renameDefaults,
   setupName, show, tidy, withExperiment, withoutExperiment, withUnit,
 } from "./draft.ts";
 import { Drawing } from "./Drawing.tsx";
@@ -35,8 +35,8 @@ import { resultFiles, ResultDownloads, SharePanel } from "./Share.tsx";
 import { type BarKind, barStatus } from "./status.ts";
 import { follow, suggest, suggestionSentence } from "./suggest.ts";
 import {
-  deleteComparison, deleteResult, DETACHED, type KeptComparison, loadAllRuns, loadComparisons, loadRuns, moveRuns, RESULT_VERSION, runOfOldPage, saveComparison, saveProject, saveResult,
-  type StoredProject, type StoredResult,
+  ChangedElsewhere, deleteComparison, deleteResult, DETACHED, keepUnsaved, type KeptComparison, loadAllRuns, loadComparisons, loadRuns, moveRuns, onStoredElsewhere, readUnsaved,
+  RESULT_VERSION, restoreComparison, restoreRun, runOfOldPage, saveComparison, saveProject, saveResult, type StoredProject, type StoredResult,
 } from "./storage.ts";
 import "./styles/tree.css";
 import { Alert, Loading } from "./ui/controls.tsx";
@@ -44,8 +44,8 @@ import { runWhenReady, useCommands } from "./ui/commands.ts";
 import { ConfirmDialog, NameDialog } from "./ui/Dialog.tsx";
 import { CheckField } from "./ui/fields.tsx";
 import { Icon, type IconName } from "./ui/Icon.tsx";
+import { messageOf } from "./util.ts";
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const nextSeed = (seed: number) => (Number.isInteger(seed) ? (seed + 1) % 2 ** 32 : 1);
 /** How the status line looks for each thing it can say: the color of its glyph, and the glyph. */
 const TONES: Record<BarKind, { state?: string; icon?: IconName }> = {
@@ -128,13 +128,14 @@ interface Kept {
   objective: number;
   unit?: string;
 }
-/** The definition of the problem alone, without the setup of a run, so that runs of different setups can be compared. */
-const problemOf = (p: Project) => definitionOf({ ...p, run: undefined } as unknown as Project);
-/** A message in the status line of the run bar, with the step it offers. */
+/** A message in the status line of the run bar, with the step it offers: a step of the history, or the way back from a deletion of a run or an experiment. */
 interface Notice {
   text: string;
   offer?: "undo" | "redo";
+  restore?: () => void;
 }
+/** The words for an address that names a page this project does not have (L6). */
+const NO_PAGE = "This address names a page that this project does not have, so another page is shown.";
 /** A node of the tree: a page, and the nodes under it. */
 interface Node {
   key: string;
@@ -170,21 +171,25 @@ type RunState =
 
 /** `part` is the page that the address names, `arrival` changes when the browser brought a new address, and `onPart` writes the page that is shown into the address. */
 export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { record: StoredProject; part?: string; arrival: number; onPart: (part: string, replace: boolean) => void; onBack: () => void; onOpen: (id: string) => void }) {
+  // What this tab had not stored yet when its page was last hidden, over the stored record it came from (M1).
+  const [recovered] = useState(() => readUnsaved(record));
   // The definition with its undo history. The history lasts while the project is open, and a reload starts a new one.
   const [history, setHistory] = useState<History<Draft>>(() => {
-    const project = tidy(record.project), ids = new Set(experimentsOf(project).map((e) => e.id));
-    return startHistory({ project, following: (Array.isArray(record.suggested) ? record.suggested : []).filter((id) => ids.has(id)) });
+    const project = tidy(recovered?.project ?? record.project), ids = new Set(experimentsOf(project).map((e) => e.id));
+    return startHistory({ project, following: (recovered?.following ?? (Array.isArray(record.suggested) ? record.suggested : [])).filter((id) => ids.has(id)) });
   });
   const steps = useRef(history);
   const { project, following } = history.present;
-  const [notice, setNotice] = useState<Notice>();
+  const opening = part === undefined ? undefined : OLD_KEYS[part] ?? part;
+  const [notice, setNotice] = useState<Notice | undefined>(() => (opening !== undefined && !isPart(opening, tidy(record.project)) ? { text: NO_PAGE } : undefined));
   /** The place in the run bar where the page of the comparisons puts its own Run button. */
   const [slot, setSlot] = useState<HTMLSpanElement | null>(null);
-  const [saving, setSaving] = useState<"saved" | "saving" | "failed">("saved");
+  const [saving, setSaving] = useState<"saved" | "saving" | "failed">(recovered ? "saving" : "saved");
+  /** Set when another tab saved or deleted this project since this tab read it: this tab then stores nothing more (H1). */
+  const [conflict, setConflict] = useState<ChangedElsewhere>();
   const [issues, setIssues] = useState<Issue[]>();
   /** The project that `issues` were found in. After an edit they are a moment behind. */
   const [checked, setChecked] = useState<Project>();
-  const opening = part === undefined ? undefined : OLD_KEYS[part] ?? part;
   // a project opens on its Overview, which shows what it holds and its results (S1.5, S8.4)
   const [selected, setSelected] = useState<string>(() => (opening !== undefined && isPart(opening, tidy(record.project)) ? opening : "overview"));
   const now = useRef(selected);
@@ -220,21 +225,35 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
   const narrow = useNarrow();
   const newest = comparisons.at(-1);
 
-  // Saving. The latest project is written a moment after the last change, when the user
-  // leaves the project, and when the page is hidden or closed.
-  const dirty = useRef(false), first = useRef(true), urgent = useRef(false), checkNumber = useRef(0);
-  const flush = useCallback(async () => {
+  // Saving. The latest project is written a moment after the last change, when the user leaves the project, and when the
+  // page is hidden or closed. One write at a time, each with the time of the stored record that this tab last read or
+  // wrote, so that a save of another tab is never overwritten (H1): the write is refused, and this tab says so and stops.
+  const dirty = useRef(recovered !== undefined), first = useRef(true), urgent = useRef(false), checkNumber = useRef(0);
+  const storedAt = useRef(record.updated), writing = useRef(new Set<number>()), queue = useRef(Promise.resolve()), refused = useRef(false);
+  const flush = useCallback(() => (queue.current = queue.current.then(async () => {
     if (!dirty.current) return;
+    if (refused.current) return setSaving("failed");
     dirty.current = false;
+    const stamp = Math.max(Date.now(), storedAt.current + 1);
+    writing.current.add(stamp);
     try {
       // the newest edit, also when it has not been drawn yet
-      await saveProject(steps.current.present.project, record.id, steps.current.present.following);
+      storedAt.current = (await saveProject(steps.current.present.project, record.id, steps.current.present.following, storedAt.current, stamp)).updated;
       if (!dirty.current) setSaving("saved");
-    } catch {
+    } catch (error) {
       dirty.current = true;
+      if (error instanceof ChangedElsewhere) (refused.current = true, setConflict(error));
       setSaving("failed");
+    } finally {
+      writing.current.delete(stamp);
     }
-  }, [record.id]);
+  })), [record.id]);
+  // Another tab stored or deleted this project: what this tab shows is older than what is stored.
+  useEffect(() => onStoredElsewhere((message) => {
+    if (message.id !== record.id) return;
+    refused.current = true;
+    setConflict(new ChangedElsewhere(message.deleted === true));
+  }), [record.id]);
   /** Stores a state of the history as the project that is open. */
   const commit = (next: History<Draft>) => {
     steps.current = next;
@@ -312,13 +331,24 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
     })));
   }, (error) => (setAll([]), setLoadFailure(`The stored results could not be read. ${messageOf(error)}`))), [record.id]);
   useEffect(() => {
-    const onHide = () => void flush();
+    // the state that was taken up again is stored from here on, and kept again only when the page is hidden before that
+    keepUnsaved(record.id);
+    const onHide = () => {
+      void flush();
+      // a write that starts now may be cut off by a reload, so the state is also kept at once, unless another tab's save refused it
+      const unsaved = !refused.current && (dirty.current || writing.current.size > 0);
+      keepUnsaved(record.id, unsaved ? { stamps: [storedAt.current, ...writing.current], project: steps.current.present.project, following: steps.current.present.following } : undefined);
+    };
+    // a page that comes back from the browser's cache goes on with its own state
+    const onShow = () => keepUnsaved(record.id);
     window.addEventListener("pagehide", onHide);
+    window.addEventListener("pageshow", onShow);
     void refreshRuns();
     // a comparison that cannot be read counts as none
     loadComparisons(record.id).then(setComparisons, () => {});
     return () => {
       window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("pageshow", onShow);
       void flush();
       // leaving the project cancels its run and its comparison
       worker.current?.terminate();
@@ -373,7 +403,10 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
     const key = part === undefined ? undefined : OLD_KEYS[part] ?? part;
     if (key === selected) return;
     if (key !== undefined && isPart(key, project)) select(key, false);
-    else onPart(selected, true);
+    else {
+      if (key !== undefined) setNotice({ text: NO_PAGE });
+      onPart(selected, true);
+    }
   }, [arrival]);
   const experiments = experimentsOf(project);
   const running = run.state === "running";
@@ -480,6 +513,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
     const old = experimentPage(selected);
     if (!all || old?.run === undefined) return;
     const found = runOfOldPage(all, old.id, old.run);
+    if (!found) setNotice({ text: NO_PAGE });
     select(found ? `run.${found.number}` : experiments.some((e) => e.id === old.id) ? EXPERIMENT + old.id : "runs", false);
   }, [all, selected]);
   // the solver of a run's page that was opened from an address, once the runs are read
@@ -696,6 +730,11 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
       update({ ...project, reference: rest }, "The reference solution was removed.");
     }
   };
+  /** Says that a run or an experiment was deleted, with Undo, which puts it back as it was (decision 72). */
+  const deleted = (name: string, restore: () => Promise<unknown>) => setNotice({
+    text: `${name} was deleted.`,
+    restore: () => void restore().then(() => setNotice({ text: `${name} is back.` }), (error) => setNotice({ text: `${name} could not be put back. ${messageOf(error)}` })),
+  });
   const status = notice ? notice.text : said ? said : bar.text;
   const tone = said || notice ? {} : TONES[bar.kind];
   const say = (text: string) => (setNotice(undefined), setSaid(text));
@@ -847,7 +886,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
           <h2>{project.name}</h2>
           <span className="saving" data-state={saving}>
             <Icon name={saving === "failed" ? "circle-exclamation-point" : saving === "saved" ? "check" : "loader-circle"} />
-            <span>{saving === "saved" ? "Saved in this browser" : saving === "saving" ? "Saving" : "Could not save. Download the project to keep it."}</span>
+            <span>{conflict && saving !== "saved" ? "Not saved" : saving === "saved" ? "Saved in this browser" : saving === "saving" ? "Saving" : "Could not save. Download the project to keep it."}</span>
           </span>
           <button type="button" className="btn btn-quiet btn-icon" aria-label="Download project" data-tip="Download project" onClick={() => download(project.name, project)}><Icon name="download" /></button>
         </div>,
@@ -911,7 +950,8 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
               {tone.icon && <Icon name={tone.icon} />}
               <p role="status" aria-live="polite" className={said && !notice ? "visually-hidden" : undefined}>{status}</p>
               {/* one button for both ways, so that the focus stays on it after it was used */}
-              {notice?.offer && <button type="button" className="btn btn-quiet btn-compact" onClick={() => travel(notice.offer!)}>{notice.offer === "undo" ? "Undo" : "Redo"}</button>}
+              {notice?.restore ? <button type="button" className="btn btn-quiet btn-compact" onClick={notice.restore}>Undo</button>
+                : notice?.offer && <button type="button" className="btn btn-quiet btn-compact" onClick={() => travel(notice.offer!)}>{notice.offer === "undo" ? "Undo" : "Redo"}</button>}
               {/* outside the live region: a screen reader should not read every update */}
               {!comparisonPage && run.state === "running" && run.progress && (
                 <p className="progress">
@@ -954,6 +994,16 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
 
         <div className="panel" data-page={page}>
           {loadFailure && <Alert kind="danger"><strong>Problem:</strong> {loadFailure} Reload the page to try again.</Alert>}
+          {conflict && (
+            // this tab's copy is older than the stored one: nothing is overwritten, and what this tab did not store yet can still be downloaded
+            <Alert kind="warning" role="alert" className="changed-elsewhere">
+              <p>{conflict.message}{saving !== "saved" && " Your changes in this tab are not saved: download them to keep them."}</p>
+              <p className="row actions">
+                <button type="button" className="btn btn-secondary btn-compact" onClick={() => location.reload()}>Reload</button>
+                {saving !== "saved" && <button type="button" className="btn btn-quiet btn-compact" onClick={() => download(project.name, steps.current.present.project)}><Icon name="download" />Download Your Version</button>}
+              </p>
+            </Alert>
+          )}
           {Part && <Part key={page} project={project} set={update} issues={known} go={go} texts={texts} setTexts={setTexts} index={item?.index} />}
           {/* Try It under the code of the problem (owner decision 55). It keeps its text while the user moves between these three pages, and is never stored. */}
           {(panelKey === "functions" || panelKey === "objective" || panelKey === "constraints") && <TryIt project={project} help={help} runs={all} runLabel={runLabel} />}
@@ -1076,7 +1126,11 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
           {page.startsWith("comparison.") && (comparisonShown ? (
             <ComparisonPage
               stored={comparisonShown} project={project} help={help} onShare={() => go("share")}
-              onDelete={() => void deleteComparison(comparisonShown.key).then(() => (setComparisons((all) => all.filter((c) => c !== comparisonShown)), go("comparisons")))}
+              onDelete={() => void deleteComparison(comparisonShown.key).then((stored) => {
+                setComparisons((all) => all.filter((c) => c !== comparisonShown));
+                go("comparisons");
+                deleted(`Experiment ${comparisonShown.number}`, () => restoreComparison(stored).then(() => loadComparisons(record.id)).then(setComparisons));
+              }, (error) => setNotice({ text: `Experiment ${comparisonShown.number} could not be deleted. ${messageOf(error)}` }))}
             />
           ) : <p className="empty">This experiment is not kept in this browser.</p>)}
           {page === "share" && (
@@ -1147,7 +1201,10 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
                 previous={runShown.experiment === DETACHED ? undefined : all!.slice(all!.indexOf(runShown) + 1).find((r) => r.experiment === runShown.experiment)}
                 // again with the same algorithm and settings only: a solver that changed since would run something else
                 onRerun={running || !solver || solverChanges(runShown, solver).length > 0 ? undefined : () => (setSaid(""), rerun(solver))}
-                onDeleted={() => void refreshRuns().then(() => go(solver ? EXPERIMENT + solver.id : "runs"))}
+                onDeleted={(stored) => void refreshRuns().then(() => {
+                  go(solver ? EXPERIMENT + solver.id : "runs");
+                  deleted(runLabel(runShown, true), () => restoreRun(stored).then(refreshRuns));
+                })}
                 onPinned={() => void refreshRuns()}
                 onCandidate={(solution) => (setTexts(candidateTexts(solution)), setOutcome(undefined), go("candidate"))}
                 downloads={(stored) => <ResultDownloads help={help} stored={stored} name={nameOfRun(stored)} comparison={newest} onMore={() => (solver && setShared(solver.id), go("share"))} />}

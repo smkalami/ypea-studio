@@ -7,6 +7,7 @@ import { FORMAT, FORMAT_VERSION, type Project, type RunSetup } from "../../engin
 import { testCandidate } from "../../engine/run.ts";
 import type { VariableSpec } from "../../engine/variables.ts";
 import { SOLVER_SHORT } from "./names.ts";
+import { isObject } from "./util.ts";
 
 /** The solver setup that stands in where a stored project has none. A blank project and a new experiment start from the suggestion (suggest.ts). */
 export const DEFAULT_SETUP: RunSetup = { method: "pso", settings: {}, budget: 20000, seed: 1 };
@@ -22,7 +23,6 @@ export function blankProject(): Project {
   };
 }
 
-const isObject = (v: unknown): v is Record<string, any> => typeof v === "object" && v !== null && !Array.isArray(v);
 const objects = (v: unknown): Record<string, any>[] => (Array.isArray(v) ? v.filter(isObject) : []);
 
 /**
@@ -151,6 +151,18 @@ export function definitionOf(project: Project): string {
     return Object.fromEntries(entries.filter(([, v]) => v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0)));
   };
   return JSON.stringify(sorted({ ...rest, run: setupOf(run ?? DEFAULT_SETUP) }));
+}
+
+// Each text once per project object: a page asks for it on every redraw, also 20 times a second during a run.
+const problems = new WeakMap<Project, string>();
+/**
+ * The definition of the problem alone, without the setup of a run, so that runs of different setups can be compared.
+ * A project is never changed in place (an edit makes a new object), so the text of an object stays true.
+ */
+export function problemOf(project: Project): string {
+  let text = problems.get(project);
+  if (text === undefined) problems.set(project, (text = definitionOf({ ...project, run: undefined } as unknown as Project)));
+  return text;
 }
 
 // Solvers and the kinds of variables they suit.

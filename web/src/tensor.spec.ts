@@ -131,3 +131,30 @@ test("a tensor in the project: checked, located, kept by the repair, and renamed
   const named = { ...project, data: [cube(), { name: "shape", kind: "vector", values: [1, 2] }], objective: { ...project.objective, source: "c.shape[1] + shape[1] + first(task)" } };
   assert.equal(renameUses(named as never, "shape", "size", "data").objective!.source, "c.shape[1] + size[1] + first(task)");
 });
+
+test("a variable of three axes: checked, located at its shape, and its baseline read as nested lists", () => {
+  const project = {
+    format: "ypea-studio-project", version: 1, name: "Plan",
+    data: [cube()],
+    variables: [{ name: "x", type: "real", shape: [2, 3, 4], lb: 0, ub: 5 }],
+    functions: "def part(m, i):\n    return ops.sum(m * c[i])\n",
+    objective: { sense: "min", source: "part(x[0], 0) + part(x[1], 1) + x[1, 2, 3]" },
+    baseline: { label: "Now", solution: { x: [[[1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 1, 1]], [[2, 2, 2, 2], [2, 2, 2, 2], [2, 2, 2, 2]]] } },
+    run: { method: "random", settings: {}, budget: 20, seed: 1 },
+  };
+  assert.deepEqual(checkProject(project), []);
+  for (const shape of [[2, 0, 4], [2, 3, 4, 1, 1, 1, 1, 1, 1]]) {
+    const broken = { ...project, variables: [{ ...project.variables[0], shape }] };
+    const [issue] = checkProject(broken);
+    assert.match(issue.message, /variable "x": "shape" must be a list of 0 to 8 whole numbers/);
+    assert.equal(issue.where, "variable.0.shape");
+  }
+  const huge = { ...project, variables: [{ ...project.variables[0], shape: [100, 100, 100] }] };
+  assert.match(checkProject(huge)[0].message, /it is too large \(the limit is 100000 values\)/);
+  // a baseline of the earlier shape no longer fits, and says what it needs
+  const stale = { ...project, variables: [{ ...project.variables[0], shape: [2, 4, 3] }] };
+  assert.match(checkProject(stale).find((i) => i.where === "baseline")!.message, /must be 2 by 4 by 3 numbers/);
+  // the whole variable is never an argument of a function: the check says to take a part
+  const whole = { ...project, functions: "def all(m):\n    return m[0, 0, 0]\n", objective: { sense: "min", source: "all(x)" } };
+  assert.match(checkProject(whole)[0].message, /Take a part of it with positions first/);
+});

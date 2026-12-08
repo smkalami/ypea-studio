@@ -23,7 +23,7 @@ import { experimentsOf, projectFor, withExperiment, withoutExperiment } from "./
 import { handleHelp, handleRun, runJobs, type RunMessage, type RunRequest, type WorkerLike } from "./protocol.ts";
 import { comparisonSvg, fileName } from "./share.ts";
 import {
-  deleteComparison, deleteProject, loadComparison, loadComparisons, loadResults, projectWithResults, readProjectFile, RESULT_VERSION, saveComparison, saveProject, saveResult, type StoredResult,
+  deleteComparison, deleteProject, loadComparison, loadComparisons, loadResults, projectWithResults, readProjectFile, restoreComparison, RESULT_VERSION, saveComparison, saveProject, saveResult, type StoredResult,
 } from "./storage.ts";
 
 // a small knapsack with two experiments, so that the runs are quick
@@ -120,6 +120,27 @@ test("an error in one run ends every worker, and stopping tells nothing more", a
   stop();
   await new Promise((resolve) => setTimeout(resolve, 30));
   assert.deepEqual([results, quiet.ended], [[], 2]);
+});
+
+test("a deleted comparison comes back with Undo as it was, and its number is never given again", async () => {
+  const stored = await compare(2, () => 0);
+  const { id } = await saveProject(project);
+  await saveComparison({ ...stored, projectId: id });
+  const second = await saveComparison({ ...stored, projectId: id });
+  const before = await loadComparisons(id);
+  // the newest goes: the next one still takes number 3, not 2 (L4)
+  const record = await deleteComparison(second.key);
+  assert.equal((await saveComparison({ ...stored, projectId: id })).number, 3);
+  // Undo puts it back under its own number, with the same content (decision 72)
+  await restoreComparison(record);
+  const after = await loadComparisons(id);
+  assert.deepEqual(after.map((c) => c.number), [1, 2, 3]);
+  assert.deepEqual(after.slice(0, 2), before);
+  await deleteProject(id);
+  // the highest number goes with the project
+  const again = await saveProject(project);
+  assert.equal((await saveComparison({ ...stored, projectId: again.id })).number, 1);
+  await deleteProject(again.id);
 });
 
 test("a stored comparison goes with its project, and one from another build reads as none", async () => {

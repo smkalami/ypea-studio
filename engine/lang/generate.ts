@@ -12,6 +12,7 @@
 // generator therefore tracks, for every value, which of six kinds it can be. At run time all of
 // them are plain float64 numbers, and a truth value is 1 or 0.
 
+import { npSum } from "../numpy.ts";
 import { OPS } from "./check.ts";
 import { LanguageError, type Expr, type FuncDef, type Stmt } from "./parse.ts";
 
@@ -41,10 +42,35 @@ export interface Ty {
   /** True for a range(...) value, which Python lets you use in fewer places than a list. */
   range?: boolean;
   /**
+   * A single whole number: a bound on its size known when the project is translated, so that + - * need no check against
+   * 2^53. Written numbers, lengths, sizes, and the name of a counting loop have one. A name given a value by the code has none.
+   */
+  mag?: number;
+  /**
+   * The name of a counting loop whose range proves it a position from 0: below `n`, or below the length of the list or table
+   * held in `len` (its name in the generated code, which the loop's body never gives a new value). Lost on assignment.
+   */
+  fact?: { n?: number; len?: string };
+  /**
    * True for a list or table that the code itself made, so that it shares no memory with a
    * variable, with data or with an argument. Only such a value can be changed (a[i] = v).
    */
   own?: boolean;
+}
+
+/** Whether a statement of `body`, at any depth, gives `name` a new value: an assignment to it, or a loop that it names. */
+function assigns(body: Stmt[], name: string): boolean {
+  return body.some((s) => (s.k === "assign" && s.targets!.some((t) => t.k === "name" && t.id === name)) || (s.k === "for" && s.name === name) ||
+    [...(s.branches ?? []).map((b) => b.body), s.orelse ?? [], s.body ?? []].some((inner) => assigns(inner, name)));
+}
+
+const sameFact = (a: Ty["fact"], b: Ty["fact"]) => a?.n === b?.n && a?.len === b?.len;
+
+/** A whole number written in the text, with its sign: `3` or `-3`. Undefined for anything else. */
+function written(e: Expr): number | undefined {
+  if (e.k === "num" && e.int) return e.v;
+  if (e.k === "un" && e.op === "-" && e.a!.k === "num" && e.a!.int) return -e.a!.v!;
+  return undefined;
 }
 
 /** A value while code is generated. A list or table may be "lazy": not computed yet, only described element by element. */
@@ -53,7 +79,7 @@ interface Val extends Ty {
   js: string;
   /** Name of the flat array of elements, or "" when lazy. */
   flat: string;
-  /** Number of elements, rows and columns, as names. */
+  /** Number of elements, rows and columns, as names or as written numbers. */
   n: string;
   rows: string;
   cols: string;
@@ -61,6 +87,11 @@ interface Val extends Ty {
   at: (i: string, body: string[]) => string;
   /** A tensor: the size of each axis, known when the project is translated. */
   dims?: number[];
+  /**
+   * A part of a tensor that is not made yet: element i is base[off + i]. solid() and flatten() make it a list or table that
+   * shares the tensor's memory, as in NumPy, and element by element it is read in place, with nothing made.
+   */
+  view?: { base: string; off: string };
 }
 
 type Slot = (Ty & { js: string }) | { conflict: true };
@@ -95,6 +126,10 @@ const MAX_WORK = 200_000;
 const MAX_VARIANTS = 300;
 /** A `while` loop that makes more rounds than this stops with an error (spec/language.md, section 8). */
 const MAX_ROUNDS = 10_000_000;
+/** Whole numbers below this size are exact in float64 (2^53 - 1). */
+const MAX_WHOLE = Number.MAX_SAFE_INTEGER;
+/** A bound on every length: the engine's lists, data and variables are far shorter. */
+const MAX_LEN = 2 ** 32;
 const RANKS = ["a single number", "a list", "a table", "the groups of a partition", "the named results of details", "a tensor"];
 const TENSOR = "A tensor can only be used with positions, one for each axis as in c[i, j, k], or fewer to take a table or a list as in c[i] and c[i, j], " +
   "and in len(c), c.shape[k], ops.sum, ops.mean, ops.prod, ops.min and ops.max. Take a part of it with positions first.";
@@ -165,11 +200,17 @@ export class Generator {
   private cx!: Context;
   /** The one call of `details` that may be generated: the one Studio makes. */
   private detailsCall?: Expr;
-  /** The names of the results of `details`, and whether each is a number (0) or a list (1). The same at every return. */
+  /** The names of the results of `details`, and whether each is a number (0), a list (1) or a pair (6). The same at every return. */
   details?: { keys: string[]; ranks: number[] };
 
-  constructor(inputs: ReadonlyMap<string, Input>, defs: FuncDef[], functionsField: string, optimize: boolean) {
+  /** The values of the data, bound as D[k], to which a reduction of whole data computed once is added (optimized only). */
+  private readonly bound: unknown[];
+  /** The reductions of whole data already computed: "sum 3" for ops.sum(d3), and the name that holds it. */
+  private readonly once = new Map<string, string>();
+
+  constructor(inputs: ReadonlyMap<string, Input>, defs: FuncDef[], functionsField: string, optimize: boolean, bound: unknown[] = []) {
     this.inputs = inputs;
+    this.bound = bound;
     this.defs = new Map(defs.map((def) => [def.name, def]));
     this.functionsField = functionsField;
     this.optimize = optimize;
@@ -217,13 +258,13 @@ export class Generator {
     return /^(?:[a-z]\d+|\d+)$/.test(js) ? js : this.copy(js);
   }
 
-  private scalar(js: string, d: number): Val {
-    return { r: 0, d, js, flat: "", n: "", rows: "", cols: "", at: () => js };
+  private scalar(js: string, d: number, mag?: number, fact?: Ty["fact"]): Val {
+    return { r: 0, d, mag, fact, js, flat: "", n: "", rows: "", cols: "", at: () => js };
   }
 
-  /** A list held in a typed array. */
-  private list(js: string, d: number, range = false, own = false): Val {
-    const a = this.bind(js), n = this.copy(`${a}.length`);
+  /** A list held in a typed array. Its length is `size` when it is known as a written number (data). */
+  private list(js: string, d: number, range = false, own = false, size?: number): Val {
+    const a = this.bind(js), n = size === undefined ? this.copy(`${a}.length`) : num(size);
     return { r: 1, d: toNp(d), range, own, js: a, flat: a, n, rows: "", cols: "", at: (i) => `${a}[${i}]` };
   }
 
@@ -232,9 +273,11 @@ export class Generator {
     return this.list(js, d, false, true);
   }
 
-  /** A table held in a Table object. */
-  private table(js: string, d: number, own = false): Val {
-    const a = this.bind(js), flat = this.copy(`${a}.d`), rows = this.copy(`${a}.r`), cols = this.copy(`${a}.c`);
+  /** A table held in a Table object. Its sizes are `shape` when they are known as written numbers (data). */
+  private table(js: string, d: number, own = false, shape?: number[]): Val {
+    const a = this.bind(js), flat = this.copy(`${a}.d`);
+    if (shape) return { r: 2, d: toNp(d), own, js: a, flat, n: num(shape[0] * shape[1]), rows: num(shape[0]), cols: num(shape[1]), at: (i) => `${flat}[${i}]` };
+    const rows = this.copy(`${a}.r`), cols = this.copy(`${a}.c`);
     return { r: 2, d: toNp(d), own, js: a, flat, n: this.copy(`${rows} * ${cols}`), rows, cols, at: (i) => `${flat}[${i}]` };
   }
 
@@ -243,12 +286,13 @@ export class Generator {
   }
 
   private value(js: string, ty: Ty): Val {
-    return ty.r === 0 ? this.scalar(js, ty.d) : ty.r === 1 ? this.list(js, ty.d, ty.range, ty.own) : ty.r === 2 ? this.table(js, ty.d, ty.own) : this.groups(js);
+    return ty.r === 0 ? this.scalar(js, ty.d, ty.mag, ty.fact) : ty.r === 1 ? this.list(js, ty.d, ty.range, ty.own) : ty.r === 2 ? this.table(js, ty.d, ty.own) : this.groups(js);
   }
 
   /** Computes the elements of a list or table into a flat array. A scratch buffer is only for a value that is used up at once. */
   private flatten(v: Val, scratch: boolean): string {
     if (v.flat) return v.flat;
+    if (v.view) return this.copy(`r_sub(${v.view.base}, ${v.view.off}, ${v.view.off} + ${v.n})`);
     const out = this.t(), i = this.t(), L = this.cx.lines;
     if (scratch && this.optimize) {
       const s = `s${this.scratch++}`;
@@ -265,8 +309,20 @@ export class Generator {
   /** A value that can be stored, passed on or returned: computed, and in memory of its own. */
   private solid(v: Val): Val {
     if (v.r === 0 || v.r === 3 || v.js) return v;
+    // a part of a tensor shares its memory, as in NumPy, so it is never own
+    if (v.view) return v.r === 1 ? this.list(this.flatten(v, false), v.d, false, false, +v.n) : this.table(`r_tab(${this.flatten(v, false)}, ${v.rows}, ${v.cols})`, v.d, false, [+v.rows, +v.cols]);
     const flat = this.flatten(v, false);
     return v.r === 1 ? this.list(flat, v.d, v.range, true) : this.table(`r_tab(${flat}, ${v.rows}, ${v.cols})`, v.d, true);
+  }
+
+  /**
+   * Whether the range of a counting loop proves the single position `i` inside an axis of `size` elements (optimized only):
+   * its stop is at most a size written as a number, or it is the length of the very list or table `js` being read.
+   */
+  private proven(i: Val, size: string, js = ""): boolean {
+    const f = i.fact;
+    if (!this.optimize || !f || i.r !== 0) return false;
+    return (f.n !== undefined && /^[0-9]+$/.test(size) && f.n <= +size) || (f.len !== undefined && f.len === js);
   }
 
   /** Statements that turn the position `value` into a checked position from 0 to n - 1. Returns its name. */
@@ -344,7 +400,7 @@ export class Generator {
     if (++this.work > MAX_WORK) this.fail("The functions and expressions are too complex to translate. Please simplify them.", e);
     switch (e.k) {
       case "num":
-        return this.scalar(num(e.v!), e.int ? PI : PF);
+        return this.scalar(num(e.v!), e.int ? PI : PF, e.int ? e.v! : undefined);
       case "bool":
         return this.scalar(e.v ? "1" : "0", PB);
       case "name":
@@ -360,7 +416,8 @@ export class Generator {
           if (bit === NB) this.fail(`Python cannot apply ${e.op} to a truth value that comes from data or variables. Turn it into a number first, for example (a > 1) * 1.`, e);
           d |= bit === PB ? PI : bit;
         }
-        return this.map([a], d, e, ([x]) => (e.op === "+" ? x : d & FLOATS ? `(-${x})` : `(0 - ${x})`));
+        const out = this.map([a], d, e, ([x]) => (e.op === "+" ? x : d & FLOATS ? `(-${x})` : `(0 - ${x})`));
+        return a.r === 0 ? { ...out, mag: a.mag } : out;
       }
       case "bin":
         return this.binary(e.op!, this.ev(e.a!), this.ev(e.b!), e, e.b!.k === "num" ? e.b!.v! : -1);
@@ -404,10 +461,15 @@ export class Generator {
     }
     const input = this.inputs.get(e.id!);
     if (!input) return this.fail(`The name "${e.id}" is not known.`, e);
-    if (input.data && input.ty.r === 5) {
-      const js = `d${input.index}`;
+    if (input.ty.r === 5) {
+      // a tensor of data or a variable with 3 or more axes: one flat array, read only through the forms that `ev` lets it into
+      if (!input.data) this.cx.used.add(input.index);
+      const js = `${input.data ? "d" : "v"}${input.index}`;
       return { r: 5, d: toNp(input.ty.d), js, flat: js, n: num(input.shape.reduce((a, b) => a * b, 1)), rows: "", cols: "", at: (i) => `${js}[${i}]`, dims: input.shape };
     }
+    // the sizes of data never change, so they are written into the code as numbers (optimized only)
+    if (input.data && this.optimize && input.ty.r === 1) return this.list(`d${input.index}`, input.ty.d, false, false, input.shape[0]);
+    if (input.data && this.optimize && input.ty.r === 2) return this.table(`d${input.index}`, input.ty.d, false, input.shape);
     if (input.data) return this.value(`d${input.index}`, input.ty);
     this.cx.used.add(input.index);
     return this.value(`v${input.index}`, input.ty);
@@ -421,16 +483,20 @@ export class Generator {
     const { sem } = kinds;
     // a whole number to a written power of at least 0 stays a whole number
     if (op === "**" && sem === "pyint" && literal >= 0 && Number.isInteger(literal)) d = PI;
-    const site = op === "**" && sem === "npint" ? this.site(at) : "";
-    return this.map([a, b], d, at, ([x, y], body) => {
+    // whole numbers from + - * and ** stop at 2^53, where float64 would drop digits (r_wh, spec section 2), unless their sizes prove them smaller
+    const known = a.mag !== undefined && b.mag !== undefined;
+    const mag = !known ? undefined : op === "+" || op === "-" ? a.mag! + b.mag! : op === "*" ? a.mag! * b.mag! : op === "//" ? a.mag : op === "%" ? b.mag : undefined;
+    const whole = (sem === "pyint" || sem === "npint") && d !== NB && (op === "**" || ((op === "+" || op === "-" || op === "*") && !(mag! <= MAX_WHOLE)));
+    const site = whole ? this.site(at) : "";
+    const out = this.map([a, b], d, at, ([x, y], body) => {
       switch (op) {
         case "+":
-          return sem === "or" ? `(${x} | ${y})` : `(${x} + ${y})`;
+          return sem === "or" ? `(${x} | ${y})` : whole ? `r_wh(${x} + ${y}, ${site})` : `(${x} + ${y})`;
         case "-":
-          return `(${x} - ${y})`;
+          return whole ? `r_wh(${x} - ${y}, ${site})` : `(${x} - ${y})`;
         case "*":
-          // whole numbers have no negative zero
-          return sem === "float" || d === NB ? `(${x} * ${y})` : `(${x} * ${y} + 0)`;
+          // whole numbers have no negative zero, and r_wh removes it too
+          return whole ? `r_wh(${x} * ${y}, ${site})` : sem === "float" || d === NB ? `(${x} * ${y})` : `(${x} * ${y} + 0)`;
         case "/":
           return `(${x} / ${y})`;
         case "//":
@@ -439,7 +505,7 @@ export class Generator {
           return `r_${sem === "float" ? "fmod" : sem === "npint" ? "imod" : "pmod"}(${x}, ${y})`;
         default: {
           if (sem === "npint") return `r_ipow(${x}, ${y}, ${site})`;
-          if (sem === "pyint") return `r_ppow(${x}, ${y})`;
+          if (sem === "pyint") return `r_ppow(${x}, ${y}, ${site})`;
           if (literal !== 2) return `r_pow(${x}, ${y})`;
           const base = this.t();
           body.push(`const ${base} = ${x};`);
@@ -447,6 +513,7 @@ export class Generator {
         }
       }
     });
+    return out.r === 0 && sem !== "float" && sem !== "or" ? { ...out, mag } : out;
   }
 
   private compare(e: Expr): Val {
@@ -500,7 +567,7 @@ export class Generator {
         return this.list(`r_sl(${a.js}, ${end(s.a, "0")}, ${end(s.b, "(1 / 0)")}, ${site})`, a.d, false, a.own);
       }
       const i = this.whole(this.noRangeOk(this.ev(s)), s);
-      if (i.r === 0) return this.scalar(`${a.js}[r_ix(${i.js}, ${a.n}, ${site})]`, a.d);
+      if (i.r === 0) return this.scalar(`${a.js}[${this.proven(i, a.n, a.js) ? i.js : `r_ix(${i.js}, ${a.n}, ${site})`}]`, a.d);
       const out: Val = {
         r: 1, d: a.d, js: "", flat: "", n: i.n, rows: "", cols: "",
         at: (k, body) => `${a.js}[${this.position(i.at(k, body), a.n, site, body)}]`,
@@ -516,7 +583,8 @@ export class Generator {
     }
     const i = this.whole(this.noRangeOk(this.ev(subs[0])), subs[0]), j = this.whole(this.noRangeOk(this.ev(subs[1])), subs[1]);
     if (i.r === 0 && j.r === 0) {
-      return this.scalar(`${t.flat}[r_ix(${i.js}, ${t.rows}, ${site}) * ${t.cols} + r_ix(${j.js}, ${t.cols}, ${site})]`, t.d);
+      const r = this.proven(i, t.rows, t.js) ? i.js : `r_ix(${i.js}, ${t.rows}, ${site})`, c = this.proven(j, t.cols) ? j.js : `r_ix(${j.js}, ${t.cols}, ${site})`;
+      return this.scalar(`${t.flat}[${r} * ${t.cols} + ${c}]`, t.d);
     }
     // paired positions: element k is t[rows[k], cols[k]], and one of the two may be a single number
     const fixed = (v: Val, n: string) => (v.r === 0 ? this.copy(`r_ix(${v.js}, ${n}, ${site})`) : "");
@@ -546,10 +614,16 @@ export class Generator {
       const i = this.whole(this.ev(s), s);
       if (i.r !== 0) this.fail("A tensor takes single positions, one for each axis. Lists of positions are not supported.", s);
       const stride = dims.slice(k + 1).reduce((a, b) => a * b, 1);
-      return `r_ix(${i.js}, ${num(dims[k])}, ${site}) * ${num(stride)}`;
+      return `${this.proven(i, num(dims[k]), k === 0 ? v.js : "") ? i.js : `r_ix(${i.js}, ${num(dims[k])}, ${site})`} * ${num(stride)}`;
     });
     const at = this.copy(terms.join(" + ")), size = rest.reduce((a, b) => a * b, 1);
     if (rest.length === 0) return this.scalar(`${v.flat}[${at}]`, v.d);
+    if (this.optimize) {
+      // a view: nothing is made until a form needs a list or table of its own
+      const base = v.flat;
+      return { r: rest.length, d: v.d, js: "", flat: "", n: num(size), rows: rest.length === 2 ? num(rest[0]) : "", cols: rest.length === 2 ? num(rest[1]) : "",
+        at: (i) => `${base}[${at} + ${i}]`, view: { base, off: at } };
+    }
     const part = `r_sub(${v.flat}, ${at}, ${at} + ${num(size)})`;
     return rest.length === 1 ? this.list(part, v.d) : this.table(`r_tab(${part}, ${num(rest[0])}, ${num(rest[1])})`, v.d);
   }
@@ -561,7 +635,7 @@ export class Generator {
     const n = input.shape.length, k = e.v!;
     if (n === 0) this.fail(`"${id}" is a single number, which has no axes. Python would refuse .shape[${k}] on it.`, e);
     if (k < -n || k >= n) this.fail(`"${id}" has ${n === 1 ? "one axis" : `${n} axes`}, so the position after .shape goes from 0 to ${n - 1} (or from -${n} to -1).`, e);
-    return this.scalar(num(input.shape[k < 0 ? k + n : k]), PI);
+    return this.scalar(num(input.shape[k < 0 ? k + n : k]), PI, input.shape[k < 0 ? k + n : k]);
   }
 
   /** Positions may be a range: nothing to check, the name only marks the place. */
@@ -584,7 +658,9 @@ export class Generator {
         if (v.r === 2) return this.fresh(`r_sum0(${this.solid(v).js})`, counted(v.d));
         const total = this.t(), i = this.t(), body: string[] = [];
         const element = v.at(i, body);
-        L.push(`let ${total} = 0;`, `for (let ${i} = 0; ${i} < ${v.n}; ${i}++) {`, ...body, `${total} += ${element};`, "}");
+        // whole numbers are checked after every step: a sum that stays below 2^53 is then exact (r_wh)
+        const add = v.range || !(v.d & FLOATS) ? `${total} = r_wh(${total} + ${element}, ${this.site(e)});` : `${total} += ${element};`;
+        L.push(`let ${total} = 0;`, `for (let ${i} = 0; ${i} < ${v.n}; ${i}++) {`, ...body, add, "}");
         return this.scalar(total, v.range ? PI : PI | counted(v.d));
       }
       case "min":
@@ -607,9 +683,9 @@ export class Generator {
         return this.map([v], v.d & PB ? (v.d & ~PB) | PI : v.d, e, ([x]) => `r_abs(${x})`);
       case "len": {
         if (v.r === 0) this.fail("len needs a list, a table or groups, but this is a single number.", e);
-        if (v.r === 5) return this.scalar(num(v.dims![0]), PI);
+        if (v.r === 5) return this.scalar(num(v.dims![0]), PI, v.dims![0]);
         const s = this.solid(v);
-        return this.scalar(s.r === 1 ? s.n : s.r === 2 ? s.rows : `${s.js}.length`, PI);
+        return this.scalar(s.r === 1 ? s.n : s.r === 2 ? s.rows : `${s.js}.length`, PI, MAX_LEN);
       }
       default: {
         // range as a value
@@ -664,18 +740,41 @@ export class Generator {
         if (e.axis) {
           if (v.r !== 2) this.fail(v.r === 5 ? "axis= only works on a table. Take a table of the tensor first, as in c[i]." : "axis= only works on a table.", e.axis);
           const needsSite = id === "min" || id === "max";
-          return fix(this.fresh(`r_${id}${num(e.axis.v!)}(${this.solid(v).js}${needsSite ? `, ${site}` : ""})`, d));
+          // the built-in sum adds a table's rows in index order (r_sum0), and np.sum adds a single column in pairs
+          const fn = id === "sum" && e.axis.v === 0 ? "npsum0" : `${id}${num(e.axis.v!)}`;
+          return fix(this.fresh(`r_${fn}(${this.solid(v).js}${needsSite ? `, ${site}` : ""})`, d));
+        }
+        // a reduction of whole data is computed once, when the project is translated, and bound as D[k] (optimized only)
+        const arg = e.xs![0], input = arg.k === "name" && !this.cx.env.has(arg.id!) ? this.inputs.get(arg.id!) : undefined;
+        if (this.optimize && input?.data && v.n !== "0" && d & FLOATS && (id === "sum" || id === "mean" || id === "prod")) {
+          const key = `${id} ${input.index}`;
+          if (!this.once.has(key)) {
+            const held = this.bound[input.index] as Float64Array | { d: Float64Array }, values = held instanceof Float64Array ? held : held.d;
+            let value = 1;
+            // the same operations, in the same order, as the code below would run
+            if (id === "prod") for (let i = 0; i < values.length; i++) value *= values[i];
+            else value = id === "sum" ? npSum(values) + 0 : (npSum(values) + 0) / values.length;
+            this.bound.push(value);
+            this.once.set(key, `d${this.bound.length - 1}`);
+          }
+          return this.scalar(this.once.get(key)!, d);
+        }
+        // a part of a tensor is added where it lies, with nothing made
+        if (v.view && d & FLOATS && (id === "sum" || id === "mean")) {
+          const total = `(r_npSum(${v.view.base}, ${v.view.off}, ${v.view.off} + ${v.n}) + 0)`;
+          return this.scalar(id === "sum" ? total : `(${total} / ${v.n})`, d);
         }
         if (id === "prod") {
           const total = this.t(), i = this.t(), body: string[] = [];
           const element = v.at(i, body);
           L.push(`let ${total} = 1;`, `for (let ${i} = 0; ${i} < ${v.n}; ${i}++) {`, ...body, `${total} *= ${element};`, "}");
-          return fix(this.scalar(total, d));
+          // a product of whole numbers never shrinks in size unless it becomes 0, so checking the answer is enough
+          return this.scalar(d & FLOATS ? total : `r_wh(${total}, ${site})`, d);
         }
         const flat = this.flatten(v, true);
         if (id === "min" || id === "max") return this.scalar(`r_np${id}(${flat}, ${v.n}, ${site})`, d);
         // np.sum adds in pairs and starts from 0, which turns a sum of negative zeros into +0
-        const total = `(r_npSum(${flat}, 0, ${v.n}) + 0)`;
+        const total = id === "sum" && !(d & FLOATS) ? `r_wsum(${flat}, ${v.n}, ${site})` : `(r_npSum(${flat}, 0, ${v.n}) + 0)`;
         return this.scalar(id === "sum" ? total : `(${total} / ${v.n})`, d);
       }
       case "argmin":
@@ -832,15 +931,26 @@ export class Generator {
     const L = this.cx.lines, at = s as unknown as Expr;
     if (s.k === "return" && s.e!.k === "dict") {
       // only details returns one (the parser sees to it): an array of the values, and the names apart, as data
-      const values = s.e!.xs!.map((x) => {
+      const result = (x: Expr) => {
         const v = this.solid(this.ev(x));
         if (v.r > 1 || v.range) this.fail(`A result of details must be a single number or a list of numbers, but this is ${v.range ? "a range" : RANKS[v.r]}.`, x);
         if (v.d & BOOLS) this.fail("A result of details must be a number, but this is (or may be) a truth value, which Python would print as True or False. Turn it into a number first, for example (a > 1) * 1.", x);
         return v;
+      };
+      // a pair (t, y) is two lists of one length, written as one JavaScript array of the two; its rank is 6
+      const values = s.e!.xs!.map((x) => {
+        if (x.k !== "pair") return result(x);
+        const [t, y] = x.xs!.map((part) => {
+          const v = result(part);
+          if (v.r !== 1) this.fail("Each part of a pair (t, y) must be a list of numbers, but this is a single number.", part);
+          return v;
+        });
+        L.push(`if (${t.n} !== ${y.n}) r_fail(2, ${this.site(x)});`);
+        return { r: 6, js: `[${t.js}, ${y.js}]` };
       });
       const shape = { keys: s.e!.keys!, ranks: values.map((v) => v.r) }, known = this.details;
       if (known && (known.keys.join("\n") !== shape.keys.join("\n") || known.ranks.join() !== shape.ranks.join())) {
-        this.fail("Every return of details must give the same names, in the same order, each with the same kind of value (a number or a list).", at);
+        this.fail("Every return of details must give the same names, in the same order, each with the same kind of value (a number, a list or a pair).", at);
       }
       this.details = shape;
       this.cx.ret = { r: 4, d: 0 };
@@ -913,15 +1023,27 @@ export class Generator {
    * value of a round, what kind it is, and the most rounds there can be (a name, or "" for a
    * counting loop). With `counted`, range(...) becomes a list, so that the number is known.
    */
-  private iterate(it: Expr, counted: boolean): { head: string; element: string; ty: Ty; n: string } {
+  private iterate(it: Expr, counted: boolean, body: Stmt[] = []): { head: string; element: string; ty: Ty; n: string } {
     const k = this.t();
     if (!counted && it.k === "call" && it.a!.k === "name" && it.a!.id === "range") {
       // a counting loop: no list is made
       const site = this.site(it);
-      const xs = it.xs!.map((x) => this.single(this.whole(this.ev(x), x, "An argument of range"), x, "An argument of range").js);
+      const vs = it.xs!.map((x) => this.single(this.whole(this.ev(x), x, "An argument of range"), x, "An argument of range")), xs = vs.map((v) => v.js);
+      const args = it.xs!.length === 1 ? [undefined, it.xs![0], undefined] : [it.xs![0], it.xs![1], it.xs![2]];
       const [a, b, c] = xs.length === 1 ? ["0", xs[0], "1"] : [xs[0], xs[1], xs[2] ?? "1"];
-      const from = this.copy(`r_rng(${a}, ${site})`), to = this.copy(`r_rng(${b}, ${site})`), step = this.copy(`r_step(${c}, ${site})`);
-      return { head: `for (let ${k} = ${from}; ${step} > 0 ? ${k} < ${to} : ${k} > ${to}; ${k} += ${step}) {`, element: k, ty: { r: 0, d: PI }, n: "" };
+      // every value lies between the start and the stop
+      const [m0, m1] = vs.length === 1 ? [0, vs[0].mag] : [vs[0].mag, vs[1].mag];
+      const mag = m0 === undefined || m1 === undefined ? undefined : Math.max(m0, m1);
+      const step = args[2] ? written(args[2]) : 1;
+      if (!this.optimize || !step) {
+        const from = this.copy(`r_rng(${a}, ${site})`), to = this.copy(`r_rng(${b}, ${site})`), by = this.copy(`r_step(${c}, ${site})`);
+        return { head: `for (let ${k} = ${from}; ${by} > 0 ? ${k} < ${to} : ${k} > ${to}; ${k} += ${by}) {`, element: k, ty: { r: 0, d: PI, mag }, n: "" };
+      }
+      // a step written as a number other than 0: a plain header, and a written start or stop needs no check either
+      const bound = (x: Expr | undefined, js: string) => (x === undefined ? "0" : x.k === "num" ? js : this.copy(`r_rng(${js}, ${site})`));
+      const from = bound(args[0], a), to = bound(args[1], b);
+      const head = `for (let ${k} = ${from}; ${k} ${step > 0 ? "<" : ">"} ${to}; ${k} ${step > 0 ? "+" : "-"}= ${num(Math.abs(step))}) {`;
+      return { head, element: k, ty: { r: 0, d: PI, mag, fact: step > 0 ? this.fact(args[0], args[1]!, body) : undefined }, n: "" };
     }
     if (it.k === "comp") {
       // the values keep the kinds they have in Python's list
@@ -948,6 +1070,23 @@ export class Generator {
       ty: v.r === 1 ? { r: 0, d: v.range ? PI : v.d } : v.r === 2 ? { r: 1, d: v.d, own: v.own } : { r: 1, d: v.d },
       n,
     };
+  }
+
+  /**
+   * What a range with a step written as a positive number proves about its loop name: with a start written as 0 or more,
+   * it stays below a stop written as a number, or below the length of a name that the loop's body never gives a new value.
+   */
+  private fact(start: Expr | undefined, stop: Expr, body: Stmt[]): Ty["fact"] {
+    const from = start === undefined ? 0 : written(start);
+    if (from === undefined || from < 0) return undefined;
+    const n = written(stop);
+    if (n !== undefined) return { n };
+    if (stop.k !== "call" || stop.a!.k !== "name" || stop.a!.id !== "len" || stop.xs!.length !== 1 || stop.xs![0].k !== "name") return undefined;
+    const id = stop.xs![0].id!, slot = this.cx.env.get(id), input = this.inputs.get(id);
+    if (assigns(body, id)) return undefined;
+    if (slot) return "conflict" in slot ? undefined : { len: slot.js };
+    // the shape of a variable is trusted here as it is in r_tab and in the positions of a tensor: Studio's solutions have it, and value() checks it
+    return input && { len: `${input.data ? "d" : "v"}${input.index}`, n: input.shape[0] };
   }
 
   /**
@@ -985,9 +1124,11 @@ export class Generator {
     if (id === "sum") {
       let kinds = 0;
       L.push(`let ${result} = 0;`);
+      const site = this.site(e);
       this.comprehend(comp, false, (v) => {
         kinds = v.d;
-        L.push(`${result} += ${v.js};`);
+        // whole numbers are checked after every step (r_wh)
+        L.push(v.d & FLOATS ? `${result} += ${v.js};` : `${result} = r_wh(${result} + ${v.js}, ${site});`);
       });
       // Since Python 3.12, sum adds plain decimal numbers with a correction for lost digits, and
       // drops it when a NumPy value comes. So the answer depends on the version of Python.
@@ -1018,7 +1159,7 @@ export class Generator {
 
   private loop(s: Stmt): boolean {
     const L = this.cx.lines, at = s as unknown as Expr, outer = this.cx.loop;
-    const it = s.k === "for" ? this.iterate(s.e!, false) : null;
+    const it = s.k === "for" ? this.iterate(s.e!, false, s.body!) : null;
     let slot = "", rounds = "", site = "";
     if (it) {
       if (!this.cx.locals.has(s.name!)) this.cx.locals.set(s.name!, this.cx.locals.size);
@@ -1051,7 +1192,7 @@ export class Generator {
       const next = [...(left ? [] : [this.cx.env]), ...loop.continues].reduce((a, b) => this.join(a, b), entry);
       const same = [...next].every(([name, a]) => {
         const b = entry.get(name)!;
-        return "conflict" in a ? "conflict" in b : !("conflict" in b) && a.r === b.r && a.d === b.d && !a.range === !b.range && !a.own === !b.own;
+        return "conflict" in a ? "conflict" in b : !("conflict" in b) && a.r === b.r && a.d === b.d && !a.range === !b.range && !a.own === !b.own && sameFact(a.fact, b.fact);
       });
       // the loop may run zero times, so afterwards only the names from before it are sure
       this.cx.env = loop.breaks.reduce((a, b) => this.join(a, b), next);
@@ -1068,7 +1209,8 @@ export class Generator {
       const y = b.get(name);
       if (!y) continue;
       if ("conflict" in x || "conflict" in y || x.r !== y.r) out.set(name, { conflict: true });
-      else out.set(name, { r: x.r, d: x.d | y.d, range: x.range && y.range, own: x.own && y.own, js: x.js });
+      // a range's proof about a loop name holds after both paths only when both have it
+      else out.set(name, { r: x.r, d: x.d | y.d, range: x.range && y.range, own: x.own && y.own, js: x.js, ...(sameFact(x.fact, y.fact) && x.fact ? { fact: x.fact } : {}) });
     }
     return out;
   }

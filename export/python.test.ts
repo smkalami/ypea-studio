@@ -349,6 +349,46 @@ const TENSOR = () => small({
   constraints: [{ name: "Both shifts of worker 0", left: "ops.sum(cost[0, task[0]])", op: "<=", right: "12", unit: "$" }],
 }, { method: "ga", settings: { pop_size: 20 }, budget: 600 });
 
+/**
+ * A production plan of 3 products, 4 periods and 2 sites, with a decision of three axes x[p, t, s] (decision 71). A
+ * function sees a variable only as an argument and a whole tensor is never one, so the objective passes the table
+ * x[p] of each product. Stock is carried from period to period at each site, and holding and shortage are charged.
+ */
+const PRODUCTION = () => small({
+  data: [
+    { name: "demand", kind: "tensor", unit: "units", shape: [3, 4, 2], values: Array.from({ length: 24 }, (_, k) => ((k * 5) % 7) * 3 + 4) },
+    { name: "cost", kind: "tensor", unit: "$/unit", shape: [3, 4, 2], values: Array.from({ length: 24 }, (_, k) => Number((((k * 3) % 5) * 0.75 + 2.5).toFixed(2))) },
+    { name: "hold", kind: "number", unit: "$/unit", value: 0.4 },
+    { name: "short", kind: "number", unit: "$/unit", value: 6.5 },
+  ],
+  functions: [
+    "def plan_cost(m, p):",
+    "    total = 0.0",
+    "    for s in range(demand.shape[2]):",
+    "        stock = 0.0",
+    "        for t in range(demand.shape[1]):",
+    "            made = m[t, s]",
+    "            stock = stock + made - demand[p, t, s]",
+    "            total += cost[p, t, s] * made",
+    "            if stock >= 0:",
+    "                total += hold * stock",
+    "            else:",
+    "                total += short * -stock",
+    "    return total",
+    "",
+  ].join("\n"),
+  variables: [{ name: "x", type: "real", shape: [3, 4, 2], lb: 0, ub: 30, unit: "units" }],
+  objective: { sense: "min", source: "ops.sum(ops.array([plan_cost(x[p], p) for p in range(len(x))]))", unit: "$" },
+  constraints: [{ name: "Site 1 makes at most 120 of product 0", left: "x[0, 0, 1] + x[0, 1, 1] + x[0, 2, 1] + x[0, 3, 1]", op: "<=", right: "120", unit: "units" }],
+}, { method: "pso", settings: { pop_size: 20 }, budget: 1000 });
+
+test("a variable of three axes is declared with its shape, and the objective reads it by its parts", () => {
+  const project = PRODUCTION(), script = exportPython(project, runProject(project));
+  assert.ok(script.includes(`ypea.Real("x", shape=(3, 4, 2), lb=0, ub=30),  # units`), script);
+  const bounds = small({ variables: [{ name: "n", type: "integer", shape: [2, 1, 2], lb: [0, 1, 2, 3], ub: 9 }], objective: { sense: "min", source: "ops.sum(n)" } });
+  assert.ok(exportPython(bounds, runProject(bounds)).includes(`ypea.Integer("n", shape=(2, 1, 2), lb=[[[0, 1]], [[2, 3]]], ub=9)`), "bounds of each element nest once for each axis");
+});
+
 test("a tensor is written as a NumPy array reshaped to its shape", () => {
   const project = TENSOR(), script = exportPython(project, runProject(project));
   const values = (project.data![0] as { values: number[] }).values.join(", ");
@@ -503,7 +543,8 @@ test("an expression with comments or several lines shares no line with the scrip
 // ---------------------------------------------------------------------------------------------
 // Tests that run the scripts in Python
 
-const PYTHON = [path("../.venv/Scripts/python.exe"), path("../.venv/bin/python")].find((p) => existsSync(p));
+// YPEA_PYTHON names another Python with the pinned ypea, for example one of the oldest version that ypea supports
+const PYTHON = process.env.YPEA_PYTHON || [path("../.venv/Scripts/python.exe"), path("../.venv/bin/python")].find((p) => existsSync(p));
 /** Why the Python tests cannot run here, or false. */
 const SKIP: string | false = (() => {
   if (!PYTHON) return "the project has no .venv folder with Python and ypea (export/README.md says how to create it)";
@@ -758,6 +799,14 @@ describe("in Python, with the pinned ypea", { concurrency: 8 }, () => {
 
   test("a vector and a number: the script repeats the app's run", { skip: SKIP }, async () => {
     const project = VECTOR_AND_NUMBER();
+    const result = runProject(project);
+    const { run, report } = await runScript(exportPython(project, result));
+    assertSameRun(run, result);
+    assertSameReport(report, project, result);
+  });
+
+  test("a variable of 3 axes in a production plan: the script repeats the app's run", { skip: SKIP }, async () => {
+    const project = PRODUCTION();
     const result = runProject(project);
     const { run, report } = await runScript(exportPython(project, result));
     assertSameRun(run, result);

@@ -5,7 +5,7 @@ import { Fragment, useId, useState, type ReactNode } from "react";
 import { type ConstructionOptions, heuristicOptions } from "../../engine/construction.ts";
 import { makeVariable } from "../../engine/variables.ts";
 import { type Method, METHODS, type ParamSpec, type Settings, type SettingValue, searchSpace, SOLVER_IDS, withResolvedSpace, type SolverValue } from "../../engine/methods/index.ts";
-import { objectivesOf, type PlainSolution, type Project } from "../../engine/project.ts";
+import { cecBoundsWarning, objectivesOf, type PlainSolution, type Project } from "../../engine/project.ts";
 import { type FrontResult, isFrontResult, type RunResult, type SingleResult } from "../../engine/run.ts";
 import { FrontRun } from "./FrontRun.tsx";
 import { dateText } from "../../export/report-html.ts";
@@ -24,7 +24,11 @@ import { settingName, unusedSetting } from "../../export/setting-names.ts";
 import { DOC_LINKS } from "./doc-links.ts";
 import { Icon, type IconName } from "./ui/Icon.tsx";
 import { Rows } from "./Problem.tsx";
+import { Slices } from "./Slices.tsx";
 import { moved } from "./ui/Reorder.tsx";
+
+/** How many axes the value of a variable has: 0 for one number and for the types without a shape. */
+const axesOf = (v: Project["variables"][number]) => ("shape" in v && Array.isArray(v.shape) ? v.shape.length : 0);
 
 const methodOf = (id: string) => (Object.hasOwn(METHODS, id) ? METHODS[id] : undefined);
 export const solverName = (id: string) => methodOf(id)?.name ?? id;
@@ -695,6 +699,8 @@ function SingleRun({ stored, result, heading, changed, setup, previous, onRerun,
       {outcome === "not finite" && (
         <Alert kind="danger">No feasible candidate gave a finite objective value, so the solution below is not a result. NaN and infinity count as the worst value. Test a candidate to see where the objective fails.</Alert>
       )}
+      {/* the bounds that this run had, from its snapshot (owner decision 69) */}
+      {cecBoundsWarning(project) && <Alert kind="warning">{cecBoundsWarning(project)}</Alert>}
       <OffNote checks={checks} what="run" />
       <dl className="facts">
         <dt>Objective ({sense === "min" ? "minimized" : "maximized"})</dt>
@@ -743,13 +749,20 @@ function SingleRun({ stored, result, heading, changed, setup, previous, onRerun,
             {project.variables.map((v) => (
               <tr key={v.name}>
                 <th scope="row"><code>{v.name}</code></th>
-                <td>{show(best.solution[v.name])}</td>
+                <td>{axesOf(v) > 2 ? `${(v as { shape: number[] }).shape.join(" by ")} values, shown below one table at a time` : show(best.solution[v.name])}</td>
                 <td>{("unit" in v && v.unit) || ""}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {/* a variable of 3 or more axes, read as a tensor of data is: a table of its last two axes at the chosen positions */}
+      {project.variables.filter((v) => axesOf(v) > 2).map((v) => (
+        <div key={v.name}>
+          <h4>Values of <code>{v.name}</code></h4>
+          <Slices name={v.name} shape={(v as { shape: number[] }).shape} values={[best.solution[v.name]].flat(Infinity) as number[]} unit={"unit" in v ? v.unit : undefined} id={`solution-${v.name}`} />
+        </div>
+      ))}
       <div className="figures">
         <Drawing project={project} solution={best.solution} curve={stored.curve} />
         <HistoryChart result={result} unit={unit} />

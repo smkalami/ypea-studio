@@ -6549,6 +6549,105 @@
      "seed": 344
     }
    }
+  },
+  {
+   "name": "grasp_tensor",
+   "ypea": {
+    "class": "GRASP",
+    "kwargs": {}
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "GRASP parity: variables of three axes",
+    "data": [
+     {
+      "name": "d",
+      "kind": "tensor",
+      "shape": [
+       2,
+       2,
+       3
+      ],
+      "values": [
+       -1.5,
+       0.5,
+       2.5,
+       1.5,
+       3.5,
+       -0.5,
+       3.5,
+       -0.5,
+       1.5,
+       0.5,
+       2.5,
+       -1.5
+      ]
+     },
+     {
+      "name": "g",
+      "kind": "tensor",
+      "shape": [
+       2,
+       1,
+       3
+      ],
+      "values": [
+       -2.5,
+       2.5,
+       1.25,
+       0.0,
+       -1.25,
+       -2.5
+      ]
+     }
+    ],
+    "variables": [
+     {
+      "name": "n",
+      "type": "integer",
+      "shape": [
+       2,
+       2,
+       3
+      ],
+      "lb": [
+       -1,
+       0,
+       1,
+       -1,
+       0,
+       1,
+       -1,
+       0,
+       1,
+       -1,
+       0,
+       1
+      ],
+      "ub": 4
+     },
+     {
+      "name": "b",
+      "type": "binary",
+      "shape": [
+       2,
+       1,
+       3
+      ]
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "ops.sum((n[0] - d[0]) * (n[0] - d[0])) + 2 * ops.sum((n[1] - d[1]) * (n[1] - d[1])) + ops.sum(b[0] * g[0]) + ops.sum(b[1] * g[1]) * 1.5 + n[1, 0, 2] * 0.25"
+    },
+    "run": {
+     "method": "grasp",
+     "settings": {},
+     "budget": 1500,
+     "seed": 42
+    }
+   }
   }
  ]
 }

@@ -212,7 +212,8 @@ function tspProject(p: Parsed, tour?: { file: string; text: string }): Generated
   const n = whole(p, "DIMENSION", 3, IMPORT_LIMITS.nodes), name = nameOf(p);
   const g = geometry(p, n);
   const route = tour && parseTour(tour.file, tour.text, n);
-  const optimum = TSPLIB_OPTIMA[name];
+  // own keys only: a file named constructor or __proto__ must not reach Object.prototype
+  const optimum = Object.hasOwn(TSPLIB_OPTIMA, name) ? TSPLIB_OPTIMA[name] : undefined;
   const data: DataTable[] = [];
   if (g.coords) data.push({ name: "cities", kind: "columns", columns: [{ name: "x", values: g.coords.map((c) => c[0]) }, { name: "y", values: g.coords.map((c) => c[1]) }] });
   if (g.matrix) data.push({ name: "distance", kind: "matrix", values: g.matrix });

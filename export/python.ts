@@ -18,7 +18,7 @@ import { cecName, cecTitle } from "../engine/cec.ts";
 import { type ConstructionOptions, heuristicData, resolveHeuristic } from "../engine/construction.ts";
 import { METHODS, oldSettings, renameSettings, resolveSettings, searchSpace, type Method, type SettingValue, type SolverValue } from "../engine/methods/index.ts";
 import { isSolverValue } from "../engine/methods/sequence.ts";
-import { buildProblem, objectiveName, objectivesOf, parseProject, type Project } from "../engine/project.ts";
+import { buildProblem, detailsHasPair, objectiveName, objectivesOf, parseProject, type Project } from "../engine/project.ts";
 import { deriveSeed } from "../engine/rng.ts";
 import { type FrontResult, type RunResult, sampleScales, type SingleResult } from "../engine/run.ts";
 import { SPREAD_NOISE } from "./data.ts";
@@ -107,11 +107,11 @@ function wrap(items: string[], indent: string): string[] {
   return line ? [...lines, indent + line] : lines;
 }
 
-/** A flat list of numbers as a Python list, nested into rows when `shape` is a table. */
+/** A flat list of numbers as a Python list, nested once for each axis when `shape` has two or more (NumPy's order). */
 function list(values: number[], shape: number[] = []): string {
   if (shape.length < 2) return `[${values.map(num).join(", ")}]`;
-  const columns = shape[1];
-  return `[${Array.from({ length: shape[0] }, (_, r) => list(values.slice(r * columns, (r + 1) * columns))).join(", ")}]`;
+  const step = values.length / shape[0];
+  return `[${Array.from({ length: shape[0] }, (_, r) => list(values.slice(r * step, (r + 1) * step), shape.slice(1))).join(", ")}]`;
 }
 
 const tuple = (shape: number[]) => `(${shape.map(num).join(", ")}${shape.length === 1 ? "," : ""})`;
@@ -1197,6 +1197,8 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
       "    # the named results of the best solution, from the function details as the app shows them",
       `    print("Details:")`,
       `    for name, value in details(${details.map((p) => `best.${ident(p)}`).join(", ")}).items():`,
+      // a pair (t, y) prints as its two lists, one row each. np.stack refuses lists of two lengths, as the app does
+      ...(detailsHasPair(project) ? ["        if isinstance(value, tuple):", "            value = np.stack(value)"] : []),
       `        print("  " + name + ":", value)`,
     );
   }

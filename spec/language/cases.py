@@ -56,10 +56,16 @@ ENVS = {
         # single numbers that the tests bind as data, as a "number" of a project's data
         "rate": F(0.1),
         "nil": F(0.0),
+        # one column of a table: NumPy adds a single column in pairs, and the built-in sum in index order
+        "column": F([[0.11], [0.425], [1.5167], [3.3575], [5.942], [9.2683], [13.3357], [18.1438], [23.6922], [29.981],
+                     [37.01], [44.7792], [53.2885], [62.5379], [72.5273], [83.2569], [94.7265], [106.9361], [119.8858], [133.5755]]),
+        "nine": F([[0.1], [1e8], [-1e8], [0.2], [3.3e-5], [7.7], [-2.2e3], [1e-9], [4.4]]),
     },
 }
 
-# (name, environment, expression, options). Options: functions="...", approx=True, error=True.
+# (name, environment, expression, options). Options: functions="...", approx=True, error=True, and
+# refused=True for a value that Python gives and Studio refuses while the code runs (spec/language.md,
+# section 2: a whole number of 2^53 or more). Python's value is kept in cases.json as text, for the record.
 CASES = [
     # numbers and operators
     ("add", "basic", "s + k", {}),
@@ -387,6 +393,40 @@ CASES += [
     ("python whole number to a negative power", "basic", "2 ** -2", {}),
     ("whole list to a negative power", "basic", "n ** (b - 2)", {"error": True}),
     ("zero to the power zero", "basic", "(k - 3) ** (k - 3) + z ** z", {}),
+    # whole numbers are exact below 2^53 (9007199254740992), and refused from there on (spec, section 2)
+    ("whole power just below 2^53", "basic", "3 ** 33 - k ** 32", {}),
+    ("whole sum and product just below 2^53", "basic", "(2 ** 52 - 1) * 2 + 1 - (2 ** 52 + (2 ** 52 - 1))", {}),
+    ("whole sums of large numbers", "basic", "sum([2 ** 51 for i in range(3)]) - ops.sum(n * 2 ** 50) + sum(n * 2 ** 50)", {}),
+    ("whole power of 2^53", "basic", "2 ** 53", {"refused": True}),
+    ("whole power remainder", "basic", "3 ** 40 % 7", {"refused": True}),
+    ("whole power with an exponent from a variable", "basic", "k ** 34", {"refused": True}),
+    ("whole power far beyond float64", "basic", "2 ** 2000 // 2 ** 1999", {"refused": True}),
+    ("whole sum reaching 2^53", "basic", "2 ** 52 + 2 ** 52", {"refused": True}),
+    ("whole difference reaching -2^53", "basic", "-(2 ** 52) - 2 ** 52", {"refused": True}),
+    ("whole product past 2^53", "basic", "k * (2 ** 52 - 1)", {"refused": True}),
+    ("whole list product past 2^53", "basic", "n * (2 ** 52 - 1)", {"refused": True}),
+    ("built-in sum of whole numbers past 2^53", "basic", "sum([2 ** 52 for i in range(2)])", {"refused": True}),
+    ("built-in sum of a whole list past 2^53", "basic", "sum(n * 2 ** 51)", {"refused": True}),
+    # stricter than Python: the sum ends at 2^52, but a step on the way reached 2^53
+    ("built-in sum that passes 2^53 on the way", "basic", "sum((1 - 2 * (i == 2)) * 2 ** 52 for i in range(3))", {"refused": True}),
+    ("ops sum of whole numbers past 2^53", "basic", "ops.sum(n * 2 ** 51)", {"refused": True}),
+    ("ops prod of whole numbers past 2^53", "basic", "ops.prod(n + 2 ** 20)", {"refused": True}),
+    # sizes known when translating (written numbers, lengths, loop names) skip the check only when they prove the answer small
+    ("written whole numbers whose product reaches 2^53", "basic", "67108864 * 134217728", {"refused": True}),
+    ("written whole numbers whose product stays below 2^53", "basic", "67108864 * 134217727 + len(x) * 3", {}),
+    ("loop name times a large written number", "basic", "f(3)", {"refused": True, "functions": (
+        "def f(m):\n"
+        "    t = 0\n"
+        "    for i in range(m):\n"
+        "        t = i * 4503599627370496\n"
+        "    return t\n")}),
+    ("loop name given a large value in the loop", "basic", "f()", {"refused": True, "functions": (
+        "def f():\n"
+        "    t = 0\n"
+        "    for i in range(3):\n"
+        "        i = i * 4503599627370495\n"
+        "        t = i + i\n"
+        "    return t\n")}),
     ("whole number true division", "basic", "n / b", {}),
     # decimal numbers
     ("float floor division by zero", "basic", "x // z", {}),
@@ -428,6 +468,12 @@ CASES += [
     # sums and products
     ("sums of negative zeros", "basic", "ops.array([sum(ops.array([-z, -z])), ops.sum(ops.array([-z, -z])), ops.sum(ops.zeros(9) * -1), ops.mean(ops.array([-z])), ops.prod(ops.array([-z]))])", {}),
     ("cumsum keeps negative zero", "basic", "ops.cumsum(ops.array([-z, -z, 1]))", {}),
+    ("ops sum of one column adds in pairs", "long", "ops.sum(column, axis=0)", {}),
+    ("ops mean of one column adds in pairs", "long", "ops.mean(column, axis=0)", {}),
+    ("np sum of one column adds in pairs", "long", "np.sum(column, axis=0) - np.mean(column, axis=0)", {}),
+    ("built-in sum of one column adds in index order", "long", "sum(column)", {}),
+    ("one column of negative zeros sums to zero", "long", "ops.sum(abs(column) * -nil, axis=0) + ops.mean(abs(column) * -nil, axis=0)", {}),
+    ("one column of nine rows", "long", "ops.sum(nine, axis=0) - sum(nine)", {}),
     ("axis sums of negative zeros", "basic", "ops.sum(abs(t) * -z, axis=0) + ops.sum(abs(t) * -z, axis=1)[0]", {}),
     ("ops sum of a long list", "basic", "ops.sum(ops.arange(300) * 0.1)", {}),
     ("builtin sum of a long list", "basic", "sum(ops.arange(300) * 0.1)", {}),
@@ -1182,6 +1228,32 @@ CASES += [
     ("details with a position out of range", "basic", "details(x, k)", {"details": True, "error": True, "functions": (
         "def details(x, k):\n"
         "    return {\"Far\": x[k + 5]}\n")}),
+    # a pair (t, y): two lists of one length, drawn with the first across (owner decision 69)
+    ("pair as a result", "basic", "details(x, y)", {"details": True, "functions": (
+        "def details(x, y):\n"
+        "    return {\"a\": (x, y)}\n")}),
+    ("pairs beside a number and a list, over several lines", "basic", "details(x, n, s)", {"details": True, "functions": (
+        "def details(x, n, s):\n"
+        "    times = ops.arange(len(x)) * 0.5\n"
+        "    return {\n"
+        "        \"Total\": sum(x),\n"
+        "        \"Response against time (s)\": (times, x * s),\n"
+        "        'Whole numbers': (n, n * 2),\n"
+        "        \"Scaled\": x * s,\n"
+        "        \"Computed in the pair\": (ops.cumsum(x) / 2, ops.sort(x)),\n"
+        "    }\n")}),
+    ("pair in two returns", "basic", "details(x, k)", {"details": True, "functions": (
+        "def details(x, k):\n"
+        "    if k > 2:\n"
+        "        return {\"Shifted\": (x, x + k)}\n"
+        "    return {\"Shifted\": (x, x - k)}\n")}),
+    ("pair of a slice and a row", "basic", "details(x, t)", {"details": True, "functions": (
+        "def details(x, t):\n"
+        "    return {\"Row against x\": (x[0:4], t[1])}\n")}),
+    # the lengths are known only when the code runs (x[0:k]), so they are checked then, as np.stack checks them in Python
+    ("pair of lists of different lengths", "basic", "details(x, k)", {"details": True, "error": True, "functions": (
+        "def details(x, k):\n"
+        "    return {\"a\": (x[0:k], x)}\n")}),
 ]
 
 REJECTS += [
@@ -1218,7 +1290,29 @@ REJECTS += [
     ("range as a result", "functions", "def details(x):\n    return {\"a\": range(3)}\n", 2),
     ("truth list as a result", "functions", "def details(x):\n    return {\"a\": x > 1}\n", 2),
     ("truth value as a result", "functions", "def details(s):\n    return {\"a\": s > 1}\n", 2),
-    ("pair as a result", "functions", "def details(x, y):\n    return {\"a\": (x, y)}\n", 2),
+    # a pair (t, y) only as the whole value of a result of details, of two lists
+    ("pair returned by another function", "functions", "def f(a):\n    return (a, a)\n", 2),
+    ("pair kept in a name", "functions", "def details(x, y):\n    p = (x, y)\n    return {\"a\": p}\n", 2),
+    ("pair in the objective", "expression", "(x, y)", 1),
+    ("pair as an argument", "functions", "def f(p):\n    return 1\n\ndef details(x, y):\n    return {\"a\": f((x, y))}\n", 5),
+    ("pair in a list", "functions", "def details(x, y):\n    return {\"a\": [(x, y)]}\n", 2),
+    ("pair of three", "functions", "def details(x, y):\n    return {\"a\": (x, y, x)}\n", 2),
+    ("pair of one", "functions", "def details(x):\n    return {\"a\": (x,)}\n", 2),
+    ("pair in a pair", "functions", "def details(x, y):\n    return {\"a\": ((x, y), y)}\n", 2),
+    ("pair in parentheses", "functions", "def details(x, y):\n    return {\"a\": ((x, y))}\n", 2),
+    ("pair added to", "functions", "def details(x, y):\n    return {\"a\": (x, y) * 2}\n", 2),
+    ("pair indexed", "functions", "def details(x, y):\n    return {\"a\": (x, y)[0]}\n", 2),
+    ("pair in a conditional", "functions", "def details(x, y, k):\n    return {\"a\": (x, y) if k > 2 else (y, x)}\n", 2),
+    ("pair as the second choice of a conditional", "functions", "def details(x, y, k):\n    return {\"a\": x if k > 2 else (y, x)}\n", 2),
+    ("pair of numbers", "functions", "def details(s, k):\n    return {\"a\": (s, k)}\n", 2),
+    ("pair of a number and a list", "functions", "def details(x, s):\n    return {\"a\": (x, s)}\n", 2),
+    ("pair with a table", "functions", "def details(x, t):\n    return {\"a\": (x, t)}\n", 2),
+    ("pair with truth values", "functions", "def details(x):\n    return {\"a\": (x, x > 1)}\n", 2),
+    ("pair with a range", "functions", "def details(x):\n    return {\"a\": (range(4), x)}\n", 2),
+    ("pair with groups", "functions", "def details(x, g):\n    return {\"a\": (x, g)}\n", 2),
+    ("pair without parentheses", "functions", "def details(x, y):\n    return {\"a\": x, y}\n", 2),
+    ("pair returned whole", "functions", "def details(x, y):\n    return (x, y)\n", 2),
+    ("pair and a list at two returns", "functions", "def details(x, y, k):\n    if k > 2:\n        return {\"a\": (x, y)}\n    return {\"a\": y}\n", 4),
     ("returns with other names", "functions", "def details(x):\n    if x[0] > 0:\n        return {\"a\": 1}\n    return {\"b\": 1}\n", 4),
     ("returns with other kinds", "functions", "def details(x, s):\n    if s > 0:\n        return {\"a\": x}\n    return {\"a\": s}\n", 4),
     # details is called by Studio only, with variables
@@ -1398,4 +1492,165 @@ REJECTS += [
     ("transpose of a tensor", "expression", "c3.T", 1),
     ("class of a tensor", "expression", "c3.__class__", 1),
     ("shape of ops", "expression", "ops.shape[0]", 1),
+]
+
+# ---- variables of three or more axes (ypea's Real, Integer and Binary of any shape) ----
+# A variable with 3 or more axes is read exactly as a tensor of data, through the same forms. x3 and
+# n3 are variables (not in the DATA set of the tests), so the rejects see them as variables.
+ENVS["basic"]["x3"] = F([[[0.5 * k - 1.25 * j + 3.75 * i + 0.1 for k in range(4)] for j in range(3)] for i in range(2)])
+ENVS["basic"]["n3"] = I([[[(i + 2 * j + k) % 3 for k in range(2)] for j in range(3)] for i in range(2)])
+
+CASES += [
+    ("variable tensor element", "basic", "x3[1, 2, 3]", {}),
+    ("variable tensor element from the end", "basic", "x3[-1, 0, -2]", {}),
+    ("integer variable tensor element", "basic", "n3[1, 2, 1]", {}),
+    ("integer variable tensor elements as positions of data", "basic", "c3[n3[0, 0, 1], n3[1, 1, 0], n3[0, 2, 1]]", {}),
+    ("variable tensor table part", "basic", "x3[1]", {}),
+    ("variable tensor list part", "basic", "x3[0, 2]", {}),
+    ("integer variable tensor table part", "basic", "n3[1]", {}),
+    ("variable tensor parts in arithmetic", "basic", "ops.sum(x3[0] * t) + ops.sum(c3[1] * x3[1])", {}),
+    ("integer variable tensor parts in arithmetic", "basic", "n3[1] * 2 + n3[0]", {}),
+    ("integer variable tensor list part in a comprehension", "basic", "sum(v * v for v in n3[1, 2])", {}),
+    ("variable tensor weighted by every position", "basic", "sum(ops.sum(x3[i] * c3[i]) for i in range(len(x3)))", {}),
+    ("len of a variable tensor", "basic", "len(x3) + len(n3[0]) * 10 + len(n3[0, 1]) * 100", {}),
+    ("ops.sum of a variable tensor", "basic", "ops.sum(x3)", {}),
+    ("ops.mean of a variable tensor", "basic", "ops.mean(x3)", {}),
+    ("ops.prod of a variable tensor", "basic", "ops.prod(x3[0, 1]) + ops.prod(x3)", {}),
+    ("ops.min and ops.max of a variable tensor", "basic", "ops.min(x3) * 1000 + ops.max(x3)", {}),
+    ("ops.sum of an integer variable tensor", "basic", "ops.sum(n3)", {}),
+    ("ops.mean of an integer variable tensor", "basic", "ops.mean(n3)", {}),
+    ("ops.prod of an integer variable tensor", "basic", "ops.prod(n3[0, 1]) * 10 + ops.prod(n3)", {}),
+    ("ops.min and ops.max of an integer variable tensor", "basic", "ops.min(n3) * 100 + ops.max(n3)", {}),
+    ("np.sum of a variable tensor", "basic", "np.sum(x3) + np.max(n3)", {}),
+    ("variable tensor part passed to a function", "basic", "weigh(x3[1], 2)", {"functions": (
+        "def weigh(m, i):\n"
+        "    s = 0.0\n"
+        "    for j in range(len(m)):\n"
+        "        s += m[j, i] * (j + 1)\n"
+        "    return s\n"
+    )}),
+    ("variable tensor element out of range", "basic", "x3[2, 0, 0]", {"error": True}),
+    ("integer variable tensor element out of range from the end", "basic", "n3[0, -4, 0]", {"error": True}),
+]
+
+REJECTS += [
+    # the same forms as a tensor of data, and nothing more
+    ("variable tensor by itself", "expression", "x3", 1),
+    ("variable tensor in arithmetic", "expression", "x3 * 2", 1),
+    ("variable tensor mixed with a tensor of data", "expression", "x3 + c3", 1),
+    ("built-in sum of a variable tensor", "expression", "sum(n3)", 1),
+    ("abs of a variable tensor", "expression", "abs(x3)", 1),
+    ("variable tensor in ops element by element", "expression", "ops.abs(x3)", 1),
+    ("variable tensor with axis", "expression", "ops.sum(n3, axis=0)", 1),
+    ("variable tensor in a comparison", "expression", "n3 == 1", 1),
+    ("shape of a variable tensor", "expression", "x3.shape[0]", 1),
+    ("slice of a variable tensor", "expression", "x3[0, 0:2, 0]", 1),
+    ("list of positions on a variable tensor", "expression", "x3[n, 0, 0]", 1),
+    ("too many positions on a variable tensor", "expression", "x3[0, 0, 0, 0]", 1),
+    # a function sees a variable only as an argument, and a whole tensor is never an argument: pass a part
+    ("variable tensor as an argument", "expression", "f(x3)", 1, {"functions": "def f(a):\n    return a[0, 0, 0]\n"}),
+    # a part shares the solver's own values, so it is never changed
+    ("assignment into a part of a variable tensor", "functions", "def f(m):\n    m[0, 0] = 1\n    return 0\n", 2, {"expression": "f(x3[0])"}),
+    ("short assignment into a part of a variable tensor", "functions", "def f(v):\n    v[0] += 1\n    return 0\n", 2, {"expression": "f(n3[0, 1])"}),
+]
+
+# Loops that the translator makes faster (decision 71): a range may prove a position in range, and then its check is
+# left out. Each case here is one way that proof could be wrong, so Python's IndexError must stay where Python raises it.
+CASES += [
+    ("loop name changed before a position", "basic", "f(x)", {"error": True, "functions": (
+        "def f(a):\n"
+        "    total = 0\n"
+        "    for i in range(4):\n"
+        "        i = i + 1\n"
+        "        total = total + a[i]\n"
+        "    return total\n")}),
+    ("loop name changed after a position", "basic", "f(x)", {"functions": (
+        "def f(a):\n"
+        "    total = 0\n"
+        "    for i in range(len(a)):\n"
+        "        total = total + a[i]\n"
+        "        i = 10\n"
+        "    return total\n")}),
+    ("list changed after a position in its own range", "basic", "f(x)", {"error": True, "functions": (
+        "def f(a):\n"
+        "    total = 0\n"
+        "    b = a\n"
+        "    for i in range(len(b)):\n"
+        "        total = total + b[i]\n"
+        "        b = b[0:2]\n"
+        "    return total\n")}),
+    ("list changed before a position in its own range", "basic", "f(x)", {"error": True, "functions": (
+        "def f(a):\n"
+        "    total = 0\n"
+        "    b = a\n"
+        "    for i in range(len(b)):\n"
+        "        b = b[1:4]\n"
+        "        total = total + b[i]\n"
+        "    return total\n")}),
+    ("list changed in a branch of its own range", "basic", "f(x)", {"error": True, "functions": (
+        "def f(a):\n"
+        "    total = 0\n"
+        "    b = a\n"
+        "    for i in range(len(b)):\n"
+        "        total = total + b[i]\n"
+        "        if i == 1:\n"
+        "            b = b[0:2]\n"
+        "    return total\n")}),
+    ("loop name moved on by a while loop", "basic", "f(x)", {"error": True, "functions": (
+        "def f(a):\n"
+        "    total = 0\n"
+        "    for i in range(len(a)):\n"
+        "        while i < 6:\n"
+        "            total = total + a[i]\n"
+        "            i = i + 2\n"
+        "    return total\n")}),
+    ("loop name moved on by a while loop that stays in range", "basic", "f(x)", {"functions": (
+        "def f(a):\n"
+        "    total = 0\n"
+        "    for i in range(len(a)):\n"
+        "        while i < 3:\n"
+        "            total = total + a[i]\n"
+        "            i = i + 2\n"
+        "    return total\n")}),
+    ("loop name taken over by an inner loop", "basic", "f(x)", {"error": True, "functions": (
+        "def f(a):\n"
+        "    total = 0\n"
+        "    for i in range(2):\n"
+        "        for i in range(len(a) + 1):\n"
+        "            pass\n"
+        "        total = total + a[i]\n"
+        "    return total\n")}),
+    ("loop over the length of a name that a comprehension takes over", "long", "f(w, distance)", {"error": True, "functions": (
+        "def f(a, b):\n"
+        "    total = 0\n"
+        "    for i in range(len(a)):\n"
+        "        total = total + sum(a[i] for a in b)\n"
+        "    return total\n")}),
+    ("range from a negative start", "long", "sum(w[i] for i in range(-1, 3)) + sum(w[i] for i in range(-2, 20))", {}),
+    ("range up to the size of data", "long", "sum(w[i] for i in range(20)) + sum(w[i] for i in range(len(w))) + sum(distance[i, i] for i in range(5))", {}),
+    ("range one past the size of data", "long", "sum(w[i] for i in range(21))", {"error": True}),
+    ("range with a step one past the size of data", "long", "sum(w[i] for i in range(0, 21, 2))", {"error": True}),
+    ("range down with a written step", "basic", "sum(x[i] * (i + 1) for i in range(3, -1, -1)) + sum(x[i] for i in range(3, -5, -2))", {}),
+    ("range with a step of zero", "basic", "sum(x[i] for i in range(0, 4, 0))", {"error": True}),
+    ("table column one past its size", "long", "sum(distance[0, j] for j in range(6))", {"error": True}),
+    ("loops over every position of a tensor", "basic", "f()", {"functions": (
+        "def f():\n"
+        "    total = 0\n"
+        "    for i in range(len(c3)):\n"
+        "        for j in range(3):\n"
+        "            for k in range(c3.shape[2]):\n"
+        "                total = total + c3[i, j, k] * (i + 2 * j + 3 * k + 1)\n"
+        "    return total\n")}),
+    ("loop one past the first axis of a tensor", "basic", "f()", {"error": True, "functions": (
+        "def f():\n"
+        "    total = 0\n"
+        "    for i in range(3):\n"
+        "        total = total + c3[i, 0, 0]\n"
+        "    return total\n")}),
+    ("parts of a tensor used in place", "basic",
+     "ops.sum(c3[1]) + ops.mean(c3[0, 2]) + sum(c3[1, 1]) + ops.prod(c3[0, 1]) + ops.min(c3[1]) + ops.sum(c3[1] * c3[0]) + ops.dot(c3[1, 0], c3[0, 2])", {}),
+    ("parts of a tensor in a loop", "basic", "sum(ops.sum(c3[i]) - ops.mean(c3[i, 1]) for i in range(2))", {}),
+    ("parts of a whole-number tensor", "basic", "ops.sum(n3[1]) + ops.prod(n3[0, 1] + 1) + sum(n3[1, 2])", {}),
+    ("whole data reduced once", "long", "ops.sum(w) + ops.mean(w) * 2 + ops.prod(weight) - ops.sum(w) + ops.sum(distance) + ops.mean(distance)", {}),
+    ("whole tensor data reduced once", "basic", "ops.sum(c3) + ops.mean(c3) + ops.prod(c3 [0, 0])", {}),
 ]

@@ -3,27 +3,26 @@
 // objective and the constraints. The expression runs in the helper worker, like every text of a
 // project, and nothing of it is stored in the project: it is a scratch tool.
 
-import { useMemo, useState } from "react";
-import { type PlainSolution, type Project, TRY_FIELD, type TryOutcome } from "../../engine/project.ts";
-import { isFrontResult } from "../../engine/run.ts";
-import { seriesFigure } from "../../export/figures/build.ts";
+import { type KeyboardEvent, type MouseEvent, useMemo, useState } from "react";
+import { objectiveName, objectivesOf, type PlainSolution, type Project, TRY_FIELD, type TryOutcome } from "../../engine/project.ts";
+import { type FrontResult, isFrontResult } from "../../engine/run.ts";
+import { runFrontFigure, seriesFigure } from "../../export/figures/build.ts";
 import { count, show } from "./draft.ts";
 import { Figure, whereOf } from "./Drawing.tsx";
+import { nearestMark, stepMark } from "./front-view.ts";
 import { namesOf } from "./Problem.tsx";
 import { forDraw, type HelpReply, type HelpRequest } from "./protocol.ts";
 import type { StoredResult } from "./storage.ts";
 import { Code } from "./ui/Code.tsx";
 import { Alert, Disclosure, Select } from "./ui/controls.tsx";
 import { Field } from "./ui/fields.tsx";
+import { Grid, MAX_COLUMNS } from "./Slices.tsx";
 import { Icon } from "./ui/Icon.tsx";
-
-/** The rows and columns of a value that are drawn as a table at most, so that a large value cannot stall the page. */
-const MAX_ROWS = 200, MAX_COLUMNS = 20;
 
 interface Props {
   project: Project;
   help: (request: HelpRequest) => Promise<HelpReply>;
-  /** The kept runs: the best solution of each one that has one is a candidate. */
+  /** The kept runs: the best solution of each one that has one is a candidate, and so is each solution of a front. */
   runs?: StoredResult[];
   runLabel: (stored: StoredResult) => string;
 }
@@ -39,15 +38,21 @@ export function TryIt({ project, help, runs, runLabel }: Props) {
   const [drawn, setDrawn] = useState<PlainSolution>();
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<Answer>();
+  /** The position of the solution picked on a front, in the order of the front (by its first objective, owner decision 69). */
+  const [member, setMember] = useState(0);
 
   const best = (runs ?? []).filter((r): r is StoredResult & { number: number } => r.number !== undefined && !isFrontResult(r.result));
+  const fronts = (runs ?? []).filter((r): r is StoredResult & { number: number; result: FrontResult } => r.number !== undefined && isFrontResult(r.result));
   const options = [
     ...(project.baseline ? [{ value: "baseline", label: `Baseline: ${project.baseline.label || "unnamed"}` }] : []),
     ...(project.reference?.solution ? [{ value: "reference", label: `Reference solution: ${project.reference.label || "unnamed"}` }] : []),
     { value: "random", label: "Random candidate" },
     ...best.map((r) => ({ value: `run.${r.number}`, label: `Best of ${runLabel(r)}` })),
+    ...fronts.map((r) => ({ value: `front.${r.number}`, label: `Front of ${runLabel(r)}` })),
   ];
   const chosen = options.some((o) => o.value === picked) ? picked : options[0].value;
+  const front = fronts.find((r) => `front.${r.number}` === chosen);
+  const at = Math.min(member, Math.max(0, (front?.result.front.solutions.length ?? 1) - 1));
 
   const evaluate = async (redraw = false) => {
     const text = expression;
@@ -68,6 +73,8 @@ export function TryIt({ project, help, runs, runLabel }: Props) {
         solution = reply.solution;
         setDrawn(solution);
       }
+    } else if (front) {
+      solution = front.result.front.solutions[at] as PlainSolution | undefined;
     } else {
       const run = best.find((r) => `run.${r.number}` === chosen)?.result;
       solution = chosen === "baseline" ? baseline?.solution : chosen === "reference" ? reference?.solution : run && !isFrontResult(run) ? run.best.solution : undefined;
@@ -95,7 +102,7 @@ export function TryIt({ project, help, runs, runLabel }: Props) {
       </Field>
       <div className="row">
         <Field label="Candidate">
-          {(tie) => <Select {...tie} value={chosen} options={options} onChange={setPicked} />}
+          {(tie) => <Select {...tie} value={chosen} options={options} onChange={(value) => (setPicked(value), setMember(0))} />}
         </Field>
         <button type="button" className="btn btn-secondary beside-field" aria-busy={busy || undefined} disabled={expression.trim() === ""} onClick={() => void evaluate()}>
           {busy && <Icon name="loader-circle" />}Evaluate
@@ -106,10 +113,58 @@ export function TryIt({ project, help, runs, runLabel }: Props) {
           </button>
         )}
       </div>
+      {front && <FrontPicker stored={front} at={at} onPick={setMember} />}
       {/* one short sentence for a screen reader, not the whole table or chart */}
       <p className="visually-hidden" aria-live="polite">{answer && !busy ? said(answer.outcome) : ""}</p>
       {answer && <Value project={project} answer={answer} />}
     </section>
+  );
+}
+
+/**
+ * The choice of one solution of a front (owner decision 69): a select in the order of the front, with the objective
+ * values of each, and the front as a chart. A click on the chart picks the nearest mark, and the left and right arrow
+ * keys, Home and End step along the front while the chart has the focus. The chart draws the feasible solutions only,
+ * as the run's page does, so a solution that breaks a constraint is picked in the select alone.
+ */
+function FrontPicker({ stored, at, onPick }: { stored: StoredResult & { result: FrontResult }; at: number; onPick: (i: number) => void }) {
+  const { result: { front }, project } = stored;
+  const objectives = objectivesOf(project), names = objectives.map((o, k) => objectiveName(o, k)), units = objectives.map((o) => o.unit);
+  const drawn = useMemo(() => front.objectives.flatMap((_, i) => (front.feasible[i] ? [i] : [])), [front]);
+  const mark = drawn.indexOf(at);
+  const figure = useMemo(
+    () => runFrontFigure(names, drawn.map((i) => front.objectives[i]), project.reference?.front, [0, 1], units, mark < 0 ? undefined : mark),
+    [stored, drawn, mark],
+  );
+  const words = (i: number) => `Solution ${i}: ${names.map((name, k) => `${name} = ${show(front.objectives[i][k])}${units[k] ? ` ${units[k]}` : ""}`).join(", ")}${front.feasible[i] ? "" : ", breaks a constraint"}`;
+  const click = (event: MouseEvent<HTMLDivElement>) => {
+    const svg = event.currentTarget.querySelector("svg");
+    if (!svg) return;
+    const box = svg.getBoundingClientRect();
+    const k = nearestMark(figure.probes ?? [], ((event.clientX - box.left) / box.width) * figure.width, ((event.clientY - box.top) / box.height) * figure.height);
+    if (k !== undefined) onPick(drawn[k]);
+  };
+  const key = (event: KeyboardEvent<HTMLDivElement>) => {
+    const k = stepMark(drawn.length, mark < 0 ? undefined : mark, event.key);
+    if (k === undefined) return;
+    event.preventDefault();
+    onPick(drawn[k]);
+  };
+  return (
+    <>
+      {/* in a row, as the Candidate above, so that the select is as wide and the hint does not wrap at the select's width */}
+      <div className="row">
+        <Field label="Solution of the front" hint={`In the order of the front, by ${names[0]}, as on the page of the run. A click on the chart picks a solution too.`}>
+          {(tie) => <Select {...tie} value={String(at)} options={front.objectives.map((_, i) => ({ value: String(i), label: words(i) }))} onChange={(v) => onPick(Number(v))} />}
+        </Field>
+      </div>
+      {drawn.length > 0 && (
+        <div className="chart-read">
+          <Figure figure={figure} label="The front of the run. A click, or the left and right arrow keys, pick a solution." box={{ onClick: click, onKeyDown: key }} />
+          <p className="hint" aria-live="polite">{mark < 0 ? "This solution breaks a constraint, so it is not on the chart. " : ""}{words(at)}.</p>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -151,31 +206,6 @@ function Value({ project, answer }: { project: Project; answer: Answer }) {
       )}
       {shape === "table" && <Grid rows={value as number[][]} head={Array.from({ length: Math.min((value as number[][])[0]?.length ?? 0, MAX_COLUMNS) }, (_, j) => String(j))} first="Row" />}
       {shape === "groups" && <Grid rows={(value as number[][]).map((g) => [show(g)])} head={["Members"]} first="Group" />}
-    </>
-  );
-}
-
-/** A value as the house table: the position of each row first, numbers on the right. Large values show their first rows and columns, and say so. */
-function Grid({ rows, head, first }: { rows: (number | string)[][]; head: string[]; first: string }) {
-  const columns = Math.max(0, ...rows.map((r) => r.length));
-  const cut = rows.length > MAX_ROWS || columns > MAX_COLUMNS;
-  if (rows.length === 0) return <p className="empty">The value is an empty list.</p>;
-  return (
-    <>
-      <div className={`table-box${head.length === 1 ? " details-table" : ""}`} tabIndex={0} role="group" aria-label="The value of the expression">
-        <table className="table">
-          <thead><tr><th scope="col" className="num">{first}</th>{head.map((h) => <th key={h} scope="col" className={first === "Group" ? undefined : "num"}>{h}</th>)}</tr></thead>
-          <tbody>
-            {rows.slice(0, MAX_ROWS).map((row, i) => (
-              <tr key={i}>
-                <th scope="row" className="num">{i}</th>
-                {row.slice(0, MAX_COLUMNS).map((v, j) => <td key={j} className={typeof v === "number" ? "num" : undefined}>{typeof v === "number" ? show(v) : <code>{v}</code>}</td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {cut && <p className="hint">Shown: the first {count(Math.min(rows.length, MAX_ROWS))} of {count(rows.length)} rows and {count(Math.min(columns, MAX_COLUMNS))} of {count(columns)} columns.</p>}
     </>
   );
 }

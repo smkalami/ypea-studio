@@ -249,6 +249,238 @@
      "seed": 7
     }
    }
+  },
+  {
+   "name": "pso_tensor_real_integer",
+   "ypea": {
+    "class": "PSO",
+    "kwargs": {
+     "pop_size": 20
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "PSO parity, variables of three axes",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       2,
+       3,
+       4
+      ],
+      "lb": -8,
+      "ub": 8
+     },
+     {
+      "name": "n",
+      "type": "integer",
+      "shape": [
+       3,
+       2,
+       2
+      ],
+      "lb": [
+       -2,
+       -1,
+       0,
+       -2,
+       -1,
+       0,
+       -2,
+       -1,
+       0,
+       -2,
+       -1,
+       0
+      ],
+      "ub": 5
+     }
+    ],
+    "data": [
+     {
+      "name": "c",
+      "kind": "tensor",
+      "shape": [
+       2,
+       3,
+       4
+      ],
+      "values": [
+       -3.75,
+       -2.875,
+       -2.0,
+       -1.125,
+       -1.5,
+       -0.625,
+       0.25,
+       1.125,
+       0.75,
+       1.625,
+       2.5,
+       3.375,
+       1.5,
+       2.375,
+       3.25,
+       4.125,
+       3.75,
+       -3.625,
+       -2.75,
+       -1.875,
+       -2.25,
+       -1.375,
+       -0.5,
+       0.375
+      ]
+     },
+     {
+      "name": "w",
+      "kind": "tensor",
+      "shape": [
+       2,
+       3,
+       4
+      ],
+      "values": [
+       1,
+       2,
+       3,
+       4,
+       3,
+       4,
+       1,
+       2,
+       1,
+       2,
+       3,
+       4,
+       2,
+       3,
+       4,
+       1,
+       4,
+       1,
+       2,
+       3,
+       2,
+       3,
+       4,
+       1
+      ]
+     },
+     {
+      "name": "d",
+      "kind": "tensor",
+      "shape": [
+       3,
+       2,
+       2
+      ],
+      "values": [
+       -1.0,
+       0.25,
+       2.75,
+       4.0,
+       1.5,
+       2.75,
+       -1.0,
+       0.25,
+       4.0,
+       -1.0,
+       1.5,
+       2.75
+      ]
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "ops.sum((x[0] - c[0]) * (x[0] - c[0]) * w[0]) + ops.sum((x[1] - c[1]) * (x[1] - c[1]) * w[1]) + ops.sum((n[0] - d[0]) * (n[0] - d[0])) + ops.sum((n[1] - d[1]) * (n[1] - d[1])) * 2 + ops.sum((n[2] - d[2]) * (n[2] - d[2])) * 3 + n[2, 1, 0]"
+    },
+    "run": {
+     "method": "pso",
+     "settings": {
+      "pop_size": 20
+     },
+     "budget": 2020,
+     "seed": 32
+    }
+   }
+  },
+  {
+   "name": "pso_sphere_budget_7",
+   "ypea": {
+    "class": "PSO",
+    "kwargs": {
+     "pop_size": 30
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "PSO parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "pso",
+     "settings": {
+      "pop_size": 30
+     },
+     "budget": 7,
+     "seed": 7
+    }
+   }
+  },
+  {
+   "name": "pso_sphere_budget_1",
+   "ypea": {
+    "class": "PSO",
+    "kwargs": {
+     "pop_size": 30
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "PSO parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "pso",
+     "settings": {
+      "pop_size": 30
+     },
+     "budget": 1,
+     "seed": 7
+    }
+   }
   }
  ]
 }

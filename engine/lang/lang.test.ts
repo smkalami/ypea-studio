@@ -2,10 +2,10 @@
 // the worked examples, and attempts to break out of the generated code.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { makeVariable, type Value } from "../variables.ts";
-import { compile, dataInputs, LanguageError, RuntimeError, type DataSpec, type InputSpec, type Plain, type ProgramSource } from "./index.ts";
+import { compile, dataInputs, generatedCodeIsSafe, LanguageError, RuntimeError, type DataSpec, type InputSpec, type Plain, type ProgramSource } from "./index.ts";
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const spec = read("../../spec/language/cases.json");
@@ -33,7 +33,7 @@ function inputs(envName: string, allData = false) {
       data.push({ name, kind, shape, values: shape.length > 2 ? value.flat(Infinity) : value });
     } else {
       variables.push({ name, kind, shape });
-      solution[name] = (kind === "int" ? Int32Array : Float64Array).from([value].flat(2));
+      solution[name] = (kind === "int" ? Int32Array : Float64Array).from([value].flat(Infinity));
     }
   }
   return { data, variables, solution };
@@ -71,6 +71,9 @@ for (const optimize of [true, false]) {
         };
         if (c.error) {
           assert.throws(run, ours);
+        } else if (c.refused) {
+          // Python gives a value (c.python), and Studio stops with the line: a whole number of 2^53 or more (spec, section 2)
+          assert.throws(run, (error: unknown) => error instanceof RuntimeError && error.line > 0 && /2\^53/.test(error.message));
         } else {
           const got = run() as any;
           const ok = c.details
@@ -87,9 +90,10 @@ test(`the ${spec.rejects.length} rejects are refused with the right line`, async
   for (const r of spec.rejects) {
     await t.test(r.name, () => {
       const { data, variables } = inputs("basic", ALL_DATA.has(r.name));
+      // a reject may name the expression that calls its functions, or the functions that its expression calls
       const source: ProgramSource = r.where === "functions"
-        ? { functions: r.source, data, variables, expressions: [], details: true }
-        : { data, variables, expressions: [{ label: "expression", source: r.source, any: true }] };
+        ? { functions: r.source, data, variables, expressions: r.expression ? [{ label: "expression", source: r.expression, any: true }] : [], details: !r.expression }
+        : { functions: r.functions, data, variables, expressions: [{ label: "expression", source: r.source, any: true }] };
       assert.throws(() => compile(source), (error: unknown) => {
         assert.ok(error instanceof LanguageError, `not a LanguageError: ${error}`);
         assert.equal(error.line, r.line, error.message);
@@ -98,6 +102,12 @@ test(`the ${spec.rejects.length} rejects are refused with the right line`, async
       });
     });
   }
+});
+
+test("details cannot take a variable of three axes, because a whole tensor is never an argument", () => {
+  const { data, variables } = inputs("basic");
+  assert.throws(() => compile({ functions: 'def details(x3):\n    return {"a": x3[0, 0, 0]}\n', data, variables, expressions: [], details: true }), (error: unknown) =>
+    error instanceof LanguageError && error.line === 1 && /tensor/.test(error.message));
 });
 
 test("errors carry the field, the line and the column", () => {
@@ -212,9 +222,16 @@ test("generated code holds nothing from the user's text", () => {
   for (const word of ["constructor", "prototype", "valueOf", "toString", "arguments", "window", "this", "globalThis", "fetch", "alert", "'", '"', "`", "\\", "$"]) {
     assert.ok(!program.js.includes(word), `the output contains ${word}`);
   }
-  for (const word of program.js.match(/\d[\w.]*|[A-Za-z_$][\w$]*/g) ?? []) {
+  for (const word of program.js.match(/\d+(?:\.\d+)?(?:e[+-]?\d+)?|[A-Za-z_$][\w$]*/g) ?? []) {
     if (!/^\d/.test(word)) assert.match(word,/^(?:const|let|for|if|else|return|function|length|[DQdrc]|r_[A-Za-z0-9]+|[tlfeavdsq]\d+)$/, word);
   }
+  assert.ok(generatedCodeIsSafe(program.js));
+
+  // the second lock by itself: a number is digits, a fraction and an exponent, so no word can hide behind a digit
+  for (const hostile of ["0..constructor.constructor(1..toString(36))()", "1.e5.constructor", "0x1f", "1e5constructor", "t0 = 2..valueOf;", "1_0"]) {
+    assert.ok(!generatedCodeIsSafe(hostile), hostile);
+  }
+  for (const fine of ["const t0 = 1e+21 * 0.5 + 5e-324 + 1.5e-7 + 12;", "return [e0, r_npsum0(d1)];"]) assert.ok(generatedCodeIsSafe(fine), fine);
 
   // input names are checked too, and a solution cannot smuggle a value in through a prototype
   for (const name of ["__proto__", "constructor", "toString", "a b", "x;", ""]) {
@@ -239,6 +256,18 @@ test("the names of the results of details are data and never reach the generated
   assert.equal(compile({ functions, data, variables, expressions: [] }).details, undefined);
   assert.throws(() => compile({ functions, data, variables, expressions: [{ label: "e", source: "details(x)", any: true }] }), (error: any) =>
     error instanceof LanguageError && /called by Studio/.test(error.message));
+});
+
+test("a pair (t, y) of details is its own kind, and lists of two lengths stop it with the field and the line", () => {
+  const { data, variables, solution } = inputs("basic");
+  const functions = 'def details(x, y, k):\n    return {"n": k, "list": x, "pair": (x, y),\n        "short": (x[0:k], y[0:k])}\n';
+  const program = compile({ functions, data, variables, expressions: [], details: true });
+  assert.deepEqual(program.details!.shapes, ["number", "list", "pair", "pair"]);
+  const [, , pair, short] = program.details!.value(solution) as number[][][];
+  assert.deepEqual(pair, [Array.from(solution.x as Float64Array), Array.from(solution.y as Float64Array)]);
+  assert.equal(short[0].length, 3);
+  const uneven = compile({ functions: 'def details(x, k):\n    return {"a": 1,\n        "b": (x[0:k], x)}\n', data, variables, expressions: [], details: true });
+  assert.throws(() => uneven.details!.value(solution), (error: any) => error instanceof RuntimeError && error.field === "details" && error.line === 3 && /different lengths/.test(error.message));
 });
 
 test("hostile text is refused, not run", () => {
@@ -307,4 +336,46 @@ test("a while loop that never ends stops with an error", () => {
   const { data, variables, solution } = inputs("basic");
   const program = compile({ functions: "def f(a):\n    i = 0\n    while a[0] > 0:\n        i += 1\n    return i\n", data, variables, expressions: [{ label: "e", source: "f(x)" }] });
   assert.throws(() => program.expressions[0].number(solution), (error: any) => error instanceof RuntimeError && error.field === "f" && error.line === 3 && /10 million/.test(error.message));
+});
+
+test("the faster translation gives the values of the plain one for every example, instance and parity project", () => {
+  const folder = (path: string) => new URL(path, import.meta.url);
+  const files = [
+    ...readdirSync(folder("../../examples/")).filter((f) => f.endsWith(".json")).map((f) => `../../examples/${f}`),
+    ...readdirSync(folder("../../examples/instances/")).filter((f) => f.endsWith(".json")).map((f) => `../../examples/instances/${f}`),
+    ...readdirSync(folder("../../spec/parity/traces/")).filter((f) => f.endsWith(".json")).map((f) => `../../spec/parity/traces/${f}`),
+  ];
+  let seed = 7;
+  const outcome = (run: () => Plain): unknown => {
+    try {
+      return run();
+    } catch (error) {
+      return { error: (error as Error).message };
+    }
+  };
+  let compared = 0;
+  for (const file of files) {
+    const json = read(file), project = json.project ?? json;
+    if (!Array.isArray(project.variables)) continue;
+    const made = project.variables.map(makeVariable);
+    const variables: InputSpec[] = made.map((v: any) => ({
+      name: v.spec.name, shape: v.shape,
+      kind: v.spec.type === "partition" ? "groups" : v.spec.type === "real" || v.spec.type.startsWith("fixed") ? "float" : "int",
+    }));
+    const expressions = [
+      ...(project.objectives ?? [project.objective]).map((o: any) => ({ label: "objective", source: o.source })),
+      ...(project.constraints ?? []).flatMap((c: any) => [{ label: c.name, source: c.left }, { label: c.name, source: c.right }]),
+    ];
+    const source: ProgramSource = { functions: project.functions, data: dataInputs(project.data), variables, expressions, details: /def details\(/.test(project.functions ?? "") };
+    const [fast, plain] = [true, false].map((optimize) => compile(source, { optimize }));
+    for (let round = 0; round < 4; round++) {
+      const solution: Record<string, Value> = {};
+      // each variable decodes into a buffer of its own, which holds until its next decode
+      for (const v of made) solution[v.spec.name] = v.decode(Float64Array.from({ length: v.codeSize }, () => (seed = (seed * 16807) % 2147483647) / 2147483647), 0);
+      fast.expressions.forEach((e, k) => assert.deepEqual(outcome(() => e.value(solution)), outcome(() => plain.expressions[k].value(solution)), `${file}: ${e.label}`));
+      if (fast.details) assert.deepEqual(outcome(() => fast.details!.value(solution)), outcome(() => plain.details!.value(solution)), `${file}: details`);
+      compared++;
+    }
+  }
+  assert.ok(compared > 500, `only ${compared} solutions were compared`);
 });

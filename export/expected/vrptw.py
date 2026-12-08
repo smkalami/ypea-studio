@@ -1,4 +1,4 @@
-# Exported from YPEA Studio 0.1.0. Tested with ypea 1.1.0, which needs Python 3.10 or newer.
+# Exported from YPEA Studio 0.2.0. Tested with ypea 1.1.0, which needs Python 3.10 or newer.
 # Install it with: pip install ypea==1.1.0
 #
 # Routing with time windows

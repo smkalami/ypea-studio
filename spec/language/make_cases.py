@@ -48,6 +48,9 @@ def to_json(value):
     if isinstance(value, dict):
         # what details returns: its names and its values, in order
         return {"keys": list(value), "values": [to_json(v) for v in value.values()]}
+    if isinstance(value, tuple):
+        # a pair (t, y) of details: two lists of one length, as np.stack takes them (and matplotlib's plot draws them)
+        return [to_json(v) for v in np.stack(value)]
     if isinstance(value, range):
         value = list(value)
     if isinstance(value, list):
@@ -65,37 +68,51 @@ def run(env, expression, functions):
     return eval(expression, scope)  # noqa: S307
 
 
-out = []
-for name, env, expression, options in CASES:
-    case = {"name": name, "env": env, "expression": expression}
-    if options.get("functions"):
-        case["functions"] = options["functions"]
-    if options.get("approx"):
-        case["approx"] = True
-    if options.get("details"):
-        case["details"] = True
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")  # division by zero and friends give inf or nan, as specified
-            result = run(env, expression, options.get("functions", ""))
-    except tuple(ERRORS) as error:
-        if not options.get("error"):
-            raise SystemExit(f"case {name!r} raised {error!r} but is not marked error=True") from error
-        case["error"] = ERRORS[type(error)]
-    else:
-        if options.get("error"):
-            raise SystemExit(f"case {name!r} is marked error=True but gave {result!r}")
-        case["value"] = to_json(result)
-    out.append(case)
+def main():
+    """Answers every case with real Python and writes cases.json."""
+    out = []
+    for name, env, expression, options in CASES:
+        case = {"name": name, "env": env, "expression": expression}
+        if options.get("functions"):
+            case["functions"] = options["functions"]
+        if options.get("approx"):
+            case["approx"] = True
+        if options.get("details"):
+            case["details"] = True
+        if options.get("refused"):
+            case["refused"] = True
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")  # division by zero and friends give inf or nan, as specified
+                # inside the try: a pair whose lists differ in length is refused by np.stack in to_json
+                result = to_json(run(env, expression, options.get("functions", "")))
+        except tuple(ERRORS) as error:
+            if not options.get("error"):
+                raise SystemExit(f"case {name!r} raised {error!r} but is not marked error=True") from error
+            case["error"] = ERRORS[type(error)]
+        else:
+            if options.get("error"):
+                raise SystemExit(f"case {name!r} is marked error=True but gave {result!r}")
+            if options.get("refused"):
+                # Python's answer as text, which keeps every digit; Studio stops with an error here
+                case["python"] = str(run(env, expression, options.get("functions", "")))
+            else:
+                case["value"] = result
+        out.append(case)
 
-names = [c["name"] for c in out] + [r[0] for r in REJECTS]
-assert len(set(names)) == len(names), "case names must be unique"
-data = {
-    "python": sys.version.split()[0],
-    "numpy": np.__version__,
-    "envs": ENVS,
-    "cases": out,
-    "rejects": [{"name": n, "where": w, "source": s, "line": line} for n, w, s, line in REJECTS],
-}
-(HERE / "cases.json").write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8", newline="\n")
-print(f"wrote cases.json: {len(out)} cases, {sum('error' in c for c in out)} of them errors, {len(REJECTS)} rejects")
+    names = [c["name"] for c in out] + [r[0] for r in REJECTS]
+    assert len(set(names)) == len(names), "case names must be unique"
+    data = {
+        "python": sys.version.split()[0],
+        "numpy": np.__version__,
+        "envs": ENVS,
+        "cases": out,
+        # a reject may carry a fifth item: the functions of an expression, or the expression that calls the functions
+        "rejects": [{"name": r[0], "where": r[1], "source": r[2], "line": r[3], **(r[4] if len(r) > 4 else {})} for r in REJECTS],
+    }
+    (HERE / "cases.json").write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8", newline="\n")
+    print(f"wrote cases.json: {len(out)} cases, {sum('error' in c for c in out)} of them errors, {len(REJECTS)} rejects")
+
+
+if __name__ == "__main__":  # importing this file must not rewrite anything
+    main()

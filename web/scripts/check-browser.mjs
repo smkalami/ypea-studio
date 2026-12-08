@@ -401,6 +401,82 @@ async function check(browser, prefix) {
     await unwritten(name);
     say('a project left and opened again at once opened as it was left: the edit was there, also after a save and a reload, the result made before the edit was marked as changed, and the one made after it was not');
   };
+  // Two tabs on one project (H1 of the audit of 2026-12-08), an edit and a reload at once (M1), an address of a page that does not
+  // exist (L6) and a start page that fails while it is drawn (M5). In a context of their own, so that the projects of the other steps stay.
+  const tabs = async () => {
+    const own = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+    const [a, b] = [await own.newPage(), await own.newPage()];
+    for (const [p, label] of [[a, "tab A"], [b, "tab B"]]) {
+      p.on("pageerror", (error) => problems.push(`${label} page error: ${error.message}`));
+      p.on("console", (message) => message.type() === "error" && problems.push(`${label} console error: ${message.text()}`));
+    }
+    const named = (p, name) => p.getByRole("heading", { name, exact: true });
+    const savedIn = (p) => p.locator(".saving").filter({ hasText: "Saved in this browser" }).waitFor();
+    const nameOf = (p) => p.locator(".panel").getByLabel(/^\s*Project name/);
+    await a.goto(site.url);
+    await a.getByRole("button", { name: "New Blank Project", exact: true }).click();
+    await named(a, "Untitled project").waitFor();
+    await savedIn(a);
+    await b.goto(a.url());
+    await named(b, "Untitled project").waitFor();
+    // A renames: B says so at once, and keeps its own later edit unsaved, offered as a file
+    await nameOf(a).fill("Renamed in tab A");
+    await savedIn(a);
+    const notice = b.locator(".changed-elsewhere");
+    await notice.getByText("This project was changed in another tab. Reload to see it.").waitFor();
+    await b.locator(".panel").getByLabel(/^\s*Description/).fill("Typed in tab B");
+    await b.locator(".saving").filter({ hasText: "Not saved" }).waitFor();
+    const [mine] = await Promise.all([b.waitForEvent("download"), notice.getByRole("button", { name: "Download Your Version", exact: true }).click()]);
+    assert.equal(JSON.parse(await readFile(await mine.path(), "utf8")).description, "Typed in tab B");
+    await notice.getByRole("button", { name: "Reload", exact: true }).click();
+    await named(b, "Renamed in tab A").waitFor();
+    assert.equal(await b.locator(".panel").getByLabel(/^\s*Description/).inputValue(), "", "nothing of B was stored over A");
+    await a.reload();
+    await named(a, "Renamed in tab A").waitFor();
+    // the start page of the other tab follows a rename at once
+    await b.goto(site.url);
+    await b.getByRole("link", { name: "Open Renamed in tab A", exact: true }).waitFor();
+    await nameOf(a).fill("Renamed again");
+    await b.getByRole("link", { name: "Open Renamed again", exact: true }).waitFor();
+    say('two tabs: the second said "This project was changed in another tab. Reload to see it." at once, stored nothing over the first, offered its own edit as a file, and its start page followed a rename');
+    // an edit and a reload at once keep the edit
+    for (let k = 0; k < 5; k++) {
+      await nameOf(a).fill(`Reloaded ${k}`);
+      await a.reload();
+      await named(a, `Reloaded ${k}`).waitFor();
+    }
+    // an address of a page that the project does not have says so
+    await a.goto(a.url().replace(/(#\/project\/[^/]+).*$/, "$1/variable.99"));
+    await a.getByRole("status").filter({ hasText: "This address names a page that this project does not have" }).waitFor();
+    say("an edit followed at once by a reload was kept 5 times of 5, and an address of a missing variable said so");
+    // a stored record that the start page cannot draw: the page says so, with the error in a closed fold, and comes back once the record is gone
+    await a.goto(site.url);
+    await named(a, "Your Projects").waitFor();
+    const quiet = problems.length;
+    const damage = (put) => a.evaluate((put) => new Promise((resolve) => {
+      const open = indexedDB.open("ypea-studio");
+      open.onsuccess = () => {
+        const store = open.result.transaction("projects", "readwrite").objectStore("projects");
+        store.getAll().onsuccess = (event) => ((put ? store.put({ ...event.target.result[0], id: "damaged", updated: "not a time" }) : store.delete("damaged")).onsuccess = () => resolve());
+      };
+    }), put);
+    await damage(true);
+    await a.reload();
+    await named(a, "This page could not be shown").waitFor();
+    const fold = a.locator("details", { hasText: "Text of the Error" });
+    assert.equal(await fold.evaluate((details) => details.open), false);
+    await fold.locator("summary").click();
+    await fold.getByText("Invalid time value").waitFor();
+    await damage(false);
+    await a.getByRole("button", { name: "All Projects", exact: true }).click();
+    await named(a, "Your Projects").waitFor();
+    // the errors of this part are the ones it made
+    assert.ok(problems.length > quiet);
+    problems.splice(quiet);
+    say('a start page that failed while it was drawn said "This page could not be shown" with the error in a closed fold, and All Projects brought the list back');
+    await own.close();
+  };
+
   // 1. The description and the Python link are in the HTML itself, before any script runs.
   const html = await (await fetch(site.url)).text();
   assert.match(html, /<meta name="description" content="A free browser app, by Yarpiz, for describing and solving optimization problems\." \/>/);
@@ -771,6 +847,45 @@ async function check(browser, prefix) {
     await button(`Delete ${name}`).waitFor({ state: "detached" });
   }
   say("CEC suites: a function of CEC 2017 and one of CEC 2022 open from their cards with their official data, show their objective as not editable, and run to a value at or above their minimum");
+
+  // Try It on a front (owner decision 69): after a run of NSGA-II on ZDT1, each solution of its front is a candidate under
+  // the objectives, picked in a select in the order of the front, with the keys on the front chart, or by a click on a mark.
+  await page.getByRole("button", { name: /^ZDT1/ }).first().click();
+  await page.locator(".runbar").waitFor();
+  await run();
+  await finished();
+  await side("Objective").click();
+  const tryFront = page.locator("section").filter({ has: page.getByRole("heading", { name: "Try It", exact: true }) });
+  const frontCandidate = tryFront.getByLabel("Candidate", { exact: true });
+  const frontChoice = (await choices(frontCandidate)).find((text) => /^Front of Run \d+ · NSGA-II 1/.test(text));
+  assert.ok(frontChoice, "a run with several objectives is offered as a front");
+  await choose(frontCandidate, `front.${frontChoice.match(/^Front of Run (\d+)/)[1]}`);
+  const member = tryFront.getByLabel("Solution of the front", { exact: true });
+  assert.equal(await chosen(member), "0");
+  const members = await choices(member);
+  assert.match(members[0], /^Solution 0: f1 = -?[\d.e-]+, f2 = -?[\d.e-]+$/);
+  // ZDT1 has no constraints, so every solution of the front is a mark of the chart
+  const frontChart = tryFront.getByRole("group", { name: /^The front of the run\./ });
+  await frontChart.focus();
+  await page.keyboard.press("End");
+  assert.equal(await chosen(member), String(members.length - 1));
+  await page.keyboard.press("ArrowLeft");
+  assert.equal(await chosen(member), String(members.length - 2));
+  await tryFront.locator(".hint[aria-live]", { hasText: `${members[members.length - 2]}.` }).waitFor();
+  // the first solution has the smallest f1 and the largest f2, so it is the mark nearest the top left corner of the chart
+  await frontChart.scrollIntoViewIfNeeded();
+  const chartBox = await frontChart.locator("svg").boundingBox();
+  await page.mouse.click(chartBox.x + chartBox.width * 0.12, chartBox.y + chartBox.height * 0.08);
+  assert.equal(await chosen(member), "0");
+  await write(tryFront.getByLabel(/^Expression to try/), "x[0]");
+  await tryFront.getByRole("button", { name: "Evaluate", exact: true }).click();
+  await tryFront.locator("p", { hasText: /^Value: -?[\d.e-]*\d$/ }).waitFor();
+  assert.match(await tryFront.locator(".solution-text").innerText(), /^x = /);
+  await toList();
+  await page.getByRole("button", { name: /^Delete ZDT1/ }).first().click();
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: /^Delete ZDT1/ }).waitFor({ state: "detached" });
+  say(`Try It on a front: the ${members.length} solutions of an NSGA-II run on ZDT1 are offered in the order of the front, End and the left arrow on the chart and a click on its first mark picked them, and x[0] was evaluated for the solution picked`);
 
   // 8. The line fit, built from a blank project with its own CSV.
   await button("New Blank Project").click();
@@ -1171,6 +1286,16 @@ async function check(browser, prefix) {
   await button("Pin").click();
   await button("Unpin").waitFor();
   await side(`Run ${olderRun} ·`).locator(".pinned").waitFor();
+  // deleting a run, a pinned one too, happens at once, and Undo puts it back as it was (decision 72)
+  const pinnedResult = await result.innerText();
+  await button("Delete this run").click();
+  await status.filter({ hasText: new RegExp(`^Run ${olderRun} · GA run was deleted\\.$`) }).waitFor();
+  assert.equal(await side(`Run ${olderRun} ·`).count(), 0);
+  await page.locator(".runbar .run-status").getByRole("button", { name: "Undo", exact: true }).click();
+  await status.filter({ hasText: `Run ${olderRun} · GA run is back.` }).waitFor();
+  await side(`Run ${olderRun} ·`).locator(".pinned").waitFor();
+  await side(`Run ${olderRun} ·`).click();
+  assert.equal(await result.innerText(), pinnedResult, "the same run, with its number, its pin and its result");
   await side("GA run").click();
   assert.match(await ownRuns.nth(1).innerText(), /pinned/);
   await ownRuns.nth(1).locator("th > .btn").click();
@@ -1291,6 +1416,25 @@ async function check(browser, prefix) {
   assert.match(await result.innerText(), /Objective \(minimized\)\s+5(\.0+\d*)?\s/);
   say("tensor: c of 2 by 2 by 3 values, c[1, 1, 2] = 5 typed in the table c[1], and x * x + c[1, 1, 2] + c[0, 1, 2] ran to about 5");
 
+  // A variable of three axes (decision 71): its sizes typed as 2 x 3 x 4, read by position in the objective, and its values
+  // on the run's page one table at a time, as the page of a tensor shows them.
+  await addVariable();
+  await choose(field("Shape"), "3");
+  await field("Sizes of the axes").fill("2 x 3 x 4");
+  await side("Variables").click();
+  assert.match(await here.locator("table.rows tbody").innerText(), /x2\s+Real\s+2 by 3 by 4\s+0 to 1/);
+  await side("Objective").click();
+  await write(field("Expression"), "x * x + c[1, 1, 2] + c[0, 1, 2] + x2[1, 2, 3] + ops.sum(x2[0]) * 0.001");
+  await page.locator(".ok").filter({ hasText: "Checked: this gives one number." }).waitFor();
+  await run();
+  await finished();
+  assert.match(await result.innerText(), /x2\s+2 by 3 by 4 values, shown below one table at a time/);
+  await result.getByRole("heading", { name: "Values of x2" }).waitFor();
+  await field("Position on axis 0", result).fill("1");
+  await result.getByText("The grid shows x2[1]: axis 1 down the rows and axis 2 across the columns.").waitFor();
+  assert.equal(await result.getByRole("group", { name: "Values of x2[1]" }).locator("tbody tr").count(), 3);
+  say("variable of three axes: x2 of 2 x 3 x 4 typed under Shape, read as x2[1, 2, 3] and ops.sum(x2[0]) in the objective, and its table x2[1] shown on the run's page");
+
   // A vector and a number (decision 48): each is an item of Data with its own page, and an objective uses both by name.
   await toList();
   await blank("Vector and number");
@@ -1342,7 +1486,14 @@ async function check(browser, prefix) {
   await page.getByRole("menuitem", { name: "Run Experiment", exact: true }).click();
   await page.locator('.panel[data-page^="comparison."]').waitFor({ timeout: 120000 });
   await heading("Experiment 1").waitFor();
-  say("menu bar: Ctrl+Z undid one step, Ctrl+Enter ran the solver of its page, and Project, Run Comparison ran a comparison and opened it");  // Vehicle routing, built from a blank project: ordered groups, and the two presets that write helper functions.
+  // deleting an experiment happens at once, and Undo puts it back under its own number (decision 72)
+  await button("Delete This Experiment").click();
+  await status.filter({ hasText: "Experiment 1 was deleted." }).waitFor();
+  await page.locator(".runbar .run-status").getByRole("button", { name: "Undo", exact: true }).click();
+  await status.filter({ hasText: "Experiment 1 is back." }).waitFor();
+  await side("Experiment 1").click();
+  await heading("Experiment 1").waitFor();
+  say("menu bar: Ctrl+Z undid one step, Ctrl+Enter ran the solver of its page, and Project, Run Comparison ran a comparison and opened it, which was deleted and put back with Undo");  // Vehicle routing, built from a blank project: ordered groups, and the two presets that write helper functions.
   await toList();
   await blank("My routes");
   await side("Data").click();
@@ -2406,7 +2557,7 @@ async function check(browser, prefix) {
   await toList();
   await fromList("Long benchmark");
   await side("Functions").click();
-  await write(field("Function definitions"), "def slow(a):\n    s = 0\n    for i in range(1000000000000):\n        s += i\n    return s\n");
+  await write(field("Function definitions"), "def slow(a):\n    s = 0\n    for i in range(1000000000000):\n        s += 1\n    return s\n");
   await side("Objective").click();
   await write(field("Expression"), "sum(x ** 2) + slow(x)");
   await side("Test a candidate").click();
@@ -2557,6 +2708,7 @@ async function check(browser, prefix) {
   say('an application that cannot be fetched: "The example "Antenna array" could not be loaded. Check the connection and try again."');
   await editorWrites();
   await reopened();
+  await tabs();
   // The code editor. An empty Functions part offers a start that works. A function is then typed key by key.
   await blank("Editor");
   await side("Variables").click();
@@ -2740,10 +2892,10 @@ async function check(browser, prefix) {
 
   // one worker per run, and for each of the four comparisons (the knapsack, the long benchmark, the one of the menu and the one of the run bar) as many workers as the app's rule gives on this computer
   const pools = 3 * Math.max(1, Math.min((cores || 2) - 1, 8, 10)) + Math.max(1, Math.min((cores || 2) - 1, 8, 4));
-  // 25 runs counted on 2026-12-06 after the redesign, the run of Ctrl+Enter among them, and one more for the tensor (2026-12-07)
-  assert.equal(runWorkers, 26 + applications.length + drawings.length + cecCards.length + pools, "one worker per run, and one pool per comparison");
+  // 25 runs counted on 2026-12-06 after the redesign, the run of Ctrl+Enter among them, one more for the tensor and one for Try It on a front (2026-12-07), and one for the variable of three axes
+  assert.equal(runWorkers, 28 + applications.length + drawings.length + cecCards.length + pools, "one worker per run, and one pool per comparison");
   assert.deepEqual(problems, []);
-  say(`${runWorkers} run workers (${26 + applications.length + drawings.length + cecCards.length} runs and ${pools} for four comparisons) and ${helpWorkers} helper workers loaded, no page errors, no failed requests, no requests outside the site`);
+  say(`${runWorkers} run workers (${28 + applications.length + drawings.length + cecCards.length} runs and ${pools} for four comparisons) and ${helpWorkers} helper workers loaded, no page errors, no failed requests, no requests outside the site`);
   await context.close();
 }
 

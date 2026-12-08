@@ -8,7 +8,7 @@
 import type { Comparison } from "../engine/compare.ts";
 import type { DetailsOutcome, PlainSolution, Project } from "../engine/project.ts";
 import type { FrontResult, SingleResult as RunResult } from "../engine/run.ts";
-import { experimentFigures, frontRunFigures, historyFigure, seriesFigure, solutionFigure } from "./figures/build.ts";
+import { detailFigure, experimentFigures, frontRunFigures, historyFigure, solutionFigure } from "./figures/build.ts";
 import { type Figure, figureSvg, type Words } from "./figures/figure.ts";
 import { html, Markup, show } from "./report-html.ts";
 
@@ -58,7 +58,7 @@ export function comparisonCharts(comparison: Parameters<typeof experimentFigures
 
 /**
  * The named results that the function details gives for the solution (owner decision 55): the
- * numbers as a table and each list as a chart, or the error that stopped details, with its line in
+ * numbers as a table and each list or pair (t, y) as a chart, or the error that stopped details, with its line in
  * the functions of the definition below.
  */
 export function detailsPart(outcome: DetailsOutcome, id: string): Markup {
@@ -75,7 +75,7 @@ ${numbers.length > 0 && html`<table>
 <tbody>${numbers.map((d) => html`<tr><th scope="row">${d.name}</th><td class="num">${Number.isFinite(d.value) ? show(d.value) : "not a finite number"}</td></tr>`)}</tbody>
 </table>`}
 ${lists.length > 0 && html`<div class="figures">${lists.map((d, k) => {
-    const drawn = seriesFigure(d.name, d.value as number[]);
+    const drawn = detailFigure(d.name, d.value as unknown[]);
     return drawn ? figure(drawn, `${id}-${k}`) : html`<p class="note">${d.name}: fewer than two of its values are finite numbers, so there is no chart.</p>`;
   })}</div>`}`;
 }

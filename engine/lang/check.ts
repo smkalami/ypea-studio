@@ -271,6 +271,7 @@ class Checker {
         return this.call(e);
       case "cmp":
       case "dict":
+      case "pair":
         e.xs!.forEach((x) => this.expr(x));
         return;
       default: // un, bin, logic

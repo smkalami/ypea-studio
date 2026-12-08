@@ -9,6 +9,7 @@ import { keptSpace, keptSpaceProject, type Project, renamedProject, renamedSetup
 import { isFrontResult, type RunResult } from "../../engine/run.ts";
 import { count, definitionOf, type Experiment, experimentsOf, plural } from "./draft.ts";
 import type { RunRequest } from "./protocol.ts";
+import { isObject } from "./util.ts";
 
 /** The most runs of one experiment that the form accepts. */
 export const MAX_RUNS = 100;
@@ -153,7 +154,6 @@ export function runsOf(stored: Pick<StoredComparison, "project" | "experiments">
   return stored.experiments.map((e) => ({ name: e.name, project: projectOf(stored.project, e), results: e.results }));
 }
 
-const isObject = (v: unknown): v is Record<string, any> => typeof v === "object" && v !== null && !Array.isArray(v);
 const numbers = (v: unknown, nullable = false) => Array.isArray(v) && v.every((x) => typeof x === "number" || (nullable && x === null));
 
 /**

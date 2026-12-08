@@ -9,7 +9,7 @@
 
 import { gap, measure, type Op } from "../engine/constraints.ts";
 import { METHODS } from "../engine/methods/index.ts";
-import { type DataTable, detailsOf, objectiveName, objectivesOf, type PlainSolution, type Project } from "../engine/project.ts";
+import { cecBoundsWarning, type DataTable, detailsOf, objectiveName, objectivesOf, type PlainSolution, type Project } from "../engine/project.ts";
 import { type FrontResult, isFrontResult, type RunResult as AnyResult, type SingleResult as RunResult } from "../engine/run.ts";
 import { type DescribedComparison, type DescribedFronts, gapToReference, refPointWords, SPREAD_NOISE } from "./data.ts";
 import { comparisonCharts, detailsPart, frontCharts, historyChart, problemDrawing } from "./report-drawings.ts";
@@ -216,6 +216,9 @@ function valueOf(value: unknown): Markup {
   return html`<ul class="lines">${value.slice(0, LIST_LINES).map((row, i) => html`<li>${i}: ${Array.isArray(row) ? (row.length ? list(row) : "empty") : show(row)}</li>`)}${value.length > LIST_LINES && html`<li>and ${count(value.length - LIST_LINES)} more lines</li>`}</ul>`;
 }
 
+/** The shape of a variable of 3 or more axes, whose value the report lists as it lists a tensor of data. */
+const tensorShape = (v: Project["variables"][number]) => ("shape" in v && v.shape.length > 2 ? v.shape : undefined);
+
 function dataTable(t: DataTable): Markup {
   if (t.kind === "number") return html`<p>Number <code>${t.name}</code>: ${show(t.value)}${t.unit && ` ${t.unit}`}.</p>`;
   if (t.kind === "vector") {
@@ -388,6 +391,7 @@ ${objectives.map((o, k) => html`<p>${o.sense === "min" ? "Minimize" : "Maximize"
 <pre><code>${o.source}</code></pre>`)}` : html`<h3>Objective</h3>
 <p>${sense === "min" ? "Minimize" : "Maximize"}${unit && `, in ${unit}`}:</p>
 <pre><code>${objective.source}</code></pre>`}
+${cecBoundsWarning(project) && html`<p class="note warning"><strong>Not the official bounds:</strong> ${cecBoundsWarning(project)}</p>`}
 
 <h3>Constraints</h3>
 ${constraints.length === 0 ? html`<p>The project has no constraints.</p>` : html`<table>
@@ -563,8 +567,9 @@ ${checks.length > 0 && html`<h3>Constraints</h3>
 <h3>Solution</h3>
 <table>
 <thead><tr><th scope="col">Variable</th><th scope="col">Value</th><th scope="col">Unit</th></tr></thead>
-<tbody>${project.variables.map((v) => html`<tr><th scope="row"><code>${v.name}</code></th><td>${valueOf(best.solution[v.name])}</td><td>${"unit" in v && v.unit}</td></tr>`)}</tbody>
+<tbody>${project.variables.map((v) => html`<tr><th scope="row"><code>${v.name}</code></th><td>${tensorShape(v) ? `${tensorShape(v)!.map(count).join(" by ")} values, listed below` : valueOf(best.solution[v.name])}</td><td>${"unit" in v && v.unit}</td></tr>`)}</tbody>
 </table>
+${project.variables.filter((v) => tensorShape(v)).map((v) => dataTable({ name: v.name, kind: "tensor", shape: tensorShape(v)!, values: [best.solution[v.name]].flat(Infinity) as number[], unit: "unit" in v ? v.unit : undefined }))}
 
 <h3>Drawings</h3>
 <div class="figures">

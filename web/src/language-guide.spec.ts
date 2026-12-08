@@ -20,7 +20,7 @@ test("every example of the guide is code that the language takes and runs", () =
       details: !section.call,
     });
     const solution = { x: Float64Array.of(1.5, -2, 3, 0.5, 4), take: Int32Array.of(1, 0, 1, 1, 0), route: Int32Array.of(3, 0, 4, 1, 2), t: Float64Array.of(1, 2, 3, 4, 5, 6) };
-    const value = section.call ? program.expressions[0].value(solution) : program.details!.value(solution).flatMap((v) => (typeof v === "number" ? [v] : Array.from(v as ArrayLike<number>)));
+    const value = section.call ? program.expressions[0].value(solution) : program.details!.value(solution).flat(2);
     assert.ok([value].flat().every(Number.isFinite), `${section.title} gave ${value}`);
   }
 });

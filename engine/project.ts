@@ -7,7 +7,7 @@ import { compile, dataInputs, type InputSpec, LanguageError, type Plain, Runtime
 import { MAX_AXES } from "./lang/parse.ts";
 import type { Settings } from "./methods/common.ts";
 import { METHODS, renameSettings, searchSpace } from "./methods/index.ts";
-import { fromPlain, makeVariable, toPlain, type Value, type Variable, type VariableSpec } from "./variables.ts";
+import { decodedSize, fromPlain, isCount, isFinite, makeVariable, MAX_DECODED, toPlain, type Value, type Variable, type VariableSpec } from "./variables.ts";
 
 export const FORMAT = "ypea-studio-project";
 export const FORMAT_VERSION = 1;
@@ -146,6 +146,22 @@ export interface Objective {
 export const objectivesOf = (project: Pick<Project, "objective" | "objectives">): Objective[] =>
   project.objectives ?? (project.objective ? [project.objective] : []);
 
+/**
+ * For a project whose objective is a function of a CEC suite with bounds other than the official [-100, 100]: the
+ * words that say so (owner decision 69). The bounds stay editable, but results with other bounds cannot be compared
+ * with the published results of the suite. Undefined for every other project.
+ */
+export function cecBoundsWarning(project: Pick<Project, "objective" | "objectives" | "variables">): string | undefined {
+  const builtin = objectivesOf(project)[0]?.builtin, v = project.variables[0];
+  if (!builtin || !v || !("lb" in v)) return undefined;
+  const lb = [v.lb].flat(), ub = [v.ub].flat();
+  if (lb.every((b) => b === -100) && ub.every((b) => b === 100)) return undefined;
+  const same = lb.every((b) => b === lb[0]) && ub.every((b) => b === ub[0]);
+  const these = same ? `${lb[0]} to ${ub[0]}` : "not the same for all its values";
+  return `The bounds of ${v.name} are ${these} here, not the official -100 to 100 of ${cecName(builtin.suite, builtin.function)}. ` +
+    "Results with other bounds cannot be compared with published results of the suite.";
+}
+
 /** The name of objective i, as the screen and the script show it: its own name, or f1, f2 and so on, counted from 1 as formulas count them. */
 export const objectiveName = (o: Objective, i: number): string => o.name || `f${i + 1}`;
 
@@ -202,8 +218,6 @@ const fail = (message: string): never => {
   throw new Error(`Project file: ${message}`);
 };
 const isObject = (v: unknown): v is Record<string, any> => typeof v === "object" && v !== null && !Array.isArray(v);
-const isFinite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-const isCount = (v: unknown, low: number): v is number => Number.isInteger(v) && (v as number) >= low;
 const isText = (v: unknown): v is string => typeof v === "string";
 const optionalText = (owner: Record<string, any>, key: string, where: string) => {
   if (owner[key] !== undefined && !isText(owner[key])) fail(`${where} "${key}" must be text`);
@@ -282,6 +296,9 @@ export function parseProject(json: unknown): Project {
   }
 
   if (!Array.isArray(p.variables) || p.variables.length === 0) fail(`"variables" must be a non-empty list`);
+  // every variable makes buffers of its decoded size, so a small file could ask for gigabytes: the total is checked first
+  const decoded = p.variables.reduce((total: number, v: unknown) => total + decodedSize(v), 0);
+  if (decoded > MAX_DECODED) fail(`"variables" are too large together (${decoded} values, the limit is ${MAX_DECODED})`);
   const variables: Variable[] = [];
   for (const v of p.variables) {
     try {
@@ -638,8 +655,15 @@ export function buildCurve(project: Project): ((plain: PlainSolution) => number[
   };
 }
 
-/** The named results of one solution that the function `details` gives, in its order: a number for the table, a list for a chart. */
-export type Details = { name: string; value: number | number[] }[];
+/**
+ * The named results of one solution that the function `details` gives, in its order: a number for the table, a list for a
+ * chart against its positions, and a pair [t, y] of two lists of one length for a chart of y against t (owner decision 69).
+ */
+export type Details = { name: string; value: DetailValue }[];
+export type DetailValue = number | number[] | [number[], number[]];
+
+/** Is this result of details a pair (t, y)? A list holds numbers (or null for a number that is not finite, in a file), a pair two lists. */
+export const isPair = (value: unknown): value is [number[], number[]] => Array.isArray(value) && value.length === 2 && Array.isArray(value[0]) && Array.isArray(value[1]);
 
 /**
  * What `details` gave for a solution, or why it gave nothing. `field` and `line` say where the
@@ -658,8 +682,18 @@ export function buildDetails(project: Project): ((plain: PlainSolution) => Detai
   if (!details) return undefined;
   return (plain) => {
     const values = details.value(solutionFromPlain(variables, plain));
-    return details.keys.map((name, k) => ({ name, value: values[k] as number | number[] }));
+    return details.keys.map((name, k) => ({ name, value: values[k] as DetailValue }));
   };
+}
+
+/** Whether a project's details gives a pair (t, y) as one of its results. False when it has no details or its text cannot be translated. */
+export function detailsHasPair(project: Project): boolean {
+  try {
+    const variables = project.variables.map(makeVariable);
+    return translate({ functions: project.functions, data: dataInputs(project.data), variables: variables.map(inputOf), expressions: [], details: true }).details?.shapes.includes("pair") ?? false;
+  } catch {
+    return false;
+  }
 }
 
 /** An error of the translator or of a run, with the field and the line (and for text outside the language the column) where it is. */

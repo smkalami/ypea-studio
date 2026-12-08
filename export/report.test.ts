@@ -160,6 +160,20 @@ test("a tensor is listed with the data, one row for each value with its position
   assert.ok(page.includes('<tr><td class="num">1</td><td class="num">2</td><td class="num">1</td><td class="num">121</td></tr>'), page);
 });
 
+test("a variable of three axes is listed below the solution as a tensor is, one row for each value with its positions", () => {
+  const project = parseProject({
+    format: "ypea-studio-project", version: 1, name: "Variable of three axes",
+    variables: [{ name: "x", type: "integer", shape: [2, 1, 2], lb: 0, ub: 9, unit: "units" }],
+    objective: { sense: "min", source: "x[0, 0, 0] + 2 * x[1, 0, 1]" },
+    run: { method: "random", settings: {}, budget: 20, seed: 1 },
+  });
+  const result = runProject(project), last = [result.best.solution.x].flat(Infinity).at(-1);
+  const page = reportHtml({ project, result });
+  assert.ok(page.includes("<td>2 by 1 by 2 values, listed below</td>"), page);
+  assert.ok(page.includes("<code>x</code>: a tensor of 2 by 1 by 2 values, in units, one row for each value. All of it is shown."));
+  assert.ok(page.includes(`<tr><td class="num">1</td><td class="num">0</td><td class="num">1</td><td class="num">${last}</td></tr>`), page);
+});
+
 test("the baseline and the reference are told apart, and a percent appears only when it means something", () => {
   const project = quick(example("linefit.json")), run = runProject(project);
   // hand-set values, so that the wording is checked and not the tuning of an example
@@ -546,4 +560,29 @@ test("details: hostile names stay text, and a value that is not finite is said i
   const failed = detailsPart({ error: "<b>bad</b>", field: "details", line: 3 }, "d").text;
   assertInert(inPage(failed));
   assert.ok(failed.includes("&lt;b&gt;bad&lt;/b&gt;"));
+});
+
+test("details: a pair (t, y) is drawn as y against t, with the axes named from its name (owner decision 69)", () => {
+  const page = detailsPart({ details: [
+    { name: "Step response against time (s)", value: [[0, 0.5, 1, 1.5], [0, 0.8, 1.1, 1]] },
+    { name: "Load", value: [[0, 1, 2], [3, NaN, 4]] },
+  ] }, "d").text;
+  assert.equal(page.match(/<svg /g)?.length, 2);
+  for (const label of [">Time (s)<", ">Step response<", ">x<", ">Load<"]) assert.ok(page.includes(label), label);
+  assert.ok(page.includes("Step response against time (s): 4 points, Time (s) from 0 to 1.5 and Step response from 0 to 1.1."));
+  assert.ok(page.includes("1 point has a value that is not a finite number and is not drawn."));
+});
+
+test("a CEC function with bounds other than [-100, 100] is flagged in the definition of the report (owner decision 69)", () => {
+  const cec = (lb: number) => parseProject({
+    format: "ypea-studio-project", version: 1, name: "CEC with other bounds",
+    variables: [{ name: "x", type: "real", shape: [2], lb, ub: 100 }],
+    objective: { sense: "min", source: "ypea.benchmarks.cec2017_function(1, len(x))(x)", builtin: { suite: "cec2017", function: 1 } },
+    run: { method: "random", settings: {}, budget: 50, seed: 1 },
+  });
+  // the result of a plain project of the same shape: the warning comes from the definition alone
+  const plain = parseProject({ format: "ypea-studio-project", version: 1, name: "Plain", variables: [{ name: "x", type: "real", shape: [2], lb: -100, ub: 100 }], objective: { sense: "min", source: "sum(x * x)" }, run: { method: "random", settings: {}, budget: 50, seed: 1 } });
+  const result = runProject(plain);
+  assert.ok(reportHtml({ project: cec(-50), result }).includes("<strong>Not the official bounds:</strong> The bounds of x are -50 to 100 here, not the official -100 to 100 of CEC 2017 F1."));
+  assert.equal(reportHtml({ project: cec(-100), result }).includes("Not the official bounds"), false);
 });

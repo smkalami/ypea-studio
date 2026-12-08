@@ -1,4 +1,4 @@
-// A tensor of data, edited one table at a time: the table of its last two axes at the positions
+// A tensor of data, or a variable of 3 or more axes, edited or read one table at a time: the table of its last two axes at the positions
 // chosen on the axes before them. The values are kept in NumPy's order (the last axis changes
 // fastest), so a table is one run of values. Also the change of its shape, which keeps every value
 // whose positions still fit.
@@ -6,6 +6,8 @@
 import type { DataTable } from "../../engine/project.ts";
 
 export type Tensor = Extract<DataTable, { kind: "tensor" }>;
+/** Values in NumPy's order with their shape: a tensor of data, or the value of a variable of any number of axes. */
+type Shaped = { shape: number[]; values: number[] };
 
 const product = (sizes: number[]) => sizes.reduce((a, b) => a * b, 1);
 
@@ -27,13 +29,13 @@ const start = (shape: number[], lead: number[]) => {
 };
 
 /** The table at `lead`, as rows. */
-export function sliceOf(t: Tensor, lead: number[]): number[][] {
+export function sliceOf(t: Shaped, lead: number[]): number[][] {
   const [rows, columns] = sliceSize(t.shape), from = start(t.shape, clampLead(t.shape, lead));
   return Array.from({ length: rows }, (_, r) => t.values.slice(from + r * columns, from + (r + 1) * columns));
 }
 
 /** The tensor with the table at `lead` replaced by `rows`, which must have the table's size. */
-export function withSlice(t: Tensor, lead: number[], rows: number[][]): Tensor {
+export function withSlice<T extends Shaped>(t: T, lead: number[], rows: number[][]): T {
   const [height, width] = sliceSize(t.shape);
   if (rows.length !== height || rows.some((row) => row.length !== width)) throw new Error(`A table of this tensor has ${height} rows and ${width} columns.`);
   const values = t.values.slice(), from = start(t.shape, clampLead(t.shape, lead));

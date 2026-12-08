@@ -335,6 +335,80 @@
      "seed": 7
     }
    }
+  },
+  {
+   "name": "de_sphere_budget_7",
+   "ypea": {
+    "class": "DE",
+    "kwargs": {
+     "pop_size": 30
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "DE parity: sphere_rand1bin",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "de",
+     "settings": {
+      "pop_size": 30
+     },
+     "budget": 7,
+     "seed": 7
+    }
+   }
+  },
+  {
+   "name": "de_sphere_budget_1",
+   "ypea": {
+    "class": "DE",
+    "kwargs": {
+     "pop_size": 30
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "DE parity: sphere_rand1bin",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "de",
+     "settings": {
+      "pop_size": 30
+     },
+     "budget": 1,
+     "seed": 7
+    }
+   }
   }
  ]
 }

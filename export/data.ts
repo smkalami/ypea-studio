@@ -134,17 +134,21 @@ export function toCsv(rows: Cell[][]): string {
 
 /**
  * The solution, one value per line: variable, position, value, unit. Positions start at 0. The
- * position is empty for a single number, "3" in a list, and "1 3" (row, then column, with a
- * space between) in a table. For groups it is the group, then the place within the group, and the
- * value is the item. A group with no items has no line.
+ * position is empty for a single number, "3" in a list, "1 3" (row, then column, with a space
+ * between) in a table, and one position for each axis, "1 0 3", for 3 or more axes. For groups it
+ * is the group, then the place within the group, and the value is the item. A group with no items
+ * has no line. A project with a variable of 3 or more axes also gets the columns axis_0, axis_1 and
+ * so on, the position on each axis of a value that has one, as the CSV file of a tensor has them.
  */
 export function solutionCsv(project: Project, result: SingleResult): string {
-  const rows: Cell[][] = [["variable", "position", "value", "unit"]];
+  // with a variable of 3 or more axes, also one column for each axis, as the CSV file of a tensor has them
+  const axes = Math.max(0, ...project.variables.map((v) => ("shape" in v && v.shape.length > 2 ? v.shape.length : 0)));
+  const rows: Cell[][] = [["variable", "position", "value", "unit", ...Array.from({ length: axes }, (_, a) => `axis_${a}`)]];
   for (const v of project.variables) {
     const unit = "unit" in v ? v.unit : undefined;
     const walk = (value: unknown, path: number[]) => {
       if (Array.isArray(value)) value.forEach((inner, i) => walk(inner, [...path, i]));
-      else rows.push([v.name, path.length === 1 ? path[0] : path.join(" "), typeof value === "number" ? value : null, unit]);
+      else rows.push([v.name, path.length === 1 ? path[0] : path.join(" "), typeof value === "number" ? value : null, unit, ...Array.from({ length: axes }, (_, a) => ("shape" in v ? path[a] : undefined))]);
     };
     walk(result.best.solution[v.name], []);
   }

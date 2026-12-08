@@ -42,7 +42,11 @@ const MESSAGES = [
   "A list would become too long.",
   "A list cannot have a negative length.",
   "A `while` loop made more than 10 million rounds. Check that its condition becomes false at some point.",
+  "A whole number reached 2^53 (9,007,199,254,740,992) or more in size. Studio keeps whole numbers exact only below that, where Python keeps every digit and NumPy wraps around. Use decimal numbers for values this large, for example 2.0 ** 60.",
 ];
+
+/** The largest whole number that float64 holds exactly together with its neighbors: 2^53 - 1. */
+const MAX_WHOLE = Number.MAX_SAFE_INTEGER;
 
 /** Zero with the sign of x, as C's copysign(0, x). */
 const signedZero = (x: number) => (x < 0 || (x === 0 && 1 / x < 0) ? -0 : 0);
@@ -106,12 +110,22 @@ function makeRuntime() {
     if (a === 1 || (a === -1 && (b === Infinity || b === -Infinity))) return 1;
     return Math.pow(a, b);
   };
-  /** A whole number to a whole power of at least 0, by exact multiplications. */
-  const wholePow = (a: number, b: number): number => {
-    if (!(b < 2 ** 53)) return Math.pow(a, b);
+  /**
+   * A whole number that an operation has just made, refused from 2^53 on: float64 would round it, where Python keeps every
+   * digit and NumPy's int64 wraps around. A value that is not finite passes (a division by zero, spec section 4).
+   */
+  const wh = (v: number, site?: Site): number => (v <= MAX_WHOLE && v >= -MAX_WHOLE ? v + 0 : v - v === 0 ? fail(11, site) : v);
+
+  /**
+   * A whole number to a whole power of at least 0, by exact multiplications. The partial results never exceed the answer
+   * in size, so checking the answer is enough.
+   */
+  const wholePow = (a: number, b: number, site?: Site): number => {
     let result = 1;
-    for (let base = a, e = b; e > 0; e = Math.floor(e / 2), base *= base) if (e % 2 === 1) result *= base;
-    return result + 0;
+    if (!(b < 2 ** 53)) result = Math.pow(a, b);
+    else for (let base = a, e = b; e > 0; e = Math.floor(e / 2), base *= base) if (e % 2 === 1) result *= base;
+    // from a finite base, an infinite answer is an overflow too
+    return a - a === 0 && !(result <= MAX_WHOLE && result >= -MAX_WHOLE) && result === result ? fail(11, site) : result + 0;
   };
 
   /** Applies `step` down each column (axis 0) or along each row (axis 1), starting from `start`. */
@@ -134,7 +148,10 @@ function makeRuntime() {
     return out.sort((i, j) => order(a[i], a[j]) || i - j);
   };
 
+  /** The built-in sum of a table: its rows added in index order, from 0. */
   const sum0 = (t: Table): Float64Array => fold(t, 0, 0, (acc, v) => acc + v, false);
+  /** np.sum(t, axis=0): the same, except that NumPy adds a single column in pairs (engine/numpy.ts, axisSum). */
+  const npsum0 = (t: Table): Float64Array => (t.c === 1 ? Float64Array.of(npSum(t.d, 0, t.r)) : sum0(t));
   // np.sum starts from 0, so a sum of negative zeros is +0: hence the "+ 0"
   const sum1 = (t: Table): Float64Array => {
     const out = new Float64Array(t.r);
@@ -152,7 +169,16 @@ function makeRuntime() {
     max2,
     pow,
     sum0,
+    npsum0,
     sum1,
+    wh,
+    /** np.sum of whole numbers: exact in any order while the sum of their sizes stays below 2^53. */
+    wsum(a: List, n: number, site?: Site): number {
+      let size = 0;
+      for (let i = 0; i < n; i++) size += a[i] < 0 ? -a[i] : a[i];
+      if (size > MAX_WHOLE && size - size === 0) fail(11, site);
+      return npSum(a, 0, n);
+    },
     f64: (n: number) => new Float64Array(n),
     tab: (d: List, r: number, c: number): Table => ({ d, r, c }),
     sub: (a: List, from: number, to: number) => a.subarray(from, to),
@@ -182,9 +208,9 @@ function makeRuntime() {
     pdiv: (a: number, b: number): number => (b === 0 ? a / b : fdiv(a, b) + 0),
     pmod: (a: number, b: number): number => (b === 0 ? NaN : fmod(a, b) + 0),
     /** Whole numbers from data or variables: NumPy refuses a negative power. */
-    ipow: (a: number, b: number, site?: Site): number => (b < 0 ? fail(7, site) : wholePow(a, b)),
+    ipow: (a: number, b: number, site?: Site): number => (b < 0 ? fail(7, site) : wholePow(a, b, site)),
     /** Plain Python whole numbers: a negative power gives a decimal number. */
-    ppow: (a: number, b: number): number => (b < 0 ? Math.pow(a, b) : wholePow(a, b)),
+    ppow: (a: number, b: number, site?: Site): number => (b < 0 ? Math.pow(a, b) : wholePow(a, b, site)),
     abs: Math.abs,
     sqrt: Math.sqrt,
     floor: Math.floor,
@@ -231,7 +257,7 @@ function makeRuntime() {
       return m;
     },
     mean0(t: Table): Float64Array {
-      return sum0(t).map((v) => v / t.r);
+      return npsum0(t).map((v) => v / t.r);
     },
     mean1(t: Table): Float64Array {
       return sum1(t).map((v) => v / t.c);

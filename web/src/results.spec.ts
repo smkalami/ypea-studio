@@ -76,7 +76,10 @@ test("a result that an older build stored counts as no result yet", async () => 
   // the named results of details, or its error (owner decision 55): a damaged one hides the record
   assert.notEqual(without((r) => (r.details = { details: [{ name: "Cost", value: 1 }, { name: "Path", value: [1, null] }] })), undefined);
   assert.notEqual(without((r) => (r.details = { error: "A position is out of range.", field: "details", line: 3 })), undefined);
-  for (const damaged of [[], { details: [{ name: 1, value: 1 }] }, { details: [{ name: "a", value: "b" }] }, { details: [{ name: "a", value: [[1]] }] }, { error: 5 }, { error: "x", line: "3" }]) {
+  // a pair (t, y) of two lists of one length (owner decision 69)
+  assert.notEqual(without((r) => (r.details = { details: [{ name: "Response against time (s)", value: [[0, 0.5], [1, null]] }] })), undefined);
+  const pairs = [[[1]], [[1], [2], [3]], [[1, 2], [3]], [[1], ["a"]], [[1], 2]].map((value) => ({ details: [{ name: "a", value }] }));
+  for (const damaged of [[], { details: [{ name: 1, value: 1 }] }, { details: [{ name: "a", value: "b" }] }, ...pairs, { error: 5 }, { error: "x", line: "3" }]) {
     assert.equal(without((r) => (r.details = damaged)), undefined, JSON.stringify(damaged));
   }
   for (const nothing of [undefined, null, 5, "text", []]) assert.equal(readResult(nothing, "p", ""), undefined);
@@ -120,8 +123,8 @@ test("an experiment keeps its last runs, numbered, and a pinned run is never dro
   // deleting the newest run makes the one before it the newest
   await deleteRun(runs[0].id!);
   assert.equal((await loadResult(id))!.number, RUNS_KEPT + 1);
-  // the next run takes the next number after the newest that is left
-  assert.equal((await saveResult({ projectId: id, finished: 99, project, result })).number, RUNS_KEPT + 2);
+  // the next run never takes the number of the deleted one (L4): an address or a report that named it stays unique
+  assert.equal((await saveResult({ projectId: id, finished: 99, project, result })).number, RUNS_KEPT + 3);
 
   // the runs move with their solver, beside the runs that the other id has: numbers are unique in the project, so none is lost
   await saveResult({ projectId: id, experiment: "e2", finished: 100, project, result });

@@ -16,7 +16,7 @@ import { runtime, RuntimeError, type Table } from "./runtime.ts";
 
 export { LanguageError, RuntimeError };
 
-/** A named input. `shape` is [] for one number, [n] for a list and [rows, columns] for a table. Groups have [k]. Data may have 3 or more axes (a tensor). */
+/** A named input. `shape` is [] for one number, [n] for a list and [rows, columns] for a table. Groups have [k]. Data and variables may have 3 or more axes (a tensor). */
 export interface InputSpec {
   name: string;
   /** Decimal numbers, whole numbers, or the groups of a partition (variables only). */
@@ -48,14 +48,17 @@ export interface ProgramSource {
 export interface CompiledDetails {
   /** The names of the results, in order. They never enter the generated code. */
   keys: string[];
-  /** Whether each result is a single number or a list. */
-  shapes: ("number" | "list")[];
-  /** The results for one solution, in the order of `keys`: a number or a list of numbers each. */
+  /** Whether each result is a single number, a list, or a pair (t, y) of two lists of one length. */
+  shapes: ("number" | "list" | "pair")[];
+  /** The results for one solution, in the order of `keys`: a number, a list of numbers, or for a pair the two lists [t, y]. */
   value(solution: Solution): Plain[];
 }
 
 export interface CompileOptions {
-  /** False turns off loop fusion and scratch buffers. For tests and benchmarks: the results are the same. */
+  /**
+   * False turns off loop fusion, scratch buffers, plain loop headers, the range checks that a range proves, data sizes written
+   * as numbers, tensor parts read in place and reductions of whole data computed once. For tests and benchmarks: the results are the same.
+   */
   optimize?: boolean;
   /** Label of the functions field in errors. Default "functions". */
   functionsLabel?: string;
@@ -89,6 +92,16 @@ const SHAPES = ["number", "list", "table", "groups", "details"] as const;
 // Every identifier the generator may write. The check below is a second lock on the security rule of spec/language.md.
 const VOCABULARY = /^(?:const|let|for|if|else|return|break|continue|function|length|[DQdrc]|r_[A-Za-z0-9]+|[tlfeavdsq]\d+)$/;
 
+/**
+ * The second lock: the generated code holds only these characters, and every word in it is a number as num() writes one
+ * or a word of the vocabulary. A number is digits with an optional fraction and exponent, so that a form such as
+ * 0..constructor splits into a number and a word that the vocabulary refuses.
+ */
+export function generatedCodeIsSafe(js: string): boolean {
+  return /^[\w\s.,;:(){}[\]=+\-*/%<>!&|?]*$/.test(js) &&
+    (js.match(/\d+(?:\.\d+)?(?:e[+-]?\d+)?|[A-Za-z_$][\w$]*/g) ?? []).every((word) => /^\d/.test(word) || VOCABULARY.test(word));
+}
+
 /** Data tables of a project as inputs. Every value counts as a decimal number, as np.genfromtxt reads them. */
 export function dataInputs(tables: DataTable[] = []): DataSpec[] {
   return tables.flatMap((t): DataSpec[] => {
@@ -120,7 +133,8 @@ export function compile(source: ProgramSource, options: CompileOptions = {}): Pr
     if (typeof name !== "string" || !NAME.test(name) || name.startsWith("__") || name in {}) throw new Error(`"${name}" cannot be the name of an input.`);
     if (inputs.has(name)) throw new Error(`The input name "${name}" is used twice.`);
     const groups = kind === "groups";
-    const ok = Array.isArray(shape) && (shape.length <= 2 || (data && shape.length <= MAX_AXES && shape.every((n) => n > 0))) && shape.every((n) => Number.isInteger(n) && n >= 0) &&
+    // data and variables alike may have 3 or more axes (a tensor), as ypea's Real, Integer and Binary do
+    const ok = Array.isArray(shape) && (shape.length <= 2 || (!groups && shape.length <= MAX_AXES && shape.every((n) => n > 0))) && shape.every((n) => Number.isInteger(n) && n >= 0) &&
       (kind === "float" || kind === "int" || (groups && !data && shape.length === 1));
     if (!ok) throw new Error(`The input "${name}" has a kind or shape that is not supported.`);
     const ty: Ty = { r: groups ? 3 : shape.length > 2 ? 5 : shape.length, d: kind === "float" ? 32 : 16 };
@@ -153,7 +167,7 @@ export function compile(source: ProgramSource, options: CompileOptions = {}): Pr
     const defs = parseFunctions(source.functions ?? "", functionsLabel);
     const names = (data: boolean) => new Set([...inputs.values()].filter((input) => input.data === data).map((input) => input.name));
     const checkExpression = checkFunctions(defs, functionsLabel, names(true), names(false));
-    generator = new Generator(inputs, defs, functionsLabel, options.optimize ?? true);
+    generator = new Generator(inputs, defs, functionsLabel, options.optimize ?? true, bound);
     source.expressions.forEach(({ label, source: text, any }, index) => {
       const tree = parseExpression(text, label);
       checkExpression(tree, label);
@@ -186,9 +200,7 @@ export function compile(source: ProgramSource, options: CompileOptions = {}): Pr
     ...generator.functions,
     `return [${kinds.map((_, k) => `e${k}`).join(", ")}];`,
   ].join("\n");
-  if (!/^[\w\s.,;:(){}[\]=+\-*/%<>!&|?]*$/.test(js) || !(js.match(/\d[\w.]*(?:e[+-]\d+)?|[A-Za-z_$][\w$]*/g) ?? []).every((word) => /^\d/.test(word) || VOCABULARY.test(word))) {
-    throw new Error("internal: the generated code holds something it should not");
-  }
+  if (!generatedCodeIsSafe(js)) throw new Error("internal: the generated code holds something it should not");
   let made: ((...values: unknown[]) => unknown)[];
   try {
     // The number makes every source text different. V8 would otherwise reuse the compiled code
@@ -242,5 +254,5 @@ export function compile(source: ProgramSource, options: CompileOptions = {}): Pr
   const expressions = entries.slice(0, source.expressions.length), call = entries[source.expressions.length];
   const shape = generator.details;
   if (!call || !shape) return { expressions, js };
-  return { expressions, js, details: { keys: shape.keys, shapes: shape.ranks.map((r) => (r === 0 ? "number" : "list")), value: (solution) => call.value(solution) as Plain[] } };
+  return { expressions, js, details: { keys: shape.keys, shapes: shape.ranks.map((r) => (r === 0 ? "number" : r === 6 ? "pair" : "list")), value: (solution) => call.value(solution) as Plain[] } };
 }

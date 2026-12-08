@@ -21,39 +21,46 @@ RANGES = [
 ]
 BINS = [3, 4, 5, 7, 9]
 
-cases = {"view": [], "ticks": [], "bins": [], "log": []}
-for lo, hi in RANGES:
-    fig, ax = plt.subplots()
-    ax.plot([lo, hi], [lo, hi])
-    cases["view"].append({"data": [lo, hi], "view": list(ax.get_xlim())})
-    plt.close(fig)
-    for n in BINS:
+
+def main():
+    """Writes ticks.json."""
+    cases = {"view": [], "ticks": [], "bins": [], "log": []}
+    for lo, hi in RANGES:
         fig, ax = plt.subplots()
-        vmin, vmax = ax.plot([lo, hi], [lo, hi]) and ax.get_xlim()
-        ax.xaxis.set_major_locator(MaxNLocator(nbins=n, steps=[1, 2, 2.5, 5, 10]))
-        fig.canvas.draw()
-        inside = [(t, label.get_text()) for t, label in zip(ax.get_xticks(), ax.get_xticklabels()) if vmin <= t <= vmax]
-        cases["ticks"].append({"view": [vmin, vmax], "bins": n, "ticks": [t for t, _ in inside], "labels": [s for _, s in inside], "offset": ax.xaxis.get_offset_text().get_text()})
+        ax.plot([lo, hi], [lo, hi])
+        cases["view"].append({"data": [lo, hi], "view": list(ax.get_xlim())})
         plt.close(fig)
+        for n in BINS:
+            fig, ax = plt.subplots()
+            vmin, vmax = ax.plot([lo, hi], [lo, hi]) and ax.get_xlim()
+            ax.xaxis.set_major_locator(MaxNLocator(nbins=n, steps=[1, 2, 2.5, 5, 10]))
+            fig.canvas.draw()
+            inside = [(t, label.get_text()) for t, label in zip(ax.get_xticks(), ax.get_xticklabels()) if vmin <= t <= vmax]
+            cases["ticks"].append({"view": [vmin, vmax], "bins": n, "ticks": [t for t, _ in inside], "labels": [s for _, s in inside], "offset": ax.xaxis.get_offset_text().get_text()})
+            plt.close(fig)
 
-for length in [40, 80, 150, 200, 240, 300, 360, 500]:
-    fig = plt.figure(figsize=(length / 72, length / 72))
-    ax = fig.add_axes([0, 0, 1, 1])
-    cases["bins"].append({"points": length, "x": ax.xaxis.get_tick_space(), "y": ax.yaxis.get_tick_space()})
-    plt.close(fig)
-
-for low, high in [(3.97e-12, 2551.3), (0.002, 900), (1e-40, 1e40), (0.5, 800), (350, 600), (1, 1000.1), (0.01, 3)]:
-    for height in [96, 200, 240]:
-        fig = plt.figure(figsize=(3, height / 72))
+    for length in [40, 80, 150, 200, 240, 300, 360, 500]:
+        fig = plt.figure(figsize=(length / 72, length / 72))
         ax = fig.add_axes([0, 0, 1, 1])
-        ax.plot([1, 2], [low, high])
-        ax.set_yscale("log")
-        vmin, vmax = ax.get_ylim()
-        major = [t for t in ax.yaxis.get_majorticklocs() if vmin <= t <= vmax]
-        minor = [t for t in ax.yaxis.get_minorticklocs() if vmin <= t <= vmax]
-        cases["log"].append({"data": [low, high], "points": height, "view": [vmin, vmax], "major": major, "minor": minor})
+        cases["bins"].append({"points": length, "x": ax.xaxis.get_tick_space(), "y": ax.yaxis.get_tick_space()})
         plt.close(fig)
 
-with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ticks.json"), "w", encoding="utf8") as f:
-    json.dump({"matplotlib": matplotlib.__version__, **cases}, f, indent=1, ensure_ascii=False)
-    f.write("\n")
+    for low, high in [(3.97e-12, 2551.3), (0.002, 900), (1e-40, 1e40), (0.5, 800), (350, 600), (1, 1000.1), (0.01, 3)]:
+        for height in [96, 200, 240]:
+            fig = plt.figure(figsize=(3, height / 72))
+            ax = fig.add_axes([0, 0, 1, 1])
+            ax.plot([1, 2], [low, high])
+            ax.set_yscale("log")
+            vmin, vmax = ax.get_ylim()
+            major = [t for t in ax.yaxis.get_majorticklocs() if vmin <= t <= vmax]
+            minor = [t for t in ax.yaxis.get_minorticklocs() if vmin <= t <= vmax]
+            cases["log"].append({"data": [low, high], "points": height, "view": [vmin, vmax], "major": major, "minor": minor})
+            plt.close(fig)
+
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ticks.json"), "w", encoding="utf8") as f:
+        json.dump({"matplotlib": matplotlib.__version__, **cases}, f, indent=1, ensure_ascii=False)
+        f.write("\n")
+
+
+if __name__ == "__main__":  # importing this file must not rewrite anything
+    main()

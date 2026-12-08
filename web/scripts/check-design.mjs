@@ -170,7 +170,7 @@ function measureFigures() {
 
 async function walk(browser, size, theme) {
   const label = `${size.name} ${theme}`;
-  const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.deviceScaleFactor ?? 1, colorScheme: theme });
+  const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: size.deviceScaleFactor ?? 1, colorScheme: theme, bypassCSP: true }); // axe is injected as an inline script, which the app's policy refuses
   const page = await context.newPage();
   page.on("pageerror", (error) => findings.push(`${label}: page error: ${error.message}`));
   page.on("console", (message) => ["error", "warning"].includes(message.type()) && findings.push(`${label}: console ${message.type()}: ${message.text()}`));
@@ -830,7 +830,7 @@ for (let attempt = 1; !browser; attempt++) {
 }
 /** Forced colors remove shadows, so the halo must be replaced there by an outline of the system. */
 async function forcedColors(browser) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, forcedColors: "active" });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, forcedColors: "active", bypassCSP: true });
   const page = await context.newPage();
   await page.goto(url);
   await page.getByRole("button", { name: "Calibration line fit", exact: true }).waitFor();

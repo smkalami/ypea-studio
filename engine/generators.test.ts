@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { APPLICATIONS } from "../examples/applications.ts";
 import { defaultSizes, GENERATORS } from "./generators.ts";
-import { detailsOf, parseProject, type Project } from "./project.ts";
+import { detailsHasPair, detailsOf, isPair, parseProject, TRY_FIELD, tryExpression, type Project } from "./project.ts";
 import { randomCandidate, testCandidate } from "./run.ts";
 
 const tsp = GENERATORS.find((g) => g.id === "tsp")!;
@@ -100,8 +100,11 @@ test("details of every application, every library type and every known instance 
     assert.ok(outcome && "details" in outcome, `${id}: ${JSON.stringify(outcome)}`);
     assert.ok(outcome.details.length >= 2, id);
     for (const { name, value } of outcome.details) {
-      assert.ok([value].flat().every(Number.isFinite), `${id}, ${name}: ${value}`);
-      assert.ok(!Array.isArray(value) || value.length >= 2, `${id}, ${name}`);
+      assert.ok([value].flat(2).every(Number.isFinite), `${id}, ${name}: ${value}`);
+      // a pair (t, y) has two lists of one length, and its first rises so that the chart reads from left to right
+      const lists = isPair(value) ? value : [value].filter(Array.isArray);
+      assert.ok(lists.every((list) => list.length >= 2 && list.length === lists[0].length), `${id}, ${name}`);
+      if (isPair(value)) assert.ok(value[0].every((t, i) => i === 0 || t > value[0][i - 1]), `${id}, ${name}`);
     }
   }
 });
@@ -111,4 +114,31 @@ test("an error in details is given with its function and line, and never thrown"
   const project = asProject({ ...made, functions: "def details(route):\n    return {\"Far\": route[len(route)]}\n" });
   assert.deepEqual(detailsOf(project, project.baseline!.solution), { error: "A position is out of range. Positions start at 0, and the last one is the length minus 1.", field: "details", line: 2 });
   assert.equal(detailsOf(asProject({ ...made, functions: undefined }), project.baseline!.solution), undefined);
+});
+
+test("detailsHasPair says whether details gives a pair (t, y), and is false when it cannot tell", () => {
+  const made = tsp.make({ cities: 6 }, 1);
+  const pair = "def details(route):\n    return {\"Legs\": (route * 1, route * 2), \"First\": route[0]}\n";
+  assert.equal(detailsHasPair(asProject({ ...made, functions: pair })), true);
+  assert.equal(detailsHasPair(asProject({ ...made, functions: "def details(route):\n    return {\"First\": route[0], \"All\": route}\n" })), false);
+  assert.equal(detailsHasPair(asProject({ ...made, functions: undefined })), false);
+  // text that the translator refuses: false, not an error
+  assert.equal(detailsHasPair({ ...asProject({ ...made, functions: pair }), functions: "def details(route):\n    return {\"Legs\": (route, 1)}\n" }), false);
+});
+
+test("tryExpression gives a value of any shape, or the error with its field, line and column, and never throws", () => {
+  const made = tsp.make({ cities: 6 }, 1);
+  const project = asProject({ ...made, functions: "def twice(r):\n    return r * 2\n\ndef far(r):\n    return r[len(r)]\n" });
+  const route = project.baseline!.solution;
+  const first = (route.route as number[])[0];
+  assert.deepEqual(tryExpression(project, route, "route[0] + 1"), { value: first + 1, shape: "number" });
+  assert.deepEqual(tryExpression(project, route, "twice(route)"), { value: (route.route as number[]).map((c) => c * 2), shape: "list" });
+  assert.equal((tryExpression(project, route, "distance") as { shape: string }).shape, "table");
+  // an error of the language in the expression, with its line and column
+  assert.deepEqual(tryExpression(project, route, "route +"), { ...tryExpression(project, route, "route +"), field: TRY_FIELD, line: 1 });
+  assert.ok("column" in tryExpression(project, route, "route +"));
+  // a run error inside a function names the function and its line in the whole text
+  assert.deepEqual(tryExpression(project, route, "far(route)"), { error: "A position is out of range. Positions start at 0, and the last one is the length minus 1.", field: "far", line: 5 });
+  // a candidate that does not fit the variables
+  assert.match((tryExpression(project, { route: [0, 1] }, "route[0]") as { error: string }).error, /^This candidate does not fit the variables as they are now: /);
 });

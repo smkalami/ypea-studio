@@ -20,16 +20,16 @@ import { EXAMPLE_ALIASES, EXAMPLE_GROUPS, LINKED_EXAMPLES, type Example } from "
 import { formatRoute, parseRoute, type Route } from "./route.ts";
 import { DOC_LINKS } from "./doc-links.ts";
 import { download } from "./share.ts";
-import { bundleProjects, deleteProject, listProjects, readProjectFile, saveComparison, saveProject, saveResult, type StoredProject } from "./storage.ts";
-import { Alert, IconButton, Loading, ThemeSwitch } from "./ui/controls.tsx";
+import { bundleProjects, copyProject, deleteProject, listProjects, onStoredElsewhere, readProjectFile, saveComparison, saveProject, saveResult, type StoredProject } from "./storage.ts";
+import { Alert, Disclosure, IconButton, Loading, ThemeSwitch } from "./ui/controls.tsx";
+import { ErrorBoundary } from "./ui/ErrorBoundary.ts";
 import { useCommands } from "./ui/commands.ts";
 import { ConfirmDialog, Dialog, NameDialog } from "./ui/Dialog.tsx";
 import { MenuBar } from "./ui/MenuBar.tsx";
 import { FileButton } from "./ui/fields.tsx";
 import { Icon, type IconName } from "./ui/Icon.tsx";
 import { Workspace } from "./Workspace.tsx";
-
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+import { messageOf } from "./util.ts";
 
 /** How the list of projects is shown, kept in this browser. */
 type View = "list" | "cards";
@@ -81,6 +81,22 @@ function About({ onClose }: { onClose: () => void }) {
     </Dialog>
   );
 }
+
+/**
+ * What shows in place of a page that failed while it was drawn (M5): what happened, the error in a closed fold, and the way to
+ * the start page. One column without the sidebar, because what failed may be the sidebar itself.
+ */
+const failedPage = (onHome: () => unknown) => (error: Error, reset: () => void) => (
+  <div className="page failed-page">
+    <h2 tabIndex={-1}>This page could not be shown</h2>
+    <Alert kind="danger" role="alert"><p>Something went wrong while this page was drawn. The text of the error below helps to report it.</p></Alert>
+    <Disclosure summary="Text of the Error"><pre className="code">{error.stack || error.message}</pre></Disclosure>
+    <p><button type="button" className="btn btn-secondary" onClick={() => void Promise.resolve(onHome()).then(reset, reset)}><Icon name="chevron-left" />All Projects</button></p>
+  </div>
+);
+
+/** Draws its content when it is drawn itself, not when its parent builds it, so that an error boundary above it catches an error of that content. */
+const Later = ({ children }: { children: () => ReactNode }) => children();
 
 const VIEWS: [View, string, IconName][] = [["list", "Show as a list", "list"], ["cards", "Show as cards", "layout-grid"]];
 /** Words that the cards show and the list only says, because its heads of columns show them. */
@@ -142,9 +158,13 @@ export function App() {
       if (typeof made === "string") go({ project: made });
     } catch (error) {
       setNotice(messageOf(error));
+      // what was stored before the failure is listed, such as the first of several files (L2), and a refused rename shows what is stored now
+      listProjects().then(setProjects, () => {});
     }
   };
   useEffect(() => void act(), []);
+  // Another tab stored or deleted a project: the list shows what is stored now, so that Rename and Duplicate start from it (H1).
+  useEffect(() => onStoredElsewhere(() => void (shown.current.project === undefined && listProjects().then(setProjects, () => {}))), []);
   useEffect(() => {
     if (projects?.length) keepData();
   }, [projects]);
@@ -200,7 +220,8 @@ export function App() {
           const record = await saveProject(project);
           saved.push(record);
           // the results that the file carries go to the store of results, never into the project
-          for (const result of results) await saveResult({ ...result, projectId: record.id });
+          // every run the file carries, pinned or not: the limit of kept runs applies to the runs made here (M4)
+          for (const result of results) await saveResult({ ...result, projectId: record.id }, false);
           if (comparison) await saveComparison({ ...comparison, projectId: record.id });
         }
       }
@@ -213,7 +234,8 @@ export function App() {
         heading="Rename the project" label="Project name" initial={old} action="Rename"
         onDone={(name) => {
           setDialog(undefined);
-          if (name) void act(() => saveProject({ ...p.project, name }, p.id, p.suggested));
+          // refused when another tab changed the project since the list was read (H1)
+          if (name) void act(() => saveProject({ ...p.project, name }, p.id, p.suggested, p.updated));
         }}
       />,
     );
@@ -268,9 +290,14 @@ export function App() {
       {createPortal(<ThemeSwitch />, document.getElementById("bar-tools")!)}
       {dialog}
       {open ? (
-        <Workspace key={open.id} record={open} part={route.part} arrival={arrivals} onPart={(part, replace) => go({ project: open.id, part }, replace)} onBack={() => go({})} onOpen={(id) => void act(async () => id)} />
+        <ErrorBoundary key={open.id} fallback={failedPage(() => go({}))}>
+          <Workspace key={open.id} record={open} part={route.part} arrival={arrivals} onPart={(part, replace) => go({ project: open.id, part }, replace)} onBack={() => go({})} onOpen={(id) => void act(async () => id)} />
+        </ErrorBoundary>
       ) : (
-        // the same frame as a project: the sidebar lists what the page holds, and the main area holds it
+        // the same frame as a project: the sidebar lists what the page holds, and the main area holds it.
+        // Drawn inside the boundary (Later), so that an error in it is caught there.
+        // the list is read again first, so that a page drawn from what is stored now replaces the one that failed
+        <ErrorBoundary fallback={failedPage(() => (go({}), listProjects().then(setProjects)))}><Later>{() => (
         <div className="workspace start">
         <nav className="sidebar" aria-label="Parts of the start page">
           <p className="nav-group" id="group-start">Start</p>
@@ -362,7 +389,7 @@ export function App() {
                       <span className="card-text" id={`project-${p.id}-changed`}><Words list={view === "list"}>Changed </Words><time dateTime={new Date(p.updated).toISOString()}>{dateText(p.updated)}</time></span>
                       <span className="project-actions">
                         <IconButton icon="pencil" label={`Rename ${name}`} tip="Rename" onClick={() => rename(p, name)} />
-                        <IconButton icon="copy" label={`Duplicate ${name}`} tip="Duplicate" onClick={() => void act(() => saveProject({ ...p.project, name: `${name} copy` }, undefined, p.suggested))} />
+                        <IconButton icon="copy" label={`Duplicate ${name}`} tip="Duplicate" onClick={() => void act(() => copyProject(p.id))} />
                         <IconButton icon="download" label={`Download ${name}`} tip="Download" onClick={() => download(name, p.project)} />
                         <IconButton icon="trash" label={`Delete ${name}`} tip="Delete" onClick={() => remove(p, name)} />
                       </span>
@@ -419,6 +446,7 @@ export function App() {
         </div>
         </div>
         </div>
+        )}</Later></ErrorBoundary>
       )}
     </>
   );

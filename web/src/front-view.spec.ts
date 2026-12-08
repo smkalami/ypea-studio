@@ -4,11 +4,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { front3dFigure, frontFigure, HOME_VIEW, projection } from "../../export/figures/build.ts";
+import { front3dFigure, frontFigure, HOME_VIEW, projection, runFrontFigure } from "../../export/figures/build.ts";
 import { figureSvg } from "../../export/figures/figure.ts";
 import { textWidth } from "../../export/figures/labels.ts";
 import type { Front } from "./benchmarks.ts";
-import { choosePair, dragView, keyView, modesOf } from "./front-view.ts";
+import { choosePair, dragView, keyView, modesOf, nearestMark, stepMark } from "./front-view.ts";
 
 const fronts: Record<string, Front> = JSON.parse(readFileSync(new URL("./fronts.json", import.meta.url), "utf8"));
 const close = (a: number, b: number) => Math.abs(a - b) < 1e-12;
@@ -114,4 +114,23 @@ test("a front of a thousand points draws a 3-D view quickly enough to turn", () 
   const start = performance.now();
   for (let k = 0; k < 20; k++) figureSvg(front3dFigure("big", big, { azim: -60 + k, elev: 30 }), "screen");
   assert.ok((performance.now() - start) / 20 < 16, "a frame takes longer than 16 ms");
+});
+
+test("Try It on a front: each solution of the chart is a mark that a click or a key picks, and the picked one is ringed (owner decision 69)", () => {
+  const points = [[0, 3], [1, 1.5], [2, 1], [4, 0.5]];
+  const figure = runFrontFigure(["f1", "f2"], points, undefined, [0, 1], [], 2);
+  const probes = figure.probes!;
+  assert.equal(probes.length, 4);
+  assert.equal(probes[1].text, "f1 1, f2 1.5");
+  // the ring of the picked mark, around its probe
+  const ring = figure.shapes.find((s) => s.kind === "circle" && s.r === 8 && s.fill === undefined);
+  assert.ok(ring && ring.kind === "circle" && ring.cx === probes[2].x && ring.cy === probes[2].y);
+  assert.equal(runFrontFigure(["f1", "f2"], points).shapes.some((s) => s.kind === "circle" && s.r === 8), false);
+  // a click picks the nearest mark in both directions, not only across
+  assert.equal(nearestMark(probes, probes[3].x + 2, probes[3].y - 3), 3);
+  assert.equal(nearestMark([{ x: 0, y: 0 }, { x: 1, y: 100 }], 1, 1), 0);
+  assert.equal(nearestMark([], 1, 1), undefined);
+  // the keys step along the front, in its order
+  assert.deepEqual(["ArrowRight", "ArrowLeft", "Home", "End"].map((key) => stepMark(4, undefined, key)), [0, 3, 0, 3]);
+  assert.deepEqual([stepMark(4, 1, "ArrowRight"), stepMark(4, 3, "ArrowRight"), stepMark(4, 0, "ArrowLeft"), stepMark(4, 1, "Enter"), stepMark(0, undefined, "Home")], [2, 3, 0, undefined, undefined]);
 });

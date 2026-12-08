@@ -15,16 +15,16 @@ import { dateText } from "../../export/report-html.ts";
 import { comparisonChanged, sameProblem, type StoredComparison } from "./compare.ts";
 import { comparisonFiles, seriesOf, summaryOf } from "./Compare.tsx";
 import { setupChanges, setupOfExperiment, setupOfRun, typesOf } from "./Experiment.tsx";
-import { definitionOf, type Experiment, experimentsOf, plural, projectFor } from "./draft.ts";
+import { type Experiment, experimentsOf, plural, problemOf, projectFor } from "./draft.ts";
 import type { HelpReply, HelpRequest } from "./protocol.ts";
 import { download, downloadFolder, fileName, pngOf, saveFile } from "./share.ts";
 import { DETACHED, loadRuns, projectWithResults, type StoredResult } from "./storage.ts";
 import { Alert, Select } from "./ui/controls.tsx";
 import { CheckField, Field } from "./ui/fields.tsx";
 import { Icon } from "./ui/Icon.tsx";
+import { messageOf } from "./util.ts";
 
 type Help = (request: HelpRequest) => Promise<HelpReply>;
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** The text that the helper worker wrote, or its message as an error. */
 async function written(help: Help, request: HelpRequest): Promise<string> {
@@ -51,6 +51,8 @@ export function resultFiles(help: Help, stored: StoredResult, name: string, comp
     async print() {
       // The tab is opened at once, while the click still counts as the user's, and the report is shown in it when it is ready.
       const tab = window.open("", "_blank") ?? fail("The browser did not open a new tab. Allow it for this site, or download the report and print that file.");
+      // the report cannot reach back into the app (L5)
+      tab.opener = null;
       try {
         // shortcut: the address of this report is never given back. It goes when the app is closed.
         tab.location.href = URL.createObjectURL(new Blob([await report()], { type: "text/html" }));
@@ -182,7 +184,6 @@ export function SharePanel({ project, results, comparison, experimentId, setExpe
   const kept = runs.length + (comparison ? 1 : 0);
   const holds = [plural(runs.length, "run"), comparison && "1 experiment"].filter(Boolean).join(", ");
   // as on the rest of the app: a run is of an earlier definition when the problem changed, or the algorithm, settings or budget of its solver. A new seed or name is not a change.
-  const problemOf = (p: Project) => definitionOf({ ...p, run: undefined } as unknown as Project);
   const staleOf = (e: Experiment) => problemOf(results[e.id].project) !== problemOf(project) || setupChanges({ ...setupOfRun(results[e.id]), seed: 0 }, { ...setupOfExperiment(e), seed: 0 }, typesOf(results[e.id].project)).length > 0;
   const staleComparison = comparison !== undefined && comparisonChanged(comparison, project);
   return (

@@ -6,7 +6,7 @@
 // filled and checked, and every figure with more than one kind of mark has a legend.
 
 import { type Comparison, feasibleAt } from "../../engine/compare.ts";
-import { buildCurve, objectiveName, objectivesOf, type PlainSolution, type Project } from "../../engine/project.ts";
+import { buildCurve, isPair, objectiveName, objectivesOf, type PlainSolution, type Project } from "../../engine/project.ts";
 import { METHODS } from "../../engine/methods/index.ts";
 import type { FrontResult, SingleResult as RunResult } from "../../engine/run.ts";
 import { count, show } from "../report-html.ts";
@@ -1401,9 +1401,10 @@ const axisTitle = (name: string, unit?: string) => `${name}${unit ? ` (${unit})`
 /**
  * The front of a run, objective `x` against objective `y`: each solution of the front a mark, and the true front,
  * when it is known, as a line of its own color (with its gaps) for two objectives and as small marks for more.
- * The legend names both, so color is never the only sign.
+ * The legend names both, so color is never the only sign. Each mark is a probe, and `at` rings the mark of points[at]
+ * (Try It picks a solution of the front with them, owner decision 69).
  */
-export function runFrontFigure(names: string[], points: number[][], truth: number[][] | undefined, [x, y]: [number, number] = [0, 1], units: (string | undefined)[] = []): Figure {
+export function runFrontFigure(names: string[], points: number[][], truth: number[][] | undefined, [x, y]: [number, number] = [0, 1], units: (string | undefined)[] = [], at?: number): Figure {
   const all = [...points, ...(truth ?? [])];
   const bottom = bottomOf(CHART_H);
   const plot = frame(auto(all.map((p) => p[x])), auto(all.map((p) => p[y])), axisTitle(names[x], units[x]), axisTitle(names[y], units[y]), PAD, bottom, { grid: "xy" });
@@ -1430,7 +1431,9 @@ export function runFrontFigure(names: string[], points: number[][], truth: numbe
     ? `The front of this run: ${plural(points.length, "solution")}, ${range(x)} and ${range(y)}.${truth?.length ? ` The true front is drawn with it, ${plural(truth.length, "point")}.` : ""}`
     : "This run found no feasible solution with finite values, so its front has nothing to draw.";
   const pair = names.length > 2 ? ` This shows ${names[x]} against ${names[y]} of ${names.length} objectives.` : "";
-  return { width: W, height: CHART_H, title: `${names[x]} against ${names[y]}`, words: words + pair, shapes, caption: [words + pair, " Each mark is one solution of the front."] };
+  const probes = points.map((p, k) => ({ x: marks[k][0], y: marks[k][1], text: `${names[x]} ${show(p[x])}, ${names[y]} ${show(p[y])}` }));
+  if (at !== undefined && marks[at]) shapes.push({ kind: "circle", cx: marks[at][0], cy: marks[at][1], r: 8, stroke: "ink", width: 2 });
+  return { width: W, height: CHART_H, title: `${names[x]} against ${names[y]}`, words: words + pair, probes, shapes, caption: [words + pair, " Each mark is one solution of the front."] };
 }
 
 /** The charts of a run with several objectives: its front against the true front (the first two objectives), and the hypervolume and IGD during the run. */
@@ -1478,6 +1481,42 @@ export function seriesFigure(name: string, values: readonly unknown[], source: W
   return {
     width: W, height: CHART_H, title: name, words,
     probes: points.map((p, k) => ({ x: xy[k][0], y: xy[k][1], text: `Position ${count(p.n)}: ${show(p.v)}` })),
+    caption: [words, ...source],
+    shapes: [...plot.shapes, { kind: "path", d: pathOf(xy), stroke: "accent", width: LW }],
+  };
+}
+
+/** The chart of a result of details that is a list or a pair (t, y). */
+export const detailFigure = (name: string, value: readonly unknown[]): Figure | undefined => (isPair(value) ? pairFigure(name, value[0], value[1]) : seriesFigure(name, value));
+
+/**
+ * The axis labels of a pair (t, y) of details. Python's tuple has no names, so the name of the result gives them:
+ * "Step response against time (s)" puts "Time (s)" across and "Step response" up. A name without " against " goes up,
+ * and the axis across is labeled "x".
+ */
+export function pairLabels(name: string): { x: string; y: string } {
+  const at = name.lastIndexOf(" against ");
+  if (at <= 0 || at + 9 >= name.length) return { x: "x", y: name };
+  const x = name.slice(at + 9);
+  return { x: x[0].toUpperCase() + x.slice(1), y: name.slice(0, at) };
+}
+
+/**
+ * A pair (t, y) that the function details gives, as a line of y against t (owner decision 69). The points are joined in
+ * the order of the lists, as matplotlib's plot joins them. Undefined when fewer than two points have both values finite.
+ */
+export function pairFigure(name: string, t: readonly unknown[], y: readonly unknown[], source: Words = [" The function ", { code: "details" }, " gives this pair for the solution."]): Figure | undefined {
+  const points = t.flatMap((u, k) => (finite(u) && finite(y[k]) ? [{ u, v: y[k] as number }] : []));
+  if (points.length < 2) return undefined;
+  const labels = pairLabels(name), bottom = bottomOf(CHART_H);
+  const plot = frame(auto(points.map((p) => p.u)), auto(points.map((p) => p.v)), labels.x, labels.y, PAD, bottom, { grid: "xy" });
+  const xy = points.map((p) => [plot.px(p.u), plot.py(p.v)]);
+  const us = points.map((p) => p.u), vs = points.map((p) => p.v), missing = t.length - points.length;
+  const words = `${name}: ${plural(t.length, "point")}, ${labels.x} from ${show(Math.min(...us))} to ${show(Math.max(...us))} and ${labels.y} from ${show(Math.min(...vs))} to ${show(Math.max(...vs))}.` +
+    `${missing ? ` ${plural(missing, "point has", "points have")} a value that is not a finite number and ${missing === 1 ? "is" : "are"} not drawn.` : ""}`;
+  return {
+    width: W, height: CHART_H, title: name, words,
+    probes: points.map((p, k) => ({ x: xy[k][0], y: xy[k][1], text: `${labels.x} ${show(p.u)}: ${show(p.v)}` })),
     caption: [words, ...source],
     shapes: [...plot.shapes, { kind: "path", d: pathOf(xy), stroke: "accent", width: LW }],
   };

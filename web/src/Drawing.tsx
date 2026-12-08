@@ -7,7 +7,7 @@
 import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { DetailsOutcome, PlainSolution, Project } from "../../engine/project.ts";
 import type { SingleResult as RunResult } from "../../engine/run.ts";
-import { historyFigure, seriesFigure, solutionFigure } from "../../export/figures/build.ts";
+import { detailFigure, historyFigure, solutionFigure } from "../../export/figures/build.ts";
 import { type Figure as FigureData, figureSvg, type Words } from "../../export/figures/figure.ts";
 import { show } from "./draft.ts";
 import { helpersOf, linesOf, writtenOn } from "./names.ts";
@@ -105,11 +105,11 @@ export function whereOf(project: Project, field: string | undefined, line: numbe
 
 /**
  * The named results of a solution that the function details gives (owner decision 55): its numbers
- * as a table, and each list as a chart. When details stopped with an error, the error with its line
+ * as a table, and each list or pair (t, y) as a chart. When details stopped with an error, the error with its line
  * is shown in their place. Nothing when the project has no details.
  */
 export function DetailsView({ project, outcome }: { project: Project; outcome?: DetailsOutcome }) {
-  const charts = useMemo(() => (outcome && "details" in outcome ? outcome.details.flatMap((d) => (Array.isArray(d.value) ? [seriesFigure(d.name, d.value)] : [])) : []), [outcome]);
+  const charts = useMemo(() => (outcome && "details" in outcome ? outcome.details.flatMap((d) => (Array.isArray(d.value) ? [detailFigure(d.name, d.value)] : [])) : []), [outcome]);
   if (!outcome) return null;
   if ("error" in outcome) {
     return <Alert kind="danger"><strong>Details could not be computed.</strong> {whereOf(project, outcome.field, outcome.line)}{outcome.error}</Alert>;

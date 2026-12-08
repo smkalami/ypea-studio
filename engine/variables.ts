@@ -2,6 +2,7 @@
 // codes in [0, 1]. Decoding and encoding follow ypea's variables.py, so both sides give the
 // same values.
 
+import { MAX_AXES } from "./lang/parse.ts";
 import { npSum } from "./numpy.ts";
 
 export type VariableSpec =
@@ -18,7 +19,7 @@ export interface Variable {
   spec: VariableSpec;
   /** How many codes the variable uses. */
   codeSize: number;
-  /** Shape of the decoded value: [] for one number, [n] or [rows, columns]. A partition has [k] groups. */
+  /** Shape of the decoded value: [] for one number, [n], [rows, columns], or up to 8 axes for real, integer, binary and fixed_sum. A partition has [k] groups. */
   shape: number[];
   /** Decodes into a buffer the variable owns. The result is valid until the next call. */
   decode(codes: Float64Array, offset: number): Value;
@@ -27,10 +28,26 @@ export interface Variable {
 }
 
 /** Largest number of codes one variable may use. A shared project file is untrusted input. */
-const MAX_CODES = 100_000;
+export const MAX_CODES = 100_000;
+/** Largest number of decoded values of all the variables of a project together, as many as the data may hold. */
+export const MAX_DECODED = 200_000;
 
-const isFinite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-const isCount = (v: unknown, low: number): v is number => Number.isInteger(v) && (v as number) >= low && (v as number) <= MAX_CODES;
+/**
+ * How many values a variable of a project file decodes to, read before the variable is checked, so that a project can
+ * refuse a huge total before any buffer is made. A field that is not a whole number counts as 0 here, and makeVariable
+ * refuses it. Past MAX_CODES the size counts as MAX_CODES + 1: makeVariable refuses such a variable by itself, with its
+ * name, before it makes a buffer. Only a table of groups (k by n) is larger than its codes, so it counts in full.
+ */
+export function decodedSize(raw: any): number {
+  const n = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : 0);
+  if (raw?.type === "binary_partition") return n(raw.n) * n(raw.k);
+  const size = raw?.type === "partition" ? n(raw.n) + n(raw.k) : Array.isArray(raw?.shape) ? raw.shape.reduce((s: number, axis: unknown) => s * n(axis), 1) : n(raw?.n);
+  return Math.min(size, MAX_CODES + 1);
+}
+
+export const isFinite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+/** A whole number from `low` to `high`. */
+export const isCount = (v: unknown, low: number, high = Infinity): v is number => Number.isInteger(v) && (v as number) >= low && (v as number) <= high;
 const at = (value: number | number[], i: number) => (typeof value === "number" ? value : value[i]);
 
 /** Checks a variable from a project file and builds its decoder. Throws a message for the user. */
@@ -41,9 +58,14 @@ export function makeVariable(raw: any): Variable {
   const fail = (message: string): never => {
     throw new Error(`variable "${raw.name}": ${message}`);
   };
-  const shape = (dims: number[]): number[] => {
-    const ok = Array.isArray(raw.shape) && dims.includes(raw.shape.length) && raw.shape.every((n: unknown) => isCount(n, 1));
-    if (!ok) fail(`"shape" must be ${dims.map((d) => ["[]", "[n]", "[rows, columns]"][d]).join(" or ")}`);
+  /** The shape, with `low` to `high` axes. As ypea's Real, Integer, Binary and FixedSum, a shape may have any number of axes, up to MAX_AXES here. */
+  const shape = (low: number, high: number): number[] => {
+    const ok = Array.isArray(raw.shape) && raw.shape.length >= low && raw.shape.length <= high && raw.shape.every((n: unknown) => isCount(n, 1, MAX_CODES));
+    const words = ["[]", "[n]", "[rows, columns]"].slice(low, high + 1);
+    if (!ok) fail(`"shape" must be ${high > 2 ? `a list of ${low} to ${high} whole numbers, each at least 1` : words.join(" or ")}`);
+    // step by step, so that a huge shape is refused before anything is made for it
+    let size = 1;
+    for (const n of raw.shape) if ((size *= n) > MAX_CODES) fail(`it is too large (the limit is ${MAX_CODES} values)`);
     return raw.shape;
   };
   const values = (key: string, size: number, integer = false) => {
@@ -54,7 +76,7 @@ export function makeVariable(raw: any): Variable {
     }
   };
   const count = (key: string, low: number) => {
-    if (!isCount(raw[key], low)) fail(`"${key}" must be a whole number, at least ${low}`);
+    if (!isCount(raw[key], low, MAX_CODES)) fail(`"${key}" must be a whole number, at least ${low}`);
     return raw[key] as number;
   };
   const sized = (variable: Variable): Variable => {
@@ -66,15 +88,22 @@ export function makeVariable(raw: any): Variable {
     case "real":
     case "integer":
     case "binary": {
-      const s = shape([0, 1, 2]), size = s.reduce((a, b) => a * b, 1);
+      const s = shape(0, MAX_AXES), size = s.reduce((a, b) => a * b, 1);
       const integer = raw.type !== "real";
       const lb = raw.type === "binary" ? 0 : raw.lb, ub = raw.type === "binary" ? 1 : raw.ub;
       if (raw.type !== "binary") {
         values("lb", size, integer);
         values("ub", size, integer);
-        for (let i = 0; i < size; i++) if (at(ub, i) < at(lb, i)) fail("upper bound is below lower bound");
+        for (let i = 0; i < size; i++) {
+          if (at(ub, i) < at(lb, i)) fail("upper bound is below lower bound");
+          // ypea holds whole numbers as int64. Here they are float64, exact while the span ub - lb + 1 is below 2^53.
+          if (integer && !(Number.isSafeInteger(at(lb, i)) && Number.isSafeInteger(at(ub, i)) && Number.isSafeInteger(at(ub, i) - at(lb, i) + 1))) {
+            fail(`whole number bounds must be at most ${Number.MAX_SAFE_INTEGER} (2^53 - 1) in size, and less than that apart`);
+          }
+        }
       }
-      const out = integer ? new Int32Array(size) : new Float64Array(size);
+      // whole numbers in float64, so that bounds beyond the 32-bit range decode exactly, as with ypea's int64
+      const out = raw.type === "binary" ? new Int32Array(size) : new Float64Array(size);
       return sized({
         spec: raw, codeSize: size, shape: s,
         decode(codes, offset) {
@@ -171,7 +200,7 @@ export function makeVariable(raw: any): Variable {
     case "fixed_sum":
     case "fixed_row_sum":
     case "fixed_column_sum": {
-      const s = shape(raw.type === "fixed_sum" ? [1, 2] : [2]), size = s.reduce((a, b) => a * b, 1);
+      const s = raw.type === "fixed_sum" ? shape(1, MAX_AXES) : shape(2, 2), size = s.reduce((a, b) => a * b, 1);
       const columns = s[s.length - 1];
       // each element belongs to one group whose sum is fixed: everything, its row, or its column
       const groupCount = raw.type === "fixed_sum" ? 1 : raw.type === "fixed_row_sum" ? s[0] : s[1];
@@ -217,14 +246,18 @@ export function argsort(codes: Float64Array, offset: number, out: Int32Array): v
   out.sort((i, j) => codes[offset + i] - codes[offset + j] || i - j);
 }
 
-/** A decoded value as plain JSON, shaped like the variable: a number, a list, or rows. */
+/** Flat values in row-major order as nested lists of `shape`, as NumPy's tolist gives them. */
+export function nest(flat: number[], shape: number[]): unknown {
+  if (shape.length === 0) return flat[0];
+  if (shape.length === 1) return flat;
+  const step = flat.length / shape[0];
+  return Array.from({ length: shape[0] }, (_, r) => nest(flat.slice(r * step, (r + 1) * step), shape.slice(1)));
+}
+
+/** A decoded value as plain JSON, shaped like the variable: a number, a list, rows, or lists nested once for each axis. */
 export function toPlain(variable: Variable, value: Value): unknown {
   if (Array.isArray(value)) return value.map((group) => Array.from(group));
-  const flat = Array.from(value as ArrayLike<number>);
-  if (variable.shape.length === 0) return flat[0];
-  if (variable.shape.length === 1) return flat;
-  const columns = variable.shape[1];
-  return Array.from({ length: variable.shape[0] }, (_, r) => flat.slice(r * columns, (r + 1) * columns));
+  return nest(Array.from(value as ArrayLike<number>), variable.shape);
 }
 
 /**
@@ -247,15 +280,15 @@ export function fromPlain(variable: Variable, plain: unknown): Value {
     return groups.map((g) => Int32Array.from(g));
   }
 
-  // every other type is a number, a list or rows of numbers, with the variable's shape
+  // every other type is a number, a list, rows of numbers, or lists nested once for each axis, with the variable's shape
   const [rows, columns] = variable.shape;
-  let flat: unknown[];
-  if (variable.shape.length === 0) flat = [plain];
-  else if (variable.shape.length === 1) flat = Array.isArray(plain) && plain.length === rows ? plain : fail(`must be a list of ${rows} numbers`);
-  else {
-    const ok = Array.isArray(plain) && plain.length === rows && plain.every((r) => Array.isArray(r) && r.length === columns);
-    flat = ok ? (plain as unknown[][]).flat() : fail(`must be ${rows} rows of ${columns} numbers`);
+  const fits = (value: unknown, shape: number[]): boolean =>
+    shape.length === 0 ? !Array.isArray(value) : Array.isArray(value) && value.length === shape[0] && value.every((inner) => fits(inner, shape.slice(1)));
+  if (!fits(plain, variable.shape)) {
+    fail(variable.shape.length === 0 ? "must be one number" : variable.shape.length === 1 ? `must be a list of ${rows} numbers`
+      : variable.shape.length === 2 ? `must be ${rows} rows of ${columns} numbers` : `must be ${variable.shape.join(" by ")} numbers, as lists nested once for each axis`);
   }
+  const flat = [plain].flat(Infinity) as unknown[];
   if (!flat.every((v) => typeof v === "number" && Number.isFinite(v))) fail("must hold numbers only");
   const v = flat as number[], size = v.length;
   const at = (bound: number | number[], i: number) => (typeof bound === "number" ? bound : bound[i]);
@@ -270,7 +303,7 @@ export function fromPlain(variable: Variable, plain: unknown): Value {
         if (x < at(spec.lb, i) || x > at(spec.ub, i)) fail(`must be from ${at(spec.lb, i)} to ${at(spec.ub, i)}, got ${x}`);
         if (spec.type === "integer" && !Number.isInteger(x)) fail(`must be a whole number, got ${x}`);
       });
-      return spec.type === "real" ? Float64Array.from(v) : Int32Array.from(v);
+      return Float64Array.from(v);
     case "binary":
       if (!v.every((x) => x === 0 || x === 1)) fail("must be 0 or 1");
       return Int32Array.from(v);

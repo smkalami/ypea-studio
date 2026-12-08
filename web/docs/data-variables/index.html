@@ -120,7 +120,7 @@
             <thead><tr><th>Field</th><th>For</th><th>Meaning</th></tr></thead>
             <tbody>
               <tr><th>Name</th><td>Every type</td><td>How expressions call the variable. Letters, digits and underscores. Required.</td></tr>
-              <tr><th>Shape</th><td>Numbers and shares</td><td>"One number", "A list" or "A table", then the number of values, or of rows and columns.</td></tr>
+              <tr><th>Shape</th><td>Numbers and shares</td><td>"One number", "A list", "A table" or "3 to 8 axes", then the number of values, the rows and columns, or the sizes of the axes, such as 8 x 12 x 4.</td></tr>
               <tr><th>Lowest value, Highest value</th><td>Decimal and whole numbers</td><td>The limits. In a list, "Limits" chooses between "The same for every value" and "One pair for each value".</td></tr>
               <tr><th>Total</th><td>Shares of a total</td><td>What the values add up to. For row or column totals: one number for all, or one for each row or column.</td></tr>
               <tr><th>Number of items (n)</th><td>Orderings, selections, groups</td><td>How many items there are. Their positions are 0 to n − 1.</td></tr>
@@ -133,6 +133,22 @@
         <p>
           A field with a star is required. A highest value below the lowest value, or a number picked that is larger than the number
           of items, is a problem that the app names beside the field.
+        </p>
+        <h3 id="axes">Variables of Three or More Axes</h3>
+        <p>
+          A decision with three indices, such as how much of each of 8 products to make in each of 12 periods at each of 4 sites, is
+          one variable of the shape 8 x 12 x 4, as in ypea, where it is <code>Real("x", shape=(8, 12, 4))</code>. Choose "3 to 8 axes"
+          under "Shape" and type the sizes, separated by x or commas, up to eight axes. Real, Integer, Binary and Fixed Sum take
+          such a shape. The limits are one number for all values, or one per value in the order of the codes, where the last axis
+          changes fastest.
+        </p>
+        <p>
+          Code reads the variable as it reads a <a href="#tensors">tensor</a>: <code>x[p, t, s]</code> is one value,
+          <code>x[p]</code> the table of periods by sites, <code>len(x)</code> the size of the first axis, and <code>ops.sum(x)</code>
+          adds every value. A function sees a variable only as an argument, and a whole variable of three or more axes is never one,
+          so pass its parts: the objective <code>ops.sum(ops.array([plan_cost(x[p], p) for p in range(len(x))]))</code> gives each
+          product's table to the function <code>plan_cost</code>. The page of a run, "Test a Candidate" and the report show the values
+          one table of the last two axes at a time, as the page of a tensor does.
         </p>
         <p>
           The number of items usually comes from the data. If the table of cities has 30 rows, the ordering has n = 30. The app does
@@ -151,6 +167,7 @@
               <tr><th><code>route[0]</code></th><td>The first element of a list</td></tr>
               <tr><th><code>weight[route]</code></th><td>The elements of a column, picked in the order of the variable: a list</td></tr>
               <tr><th><code>distance[i, j]</code></th><td>One element of a matrix: row i, column j</td></tr>
+              <tr><th><code>x[p, t, s]</code></th><td>One element of a variable of three axes, or of a tensor</td></tr>
               <tr><th><code>len(route)</code></th><td>The number of elements</td></tr>
             </tbody>
           </table>
@@ -171,7 +188,7 @@
         <ul>
           <li>Data are tables with named columns, matrices, vectors, numbers and tensors. They are typed in a grid, pasted, or imported from CSV files, and every cell is a number.</li>
           <li>Units are labels, and positions start at 0.</li>
-          <li>"Add Variable" offers the eleven types by their names in ypea, and a variable is one row with a name, a shape or a size, and its limits.</li>
+          <li>"Add Variable" offers the eleven types by their names in ypea, and a variable is one row with a name, a shape or a size, and its limits. Numbers and shares may have up to eight axes.</li>
           <li>Expressions use variables and data by their names.</li>
         </ul>
         <p>Next, <a href="./docs/objective-constraints/">chapter 10</a> writes the objective and the constraints with these names.</p>

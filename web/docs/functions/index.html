@@ -80,7 +80,7 @@
         <p>
           Arithmetic and comparisons work between two numbers, a number and a list or table, two lists of the same length, two tables
           of the same shape, and a table with a list that has one element for each column. There are no strings, dictionaries, tuples
-          or sets, except the dictionary that <code>details</code> returns (<a href="#details">below</a>).
+          or sets, except the dictionary that <code>details</code> returns and the pairs <code>(t, y)</code> in it (<a href="#details">below</a>).
         </p>
 
         <h3 id="statements">What a Function Can Hold</h3>
@@ -195,8 +195,11 @@ def first_above(a, limit):
         <p>
           Under Functions, the objective and the constraints, <strong>Try It</strong> evaluates one expression for one candidate, so you can
           see what a function gives while you write it. Type an expression, such as <code>tour_length(route, distance)</code> or
-          <code>sum(weight * take)</code>, pick a candidate (the baseline, the reference solution, a random candidate, or the best solution
-          of a kept run) and press <strong>Evaluate</strong>. A single number is shown as a number, a list as a chart with its values
+          <code>sum(weight * take)</code>, pick a candidate (the baseline, the reference solution, a random candidate, the best solution
+          of a kept run, or a solution of the front of a run with several objectives) and press <strong>Evaluate</strong>. A solution of
+          a front is picked in a list in the order of the front, by its first objective, with its objective values, or on the chart of
+          the front below it: a click picks the nearest mark, and with the chart in focus the left and right arrow keys, Home and End
+          step along the front. A single number is shown as a number, a list as a chart with its values
           below it, and a table as a table. An error is shown with its line: in the expression, or in Functions when it happens inside a
           function. The expression goes through the same checks as the objective, but it may give a list or a table. A random
           candidate is kept for the next expressions until you press <strong>Draw Another</strong>. Nothing you type in Try It is saved in
@@ -212,8 +215,9 @@ def first_above(a, limit):
           The objective gives one number, but a solution often has more to say. A controller has an overshoot and a settling time, a
           schedule has the finishing time of each machine. A project may have one function named <code>details</code>, written on the
           page Functions like any other. Studio calls it once for a solution, never during the search: for the best solution of a run,
-          for a tested candidate, and in the report. Its numbers are shown as a table, and each list as a chart against its positions.
-          The exported Python script prints them too.
+          for a tested candidate, and in the report. Its numbers are shown as a table, each list as a chart against its positions,
+          and each pair <code>(t, y)</code> of two lists as a chart of <code>y</code> against <code>t</code>. The exported Python
+          script prints them too.
         </p>
         <pre class="sample" tabindex="0">def details(kp, ki, kd):
     # ... a simulation that fills the list output ...
@@ -222,17 +226,19 @@ def first_above(a, limit):
         "Rise time to 90% (s)": rise,
         "Settling time to within 2% (s)": settle,
         "ITAE": simulate(kp, ki, kd, 0),
-        "Step response, one value every 0.01 s": output,
+        "Step response against time (s)": (ops.arange(2002) * 0.01, output),
     }</pre>
         <ul>
           <li>It gets the variables as its arguments, as any function does.</li>
-          <li>Every <code>return</code> is a dictionary written right after the word <code>return</code>: names in quotes, each followed by <code>:</code> and a number or a list. The names may hold spaces and units, up to 80 characters.</li>
+          <li>Every <code>return</code> is a dictionary written right after the word <code>return</code>: names in quotes, each followed by <code>:</code> and a number, a list, or a pair <code>(t, y)</code> of two lists. The names may hold spaces and units, up to 80 characters.</li>
+          <li>A pair is the whole value of its name, and its two lists have the same length. A pair whose lists differ in length shows an error in the place of the results.</li>
+          <li>The name of a pair labels its axes: in <code>"Step response against time (s)"</code>, the part after the last " against " labels the axis across, and the part before it the axis up. A name without " against " labels the axis up, and the axis across is labeled x.</li>
           <li>Every return gives the same names in the same order.</li>
-          <li>A dictionary or text in quotes anywhere else is refused, and no code can call <code>details</code>.</li>
+          <li>A dictionary, a pair or text in quotes anywhere else is refused, and no code can call <code>details</code>.</li>
           <li>An error inside <code>details</code> is shown in the place of the results, with its line. It never stops a run or a test.</li>
         </ul>
         <figure class="drawing">
-          <img src="./docs-img/details.png" alt="The Details of a run of the example PID tuning: a table with Overshoot 1.34283 percent, Rise time to 90% 1.41 s, Settling time to within 2% 3.45 s and ITAE 0.805132, and a chart of the step response that rises from 0 to 1, overshoots a little and settles." />
+          <img src="./docs-img/details.png" alt="The Details of a run of the example PID tuning: a table with Overshoot 1.34283 percent, Rise time to 90% 1.41 s, Settling time to within 2% 3.45 s and ITAE 0.805132, and a chart of the step response against time in seconds, which rises from 0 to 1 in about 2 seconds, overshoots a little and settles by about 5 seconds." />
           <figcaption>The details of the best solution of a run of "PID tuning" with seed 1. <a href="./#/example/pid">Open this example in Studio</a>.</figcaption>
         </figure>
         <p>
@@ -265,7 +271,7 @@ def first_above(a, limit):
           <li>Functions hold the logic that one expression cannot, and the objective and the constraints call them by name.</li>
           <li>A function gets the variables as arguments and can use the data and the functions above it.</li>
           <li>The language has conditions, loops, comprehensions, lists and tables, six built-in functions and the helpers of <code>ops</code>.</li>
-          <li>Snippets write ready functions, Try It evaluates an expression for one candidate, and <code>details</code> adds named numbers and lists to every result.</li>
+          <li>Snippets write ready functions, Try It evaluates an expression for one candidate, and <code>details</code> adds named numbers, lists and pairs to every result.</li>
           <li>The same text runs unchanged in Python, and what Studio cannot run the same way, it refuses.</li>
         </ul>
         <p>Next, <a href="./docs/candidate/">chapter 12</a> shows a solution as a picture and tests one by hand.</p>

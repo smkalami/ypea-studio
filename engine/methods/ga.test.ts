@@ -13,6 +13,10 @@ const RUNS = [
   "ga_sphere_mutation_only",
   "ga_rosenbrock_rate_zero",
   "ga_sphere_half_up",
+  "ga_tensor_real_binary",
+  // budgets below the population and of a single evaluation
+  "ga_sphere_budget_7",
+  "ga_sphere_budget_1",
 ];
 
 for (const name of RUNS) test(`${name} follows ypea's GA bit for bit`, () => assertSameTrace(name, ga));

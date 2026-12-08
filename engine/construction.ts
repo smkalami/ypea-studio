@@ -225,7 +225,7 @@ function sequencePart(variable: Variable, offset: number, options: ConstructionO
 function valuesPart(variable: Variable, offset: number): Part {
   const spec = variable.spec as { type: string; lb?: number | number[]; ub?: number | number[] };
   const d = variable.codeSize, at = (v: number | number[], i: number) => (typeof v === "number" ? v : v[i]);
-  const width = Int32Array.from({ length: d }, (_, c) => (spec.type === "binary" ? 2 : at(spec.ub!, c) - at(spec.lb!, c) + 1));
+  const width = Float64Array.from({ length: d }, (_, c) => (spec.type === "binary" ? 2 : at(spec.ub!, c) - at(spec.lb!, c) + 1));
   const top = Math.max(...width);
   if (d * top > MAX_TABLE) throw new Error(`variable "${variable.spec.name}": too many whole number values for a table of choices (${d} components x ${top} values)`);
   const allowed = Uint8Array.from({ length: d * top }, (_, i) => (i % top < width[Math.floor(i / top)] ? 1 : 0));

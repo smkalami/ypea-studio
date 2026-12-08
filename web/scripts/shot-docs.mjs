@@ -247,7 +247,7 @@ try {
   await side(/^Run 1/).click();
   const details = page.getByRole("heading", { name: "Details", exact: true });
   await details.waitFor();
-  await between("details", details, result.getByText(/^Step response, one value every/).last());
+  await between("details", details, result.getByText(/^Step response against time \(s\): /).last());
 
   // ZDT1 with NSGA-II: a front and its indicators
   await page.goto(address);

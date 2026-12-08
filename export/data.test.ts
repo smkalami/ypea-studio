@@ -113,6 +113,24 @@ test("the solution table gives a position for every shape of value", () => {
   ]);
 });
 
+test("a variable of three axes gives a position and an index column for each axis", () => {
+  const project = {
+    variables: [
+      { name: "s", type: "real", shape: [], lb: 0, ub: 1 },
+      { name: "x", type: "binary", shape: [2, 1, 2] },
+    ],
+  } as unknown as Project;
+  const result = { best: { solution: { s: 0.25, x: [[[1, 0]], [[0, 1]]] } } } as any;
+  assert.deepEqual(readCsv(solutionCsv(project, result)), [
+    ["variable", "position", "value", "unit", "axis_0", "axis_1", "axis_2"],
+    ["s", "", "0.25", "", "", "", ""],
+    ["x", "0 0 0", "1", "", "0", "0", "0"],
+    ["x", "0 0 1", "0", "", "0", "0", "1"],
+    ["x", "1 0 0", "0", "", "1", "0", "0"],
+    ["x", "1 0 1", "1", "", "1", "0", "1"],
+  ]);
+});
+
 for (const file of names) {
   test(`${file}: the tables hold the result, and the JSON file reads back`, () => {
     const project = quick(example(file)), result = runProject(project);

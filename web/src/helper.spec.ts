@@ -148,8 +148,10 @@ test("details: once in the result of a run and in a test, never in progress, and
   handleRun({ type: "run", project }, (m) => messages.push(m), 0);
   const result = messages.at(-1)!;
   assert.ok(result.type === "result" && result.details && "details" in result.details);
-  assert.deepEqual(result.details.details.map((d) => d.name), ["Overshoot (%)", "Rise time to 90% (s)", "Settling time to within 2% (s)", "ITAE", "Step response, one value every 0.01 s"]);
-  assert.equal((result.details.details[4].value as number[]).length, 2002);
+  assert.deepEqual(result.details.details.map((d) => d.name), ["Overshoot (%)", "Rise time to 90% (s)", "Settling time to within 2% (s)", "ITAE", "Step response against time (s)"]);
+  // the step response is a pair (t, y): time in seconds, one value every 0.01 s, and the output (owner decision 69)
+  const [time, output] = result.details.details[4].value as [number[], number[]];
+  assert.deepEqual([time.length, output.length, time[0], time[1], time.at(-1)], [2002, 2002, 0, 0.01, 20.01]);
   assert.ok(messages.slice(0, -1).every((m) => !("details" in m)));
   // a quiet run of an experiment carries none
   const quiet: RunMessage[] = [];

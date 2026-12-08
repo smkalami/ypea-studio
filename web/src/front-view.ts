@@ -34,3 +34,24 @@ export function keyView(view: View3d, key: string): View3d | undefined {
   const turn = { ArrowLeft: [STEP, 0], ArrowRight: [-STEP, 0], ArrowUp: [0, STEP], ArrowDown: [0, -STEP] }[key];
   return turn && tidy({ azim: view.azim + turn[0], elev: view.elev + turn[1] });
 }
+
+/** The mark nearest to a point of the chart, in its own units: the index of a probe, or undefined when there is none. */
+export function nearestMark(probes: readonly { x: number; y: number }[], x: number, y: number): number | undefined {
+  let best: number | undefined, distance = Infinity;
+  probes.forEach((p, k) => {
+    const d = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y);
+    if (d < distance) [best, distance] = [k, d];
+  });
+  return best;
+}
+
+/**
+ * The mark after a key on the front chart of Try It: the right and left arrows step to the next and the previous
+ * solution in the order of the front (by its first objective), Home and End go to the first and the last. `at` is the
+ * mark now, undefined when none is picked. Undefined for any other key.
+ */
+export function stepMark(count: number, at: number | undefined, key: string): number | undefined {
+  if (count === 0) return undefined;
+  const last = count - 1;
+  return { ArrowRight: Math.min(last, (at ?? -1) + 1), ArrowLeft: Math.max(0, (at ?? count) - 1), Home: 0, End: last }[key];
+}

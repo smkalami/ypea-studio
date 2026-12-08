@@ -245,7 +245,7 @@ function save(name: string, project: { name: string; description: string }) {
       "        \"Rise time to 90% (s)\": rise,",
       "        \"Settling time to within 2% (s)\": settle,",
       "        \"ITAE\": simulate(kp, ki, kd, 0),",
-      "        \"Step response, one value every 0.01 s\": output,",
+      "        \"Step response against time (s)\": (ops.arange(2002) * dt, output),",
       "    }",
       "",
     ].join("\n"),

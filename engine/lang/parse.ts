@@ -34,6 +34,7 @@ export interface Expr {
   /**
    * num, bool, name, ops (ops.<id> or np.<id>, with `op` the prefix), un, bin, cmp, logic, cond, call, index, list, comp, slice,
    * shape (`a.shape[v]`, with `a` a name), and dict: the dictionary that `details` returns, with its values in `xs` and its names in `keys`.
+   * A value of that dictionary may be a pair `(t, y)`, with its two lists in `xs`, and nothing else may.
    */
   k: string;
   line: number;
@@ -295,6 +296,10 @@ class Parser {
   private loops = 0;
   /** True inside the function `details`, whose returns are dictionaries of named results. */
   private details = false;
+  /** The position of the token "(" that may open a pair (t, y): the start of a value in the dictionary of `details`, or -1. */
+  private pairAt = -1;
+  /** Set when that pair was read. */
+  private paired = false;
 
   constructor(tokens: Token[], field: string) {
     this.tokens = tokens;
@@ -548,11 +553,22 @@ class Parser {
       return this.node("name", t, { id: t.v }, []);
     }
     if (this.is("(")) {
+      const pair = this.i === this.pairAt;
       this.take();
       if (this.is(")")) this.fail("Empty parentheses are not a value.", t);
       const e = this.expr();
       if (this.word("for")) this.fail("Write a comprehension in square brackets, or directly inside sum(...), min(...) or max(...).");
-      if (this.is(",")) this.fail("Several values in parentheses (a tuple) are not supported.");
+      if (this.is(",") && pair) {
+        // the pair (t, y) of a result of details: two lists, the first drawn across
+        this.take();
+        if (this.is(")")) this.fail("A pair needs two lists, as in (t, y).");
+        const b = this.expr();
+        if (this.is(",")) this.fail("A pair holds exactly two lists, as in (t, y). Three or more values in parentheses are not supported.");
+        this.expect(")", "to close the pair");
+        this.paired = true;
+        return this.node("pair", t, { xs: [e, b] }, [e, b]);
+      }
+      if (this.is(",")) this.fail("Several values in parentheses (a tuple) are not supported. The one exception is a pair (t, y) as the whole value of a result of details.");
       this.expect(")", "to close the parenthesis");
       return e;
     }
@@ -638,7 +654,11 @@ class Parser {
       if (keys.includes(key.v)) this.fail(`The name "${key.v}" appears twice. Every result needs its own name.`);
       this.take();
       this.expect(":", "between the name of a result and its value");
+      this.pairAt = this.i;
+      this.paired = false;
       const value = this.expr();
+      this.pairAt = -1;
+      if (this.paired && value.k !== "pair") this.fail("A pair (t, y) must be the whole value of its result, as in \"Response\": (t, y). Compute anything else before the return.", value);
       if (this.word("for")) this.fail("A dictionary comprehension is not supported. Write each result with its name.");
       keys.push(key.v);
       xs.push(value);

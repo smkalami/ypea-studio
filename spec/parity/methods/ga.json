@@ -364,6 +364,248 @@
      "seed": 14
     }
    }
+  },
+  {
+   "name": "ga_tensor_real_binary",
+   "ypea": {
+    "class": "GA",
+    "kwargs": {
+     "pop_size": 20
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "GA parity, variables of three axes",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       2,
+       3,
+       4
+      ],
+      "lb": [
+       -5.0,
+       -6.0,
+       -7.0,
+       -5.0,
+       -6.0,
+       -7.0,
+       -5.0,
+       -6.0,
+       -7.0,
+       -5.0,
+       -6.0,
+       -7.0,
+       -5.0,
+       -6.0,
+       -7.0,
+       -5.0,
+       -6.0,
+       -7.0,
+       -5.0,
+       -6.0,
+       -7.0,
+       -5.0,
+       -6.0,
+       -7.0
+      ],
+      "ub": 6
+     },
+     {
+      "name": "b",
+      "type": "binary",
+      "shape": [
+       2,
+       2,
+       3
+      ]
+     }
+    ],
+    "data": [
+     {
+      "name": "c",
+      "kind": "tensor",
+      "shape": [
+       2,
+       3,
+       4
+      ],
+      "values": [
+       -3.75,
+       -2.875,
+       -2.0,
+       -1.125,
+       -1.5,
+       -0.625,
+       0.25,
+       1.125,
+       0.75,
+       1.625,
+       2.5,
+       3.375,
+       1.5,
+       2.375,
+       3.25,
+       4.125,
+       3.75,
+       -3.625,
+       -2.75,
+       -1.875,
+       -2.25,
+       -1.375,
+       -0.5,
+       0.375
+      ]
+     },
+     {
+      "name": "w",
+      "kind": "tensor",
+      "shape": [
+       2,
+       3,
+       4
+      ],
+      "values": [
+       1,
+       2,
+       3,
+       4,
+       3,
+       4,
+       1,
+       2,
+       1,
+       2,
+       3,
+       4,
+       2,
+       3,
+       4,
+       1,
+       4,
+       1,
+       2,
+       3,
+       2,
+       3,
+       4,
+       1
+      ]
+     },
+     {
+      "name": "gain",
+      "kind": "tensor",
+      "shape": [
+       2,
+       2,
+       3
+      ],
+      "values": [
+       -6.0,
+       4.5,
+       1.5,
+       1.5,
+       -1.5,
+       -4.5,
+       -1.5,
+       -4.5,
+       6.0,
+       6.0,
+       3.0,
+       0.0
+      ]
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "ops.sum((x[0] - c[0]) * (x[0] - c[0]) * w[0]) + ops.sum((x[1] - c[1]) * (x[1] - c[1]) * w[1]) + ops.sum(b[0] * gain[0]) + ops.sum(b[1] * gain[1]) + b[1, 0, 2] * 2.5"
+    },
+    "run": {
+     "method": "ga",
+     "settings": {
+      "pop_size": 20
+     },
+     "budget": 2020,
+     "seed": 31
+    }
+   }
+  },
+  {
+   "name": "ga_sphere_budget_7",
+   "ypea": {
+    "class": "GA",
+    "kwargs": {
+     "pop_size": 30
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "GA parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ga",
+     "settings": {
+      "pop_size": 30
+     },
+     "budget": 7,
+     "seed": 11
+    }
+   }
+  },
+  {
+   "name": "ga_sphere_budget_1",
+   "ypea": {
+    "class": "GA",
+    "kwargs": {
+     "pop_size": 30
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "GA parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": -10,
+      "ub": 10
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x ** 2)"
+    },
+    "run": {
+     "method": "ga",
+     "settings": {
+      "pop_size": 30
+     },
+     "budget": 1,
+     "seed": 11
+    }
+   }
   }
  ]
 }

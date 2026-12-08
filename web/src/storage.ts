@@ -6,6 +6,7 @@ import { type DetailsOutcome, keptSpace, keptSpaceProject, parseProject, type Pr
 import type { Member, RunResult } from "../../engine/run.ts";
 import { parseResultFile, RESULT_FORMAT, RESULT_FORMAT_VERSION, type ResultFile } from "../../export/data.ts";
 import { readComparison, runsOf, type StoredComparison } from "./compare.ts";
+import { isObject } from "./util.ts";
 
 export interface StoredProject {
   id: string;
@@ -32,8 +33,9 @@ export const RESULT_VERSION = 2;
 
 /**
  * How many runs each solver keeps. A new run drops the oldest run of its own solver that is not
- * pinned beyond this number. Runs whose solver was deleted are never dropped by it. The owner has
- * not decided how the limit is counted (decision 43).
+ * pinned beyond this number, so a pinned run counts toward it and is never dropped. Runs whose solver
+ * was deleted are never dropped by it, and a file that is opened keeps every run it carries. The owner
+ * has not decided how the limit is counted (decision 43).
  */
 export const RUNS_KEPT = 10;
 
@@ -49,10 +51,13 @@ const large = (run: StoredResult) => (run.population?.length ?? 0) * (run.popula
  * The named results of details as stored or read from a file, checked as untrusted input. A file
  * cannot hold a number that is not finite, so such a number is null there.
  */
+const isList = (a: unknown): a is unknown[] => Array.isArray(a) && a.every((v) => v === null || typeof v === "number");
 const isDetails = (d: any): boolean => typeof d === "object" && d !== null && !Array.isArray(d) && (
   (typeof d.error === "string" && (d.field === undefined || typeof d.field === "string") && (d.line === undefined || Number.isInteger(d.line))) ||
   (Array.isArray(d.details) && d.details.every((r: any) => typeof r?.name === "string" &&
-    (r.value === null || typeof r.value === "number" || (Array.isArray(r.value) && r.value.every((v: unknown) => v === null || typeof v === "number"))))));
+    // a pair (t, y) is two lists of one length
+    (r.value === null || typeof r.value === "number" || isList(r.value) ||
+      (Array.isArray(r.value) && r.value.length === 2 && isList(r.value[0]) && isList(r.value[1]) && r.value[0].length === r.value[1].length)))));
 
 /** One run: a result with the definition that produced it, so later edits never change what it refers to. */
 export interface StoredResult {
@@ -75,7 +80,7 @@ export interface StoredResult {
   number?: number;
   /** The number the run had inside its own solver, before runs were numbered by project (database version 3). For old addresses only. */
   old?: number;
-  /** A pinned run is never dropped to make room for a new one. */
+  /** A pinned run is never dropped to make room for a new one. It counts toward RUNS_KEPT. */
   pinned?: boolean;
   /** What the solver kept at the end of the run. Only in this browser, never in a file. */
   population?: Member[];
@@ -86,6 +91,11 @@ const PROJECTS = "projects";
 // experiment and "<project id>/<experiment id>" for the others. It now holds only comparisons.
 const RESULTS = "results";
 const keyOf = (projectId: string, experiment: string) => (experiment ? `${projectId}/${experiment}` : projectId);
+// The highest run number and comparison number a project has used, so that a number is never given twice, also
+// after the newest run or comparison was deleted. In RESULTS under "<project id>/*last", in the range of the
+// project's records (so it goes with the project) and outside the range of its comparisons.
+const lastKey = (projectId: string) => `${projectId}/*last`;
+interface Last { projectId: string; run?: number; comparison?: number }
 /** Every key of a project's records other than the first experiment's. */
 const others = (projectId: string) => IDBKeyRange.bound(`${projectId}/`, `${projectId}/\uffff`);
 // Every run of every solver, keyed "<project id>/<solver id>/<number>" with the number in six
@@ -147,6 +157,8 @@ function upgrade(tx: IDBTransaction, oldVersion: number) {
 
 let opened: Promise<IDBDatabase> | undefined;
 function database(): Promise<IDBDatabase> {
+  // a failed open is forgotten, so that "Try again" opens again
+  const fail = (reject: (error: unknown) => void, error: unknown) => ((opened = undefined), reject(error));
   return (opened ??= new Promise((resolve, reject) => {
     const request = indexedDB.open("ypea-studio", 3);
     request.onupgradeneeded = (event) => upgrade(request.transaction!, event.oldVersion);
@@ -155,8 +167,8 @@ function database(): Promise<IDBDatabase> {
       request.result.onversionchange = () => (request.result.close(), (opened = undefined));
       resolve(request.result);
     };
-    request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error("Another tab of YPEA Studio holds an older version of the stored projects. Close it, then reload this page."));
+    request.onerror = () => fail(reject, request.error);
+    request.onblocked = () => fail(reject, new Error("Another tab of YPEA Studio holds an older version of the stored projects. Close it, then reload this page."));
   }));
 }
 
@@ -180,21 +192,122 @@ export async function listProjects(): Promise<StoredProject[]> {
 // Not crypto.randomUUID, which is missing when a page is served over plain http.
 const newId = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join("-");
 
-/** Stores a project, new or changed, and returns its record. */
-export async function saveProject(project: Project, id: string = newId(), suggested: string[] = []): Promise<StoredProject> {
-  const record: StoredProject = { id, updated: Date.now(), project, ...(suggested.length ? { suggested } : {}) };
-  await transact([PROJECTS], "readwrite", (tx) => void tx.objectStore(PROJECTS).put(record));
-  return record;
+/** The refusal of a save: since this tab read the project, another tab saved it again, or deleted it. */
+export class ChangedElsewhere extends Error {
+  readonly deleted: boolean;
+  constructor(deleted: boolean) {
+    super(deleted ? "This project was deleted in another tab." : "This project was changed in another tab. Reload to see it.");
+    this.deleted = deleted;
+  }
+}
+
+// Tabs of the app tell each other what they stored, so that a tab with an older copy says so at once (H1).
+// One channel for each tab: a channel never hears its own messages, and other channels of the same tab would.
+type Stored = { id: string; deleted?: boolean };
+let channel: BroadcastChannel | undefined;
+const tabs = () => (channel ??= typeof document === "undefined" || typeof BroadcastChannel === "undefined" ? undefined : new BroadcastChannel("ypea-studio"));
+const tell = (message: Stored) => tabs()?.postMessage(message);
+/** Calls `listener` whenever another tab of this browser stores or deletes a project. Gives back the way to stop. */
+export function onStoredElsewhere(listener: (message: Stored) => void): () => void {
+  const hear = (event: MessageEvent<Stored>) => listener(event.data);
+  tabs()?.addEventListener("message", hear);
+  return () => tabs()?.removeEventListener("message", hear);
+}
+
+/**
+ * Stores a project, new or changed, and returns its record. With `expected`, the time of the change that this tab last read
+ * or wrote, the save is refused with ChangedElsewhere when the stored record is another one: newer, from another tab, or gone.
+ * The check and the write are one transaction. `updated` is the time to store, later than the stored one.
+ */
+export async function saveProject(project: Project, id: string = newId(), suggested: string[] = [], expected?: number, updated?: number): Promise<StoredProject> {
+  let record: StoredProject | undefined, refused: ChangedElsewhere | undefined;
+  const tx = (await database()).transaction([PROJECTS], "readwrite"), store = tx.objectStore(PROJECTS);
+  store.get(id).onsuccess = (event) => {
+    const stored = (event.target as IDBRequest<StoredProject | undefined>).result;
+    if (expected !== undefined && stored?.updated !== expected) {
+      refused = new ChangedElsewhere(stored === undefined);
+      return tx.abort();
+    }
+    // never the same time twice, so that two saves within one millisecond stay apart
+    const time = Math.max(updated ?? Date.now(), (Number(stored?.updated) || 0) + 1);
+    store.put((record = { id, updated: time, project, ...(suggested.length ? { suggested } : {}) }));
+  };
+  await new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(refused ?? tx.error ?? new Error("The browser refused to store the data."));
+  });
+  tell({ id });
+  return record!;
+}
+
+/**
+ * The state of an open project that was not stored yet when its page was hidden or closed (M1). A write to IndexedDB that
+ * starts then may be cut off by a reload, so the tab also keeps the state in localStorage, which is written at once.
+ * `stamps` are the times of the stored record that the tab read or was writing: the state is taken up again only over one
+ * of those, never over a save of another tab.
+ */
+export interface Unsaved {
+  stamps: number[];
+  project: Project;
+  following: string[];
+}
+const unsavedKey = (id: string) => `ypea-studio-unsaved/${id}`;
+/** The unsaved state kept for this record, when the record is still one that its tab read or wrote. */
+export function recoverable(text: string | null, record: StoredProject): Unsaved | undefined {
+  try {
+    const kept = JSON.parse(text ?? "null");
+    return isObject(kept) && Array.isArray(kept.stamps) && kept.stamps.includes(record.updated) && isObject(kept.project) && Array.isArray(kept.following)
+      ? { stamps: kept.stamps, project: kept.project as Project, following: kept.following.filter((id: unknown) => typeof id === "string") }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+/** Reads the unsaved state kept for a record (see Unsaved). Storage that is blocked or full keeps nothing. */
+export function readUnsaved(record: StoredProject): Unsaved | undefined {
+  try {
+    return recoverable(localStorage.getItem(unsavedKey(record.id)), record);
+  } catch {
+    return undefined;
+  }
+}
+/** Keeps the unsaved state of a project, or forgets it. A state too large for localStorage is not kept (its write to IndexedDB still starts). */
+export function keepUnsaved(id: string, kept?: Unsaved): void {
+  try {
+    if (kept) localStorage.setItem(unsavedKey(id), JSON.stringify(kept));
+    else localStorage.removeItem(unsavedKey(id));
+  } catch {
+    // shortcut: a project larger than the quota of localStorage (about 5 million characters) is not kept, upgrade if large projects lose edits
+  }
+}
+
+/** Stores a copy of the project as it is stored now, not as an older list knew it, under a new id. */
+export async function copyProject(id: string): Promise<StoredProject> {
+  let record: StoredProject | undefined;
+  await transact([PROJECTS], "readwrite", (tx) => {
+    const store = tx.objectStore(PROJECTS);
+    store.get(id).onsuccess = (event) => {
+      const stored = (event.target as IDBRequest<StoredProject | undefined>).result;
+      if (!stored) return tx.abort();
+      const project = renamedProject(stored.project);
+      store.put((record = { id: newId(), updated: Date.now(), project: { ...project, name: `${project.name} copy` }, ...(stored.suggested?.length ? { suggested: stored.suggested } : {}) }));
+    };
+  }).catch((error) => {
+    throw record ? error : new ChangedElsewhere(true);
+  });
+  tell({ id: record!.id });
+  return record!;
 }
 
 /** Deletes a project with its runs and its comparison. */
-export function deleteProject(id: string): Promise<void> {
-  return transact([PROJECTS, RESULTS, RUNS], "readwrite", (tx) => {
+export async function deleteProject(id: string): Promise<void> {
+  await transact([PROJECTS, RESULTS, RUNS], "readwrite", (tx) => {
     tx.objectStore(PROJECTS).delete(id);
     tx.objectStore(RESULTS).delete(id);
     tx.objectStore(RESULTS).delete(others(id));
     tx.objectStore(RUNS).delete(others(id));
   });
+  tell({ id, deleted: true });
 }
 
 /**
@@ -202,8 +315,7 @@ export function deleteProject(id: string): Promise<void> {
  * that an older build stored in another shape.
  */
 export function readResult(record: any, projectId: string, experiment: string): StoredResult | undefined {
-  const r = record?.result, p = record?.project;
-  const isObject = (v: unknown) => typeof v === "object" && v !== null && !Array.isArray(v);
+  const r: any = record?.result, p: any = record?.project;
   const ok =
     record?.v === RESULT_VERSION && isObject(r) && typeof r.status === "string" && typeof r.method === "string" &&
     // a run of one objective has its best solution, and a run of several its front
@@ -221,7 +333,7 @@ export function readResult(record: any, projectId: string, experiment: string): 
   // a run stored before the pin moved to ypea 1.0.0 is read with the settings' new names, in its snapshot too, and
   // one stored before 1.1.0 keeps the search space of that time (keptSpace)
   const version = r?.versions?.ypeaTested, types = ok ? p.variables.map((v: any) => v?.type) : [];
-  return ok ? { ...record, projectId, experiment, project: keptSpaceProject(renamedProject(p), version), result: keptSpace(renamedSetup(r), types, version) } : undefined;
+  return ok ? { ...record, projectId, experiment, project: keptSpaceProject(renamedProject(p as Project), version), result: keptSpace(renamedSetup(r as RunResult), types, version) } : undefined;
 }
 
 /** Every readable run of a project, of every solver and of deleted ones, newest first. */
@@ -259,12 +371,17 @@ export async function loadResults(projectId: string): Promise<StoredResult[]> {
 /**
  * Stores a new run of a solver, with the next number of its project, and gives it back with its id. Then
  * the oldest runs of the same solver that are not pinned go, until it keeps RUNS_KEPT, the new one included.
+ * `trim` false keeps them all: for the runs of a file that is opened.
  */
-export async function saveResult(result: Omit<StoredResult, "v" | "experiment" | "id" | "number"> & { experiment?: string }): Promise<StoredResult> {
+export async function saveResult(result: Omit<StoredResult, "v" | "experiment" | "id" | "number"> & { experiment?: string }, trim = true): Promise<StoredResult> {
   const experiment = result.experiment ?? "";
-  const tx = (await database()).transaction([RUNS], "readwrite"), store = tx.objectStore(RUNS);
-  let saved: StoredResult | undefined, last = 0;
-  // the highest number of the project, from the keys, which end in it
+  const tx = (await database()).transaction([RUNS, RESULTS], "readwrite"), store = tx.objectStore(RUNS), lasts = tx.objectStore(RESULTS);
+  let saved: StoredResult | undefined, last = 0, kept: Last = { projectId: lastKey(result.projectId) };
+  // the highest number the project used: of the runs it keeps, whose keys end in it, and of those it deleted
+  lasts.get(kept.projectId).onsuccess = (event) => {
+    kept = (event.target as IDBRequest<Last | undefined>).result ?? kept;
+    last = Math.max(last, Number(kept.run) || 0);
+  };
   store.getAllKeys(others(result.projectId)).onsuccess = (event) => {
     for (const key of (event.target as IDBRequest<IDBValidKey[]>).result.map(String)) last = Math.max(last, Number(key.slice(key.lastIndexOf("/") + 1)) || 0);
   };
@@ -273,7 +390,8 @@ export async function saveResult(result: Omit<StoredResult, "v" | "experiment" |
     const number = last + 1;
     saved = { ...result, v: RESULT_VERSION, experiment, number, id: runKey(result.projectId, experiment, number) };
     store.put(saved);
-    let extra = old.length + 1 - RUNS_KEPT;
+    lasts.put({ ...kept, run: number });
+    let extra = trim ? old.length + 1 - RUNS_KEPT : 0;
     for (const run of old) {
       if (extra > 0 && !run.pinned) (store.delete(run.id!), extra--);
       else if (large(run)) store.put({ ...run, population: undefined });
@@ -290,8 +408,18 @@ export function pinRun(run: StoredResult, pinned: boolean): Promise<void> {
   return transact([RUNS], "readwrite", (tx) => void tx.objectStore(RUNS).put({ ...run, pinned }));
 }
 
-export function deleteRun(id: string): Promise<void> {
-  return transact([RUNS], "readwrite", (tx) => void tx.objectStore(RUNS).delete(id));
+/** Deletes a run, and gives back its record as it was stored, for Undo (restoreRun). */
+export function deleteRun(id: string): Promise<unknown> {
+  return transact([RUNS], "readwrite", (tx) => {
+    const store = tx.objectStore(RUNS), read = store.get(id);
+    store.delete(id);
+    return read;
+  });
+}
+
+/** Puts back a run that deleteRun gave: the same number, pin and result. Its number is never given to another run meanwhile. */
+export function restoreRun(record: unknown): Promise<void> {
+  return transact([RUNS], "readwrite", (tx) => void tx.objectStore(RUNS).put(record));
 }
 
 /** Deletes every run of a solver. */
@@ -337,16 +465,44 @@ export async function loadComparison(projectId: string): Promise<KeptComparison 
   return (await loadComparisons(projectId)).at(-1);
 }
 
-/** Keeps a finished comparison under the next number, and gives it back with its number and key. */
+/**
+ * Keeps a finished comparison under the next number, and gives it back with its number and key. The number is chosen
+ * inside the transaction that writes it, after the highest one the project used, also by a comparison deleted since.
+ */
 export async function saveComparison(comparison: StoredComparison): Promise<KeptComparison> {
   const { number: _, key: __, ...plain } = comparison as Partial<KeptComparison> & StoredComparison;
-  const number = ((await loadComparison(comparison.projectId))?.number ?? 0) + 1, key = comparisonKey(comparison.projectId, number);
-  await transact([RESULTS], "readwrite", (tx) => void tx.objectStore(RESULTS).put({ ...plain, projectId: key }));
+  const first = keyOf(comparison.projectId, COMPARISON);
+  let number = 0, key = "";
+  await transact([RESULTS], "readwrite", (tx) => {
+    const store = tx.objectStore(RESULTS);
+    let kept: Last = { projectId: lastKey(comparison.projectId) }, last = 0;
+    store.get(kept.projectId).onsuccess = (event) => {
+      kept = (event.target as IDBRequest<Last | undefined>).result ?? kept;
+      last = Number(kept.comparison) || 0;
+    };
+    store.getAllKeys(IDBKeyRange.bound(first, `${first}/\uffff`)).onsuccess = (event) => {
+      for (const k of (event.target as IDBRequest<IDBValidKey[]>).result.map(String)) last = Math.max(last, k === first ? 1 : Number(k.slice(first.length + 1)) || 0);
+      number = last + 1;
+      key = comparisonKey(comparison.projectId, number);
+      store.put({ ...plain, projectId: key });
+      store.put({ ...kept, comparison: number });
+    };
+  });
   return { ...plain, projectId: comparison.projectId, number, key };
 }
 
-export function deleteComparison(key: string): Promise<void> {
-  return transact([RESULTS], "readwrite", (tx) => void tx.objectStore(RESULTS).delete(key));
+/** Deletes a kept comparison, and gives back its record as it was stored, for Undo (restoreComparison). */
+export function deleteComparison(key: string): Promise<unknown> {
+  return transact([RESULTS], "readwrite", (tx) => {
+    const store = tx.objectStore(RESULTS), read = store.get(key);
+    store.delete(key);
+    return read;
+  });
+}
+
+/** Puts back a comparison that deleteComparison gave, under its own number. */
+export function restoreComparison(record: unknown): Promise<void> {
+  return transact([RESULTS], "readwrite", (tx) => void tx.objectStore(RESULTS).put(record));
 }
 
 const BUNDLE = "ypea-studio-projects";
@@ -372,7 +528,7 @@ const isoTime = (ms: number) => new Date(ms).toISOString();
  */
 export function projectWithResults(project: Project, results: StoredResult[], comparison?: StoredComparison) {
   const entries = results.map((r) => ({
-    project: 0, experiment: r.experiment, curve: r.curve, details: r.details,
+    project: 0, experiment: r.experiment, curve: r.curve, details: r.details, pinned: r.pinned || undefined,
     file: { format: RESULT_FORMAT, version: RESULT_FORMAT_VERSION, versions: r.result.versions, finished: isoTime(r.finished), project: r.project, result: r.result } satisfies ResultFile,
   }));
   const compared = comparison ? [{ project: 0, finished: isoTime(comparison.finished), versions: comparison.versions, definition: comparison.project, experiments: comparison.experiments }] : [];
@@ -420,11 +576,12 @@ export function readProjectFile(text: string): FileProject[] {
     // several results of one experiment are its runs, oldest first
     if (!ids.includes(id)) damaged(what);
     if (entry.curve !== undefined && !(Array.isArray(entry.curve) && entry.curve.every((v: unknown) => v === null || typeof v === "number"))) damaged(what);
+    if (entry.pinned !== undefined && typeof entry.pinned !== "boolean") damaged(what);
     const file = parseResultFile(entry.file);
     // then the same guard as for a result that this browser stored
     const read = readResult({ v: RESULT_VERSION, finished: time(file.finished, what), project: file.project, result: file.result, curve: entry.curve, details: entry.details }, "", id) ?? damaged(what);
     const { projectId, ...result } = read;
-    into.results.push(result);
+    into.results.push(entry.pinned ? { ...result, pinned: true } : result);
   }
 
   if (json.comparisons !== undefined && !Array.isArray(json.comparisons)) damaged("experiments");

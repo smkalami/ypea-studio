@@ -12,9 +12,9 @@ import type { HelpReply, HelpRequest } from "./protocol.ts";
 import { deleteRun, pinRun, RUNS_KEPT, type StoredResult } from "./storage.ts";
 import { Alert, Disclosure } from "./ui/controls.tsx";
 import { Icon } from "./ui/Icon.tsx";
+import { messageOf } from "./util.ts";
 
 type Help = (request: HelpRequest) => Promise<HelpReply>;
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 interface RunsProps {
   /** The run that this page is about. */
@@ -34,8 +34,8 @@ interface RunsProps {
   help: Help;
   /** The downloads of a run. */
   downloads: (run: StoredResult) => ReactNode;
-  /** Told after the run was deleted. */
-  onDeleted: () => void;
+  /** Told after the run was deleted, with its record as it was stored, so that Undo can put it back. */
+  onDeleted: (record: unknown) => void;
   /** Told after the run was pinned or unpinned, because the tree marks the pinned runs. */
   onPinned?: () => void;
 }
@@ -49,8 +49,7 @@ export function Runs({ run, heading: title, changed, setup, previous, onRerun, o
     onPinned?.();
   });
   const remove = act(async () => {
-    await deleteRun(run.id!);
-    onDeleted();
+    onDeleted(await deleteRun(run.id!));
   });
 
   const picker = (
@@ -59,7 +58,7 @@ export function Runs({ run, heading: title, changed, setup, previous, onRerun, o
         <div className="row actions">
           <button type="button" className="btn btn-quiet btn-compact" onClick={pin}><Icon name="pin" />{run.pinned ? "Unpin" : "Pin"}</button>
           <button type="button" className="btn btn-quiet btn-compact" onClick={remove}><Icon name="trash" />Delete this run</button>
-          <p className="hint">Each solver keeps its last {RUNS_KEPT} runs, in this browser only, and a pinned run is never dropped.</p>
+          <p className="hint">Each solver keeps its last {RUNS_KEPT} runs, in this browser only. A pinned run is never dropped, and it counts toward the {RUNS_KEPT}.</p>
         </div>
       )}
       {failure && <Alert kind="danger" role="alert"><strong>Problem:</strong> {failure}</Alert>}

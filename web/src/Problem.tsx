@@ -3,14 +3,15 @@
 // of that part next to the field they belong to.
 
 import { useRef, useState, type ReactNode } from "react";
-import { type Constraint, type DataTable, MAX_AXES, MAX_DATA_VALUES, type Objective, objectiveName, objectivesOf, type Project, type View } from "../../engine/project.ts";
-import type { VariableSpec } from "../../engine/variables.ts";
+import { cecBoundsWarning, type Constraint, type DataTable, MAX_AXES, MAX_DATA_VALUES, type Objective, objectiveName, objectivesOf, type Project, type View } from "../../engine/project.ts";
+import { MAX_CODES, type VariableSpec } from "../../engine/variables.ts";
 import { cecName, cecTitle } from "../../engine/cec.ts";
 import { CEC_SUITES, cecDefinition } from "./benchmarks.ts";
 import type { Texts } from "./Candidate.tsx";
 import { tableFromCsv, tableToCsv, tensorFromCsv } from "./csv.ts";
 import { saveFile } from "./share.ts";
-import { clampLead, readShape, reshaped, sliceOf, sliceSize, type Tensor, withSlice } from "./tensor.ts";
+import { readShape, reshaped, type Tensor } from "./tensor.ts";
+import { Slices } from "./Slices.tsx";
 import { DataGrid } from "./DataGrid.tsx";
 import { ruleWords } from "../../export/report.ts";
 import { type Positions, positionsProblem } from "../../engine/distance.ts";
@@ -28,6 +29,7 @@ import { CheckField, Field, FileButton, issuesAt, Num, parseNumber, Pick, Proble
 import { Icon, type IconName } from "./ui/Icon.tsx";
 import { useCommands } from "./ui/commands.ts";
 import { Grip, moved, useReorder } from "./ui/Reorder.tsx";
+import { messageOf } from "./util.ts";
 
 export interface PanelProps {
   project: Project;
@@ -114,7 +116,6 @@ export function Rows({ label, head, numbers = [], rows, onMove }: { label: strin
 
 const replaceAt = <T,>(items: T[], index: number, item: T) => items.map((old, i) => (i === index ? item : old));
 const removeAt = <T,>(items: T[], index: number) => items.filter((_, i) => i !== index);
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 /** An optional text of the project: an empty field removes it. */
 const optional = (text: string) => (text === "" ? undefined : text);
 
@@ -182,7 +183,8 @@ function useWritten(o: {
       if (block) return setShown("code");
       let name = o.base;
       for (let n = 2; defNames(functions).includes(name); n++) name = `${o.base}_${n}`;
-      const params = o.project.variables.map((v) => v.name).filter(isName).join(", ");
+      // a variable of 3 or more axes is never an argument (spec/language.md, section 4): the code passes its parts instead
+      const params = o.project.variables.filter((v) => !("shape" in v && Array.isArray(v.shape) && v.shape.length > 2)).map((v) => v.name).filter(isName).join(", ");
       const value = o.source.trim() === "" ? "0" : o.source.includes("\n") ? `(${o.source.trim()})` : o.source.trim();
       // checked at once, so that a problem of the expression does not stay under the code
       o.write(`${name}(${params})`, `${functions.trimEnd() ? `${functions.trimEnd()}\n\n` : ""}def ${name}(${params}):\n    return ${value}\n`, true);
@@ -600,9 +602,7 @@ const soundTensor = (t: Tensor) => Array.isArray(t.shape) && t.shape.length > 0 
 function TensorEditor({ table, id, room, change }: { table: Tensor; id: string; room: number; change: (next: DataTable, note?: string) => void }) {
   const [typed, setTyped] = useState<string>();
   const [refused, setRefused] = useState("");
-  const [chosen, setChosen] = useState<number[]>([]);
-  // after an Undo or a smaller shape, the chosen positions stay within the axes
-  const lead = clampLead(table.shape, chosen), shape = table.shape.join(", ");
+  const shape = table.shape.join(", ");
   // a file can hold a shape and values that do not agree: then the values are taken in their order, and the check says what is wrong
   const sound = soundTensor(table);
   const apply = () => {
@@ -616,7 +616,6 @@ function TensorEditor({ table, id, room, change }: { table: Tensor; id: string; 
       setRefused(messageOf(error));
     }
   };
-  const [rows, columns] = sound ? sliceSize(table.shape) : [0, 0], part = lead.length ? `${table.name}[${lead.join(", ")}]` : table.name;
   return (
     <>
       <div className="row">
@@ -630,24 +629,7 @@ function TensorEditor({ table, id, room, change }: { table: Tensor; id: string; 
         </Field>
         <button type="button" className="btn btn-secondary beside-field" onClick={apply}>Change Shape</button>
       </div>
-      {sound && lead.length > 0 && (
-        <div className="row">
-          {lead.map((p, k) => (
-            <Field key={k} label={`Position on axis ${k}`} hint={`0 to ${count(table.shape[k] - 1)}`} className="narrow">
-              {(tie) => <Num {...tie} value={p} onChange={(v) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v < table.shape[k] && setChosen(replaceAt(lead, k, v))} />}
-            </Field>
-          ))}
-        </div>
-      )}
-      {sound && <p className="hint">
-        {lead.length
-          ? <>The grid shows <code>{part}</code>: axis {lead.length} down the rows and axis {lead.length + 1} across the columns. Choose the positions above to edit another table.</>
-          : table.shape.length === 2 ? "The grid shows axis 0 down the rows and axis 1 across the columns." : "The grid shows the one axis down its rows."}
-      </p>}
-      {sound && <DataGrid
-        table={{ name: part, kind: "matrix", unit: table.unit, values: sliceOf(table, lead) }} id={id} room={room} fresh={() => ""} fixed
-        onChange={(next, note) => next.kind === "matrix" && next.values.length === rows && next.values[0]?.length === columns && change(withSlice(table, lead, next.values), note)}
-      />}
+      {sound && <Slices name={table.name} shape={table.shape} values={table.values} unit={table.unit} id={id} room={room} onChange={(values, note) => change({ ...table, values }, note)} />}
       <div className="row actions">
         <button type="button" className="btn btn-quiet btn-compact" onClick={() => saveFile(`${table.name}.csv`, tableToCsv(table), "text/csv")}>
           <Icon name="download" />Download as CSV
@@ -754,12 +736,45 @@ const TYPE_HELP: Partial<Record<VariableType, string>> = {
     "For the routes of several vehicles or the jobs on several machines. An ordering of all items is cut into groups by separators, and the order inside a group counts.",
   binary_partition: "Only the group of each item counts, not the order inside a group. Row j of the table marks the items of group j with 1.",
 };
-/** How many dimensions the value of each type may have: 0 is one number, 1 a list, 2 a table. */
+/** How many dimensions the value of each type may have: 0 is one number, 1 a list, 2 a table, and 3 stands for 3 to 8 axes, as ypea's classes take any shape. */
 const DIMS: Partial<Record<VariableType, number[]>> = {
-  real: [0, 1, 2], integer: [0, 1, 2], binary: [0, 1, 2], fixed_sum: [1, 2], fixed_row_sum: [2], fixed_column_sum: [2],
+  real: [0, 1, 2, 3], integer: [0, 1, 2, 3], binary: [0, 1, 2, 3], fixed_sum: [1, 2, 3], fixed_row_sum: [2], fixed_column_sum: [2],
 };
-const DIM_LABELS = ["One number", "A list", "A table"];
-const DEFAULT_SHAPES = [[], [3], [2, 3]];
+const DIM_LABELS = ["One number", "A list", "A table", "3 to 8 axes"];
+const DEFAULT_SHAPES = [[], [3], [2, 3], [2, 3, 4]];
+/** The entry of DIMS for a shape: 3 or more axes are one entry. */
+const dimOf = (shape: unknown[]) => Math.min(shape.length, 3);
+
+/**
+ * The sizes of a variable of 3 or more axes, typed as "8 x 12 x 4". A shape that reads is applied at once, as the
+ * sizes of a list or a table are: nothing is dropped, because a variable holds no values of its own.
+ */
+function AxesField({ shape, issues, onChange }: { shape: number[]; issues: Issue[]; onChange: (shape: number[]) => void }) {
+  const [typed, setTyped] = useState<string>();
+  const [refused, setRefused] = useState("");
+  const take = (text: string) => {
+    setTyped(text);
+    try {
+      const next = readShape(text, MAX_AXES, Number.POSITIVE_INFINITY);
+      if (next.length < 3) throw new Error("Give 3 or more sizes. For one or two, choose a list or a table under Shape.");
+      if (next.reduce((a, b) => a * b, 1) > MAX_CODES) throw new Error(`A variable holds at most ${count(MAX_CODES)} values, and this shape holds more.`);
+      setRefused("");
+      if (next.join() !== shape.join()) onChange(next);
+    } catch (error) {
+      setRefused(messageOf(error));
+    }
+  };
+  return (
+    <Field label="Sizes of the axes" hint={`For example 8 x 12 x 4, at most ${MAX_AXES} axes.`} issues={[...(refused ? [{ where: "", message: refused }] : []), ...issues]} className="narrow">
+      {(tie) => (
+        <input
+          {...tie} type="text" className="input code" autoComplete="off" spellCheck={false} value={typed ?? shape.join(" x ")}
+          onChange={(event) => take(event.target.value)} onBlur={() => !refused && setTyped(undefined)}
+        />
+      )}
+    </Field>
+  );
+}
 
 /** The variable as another type. It keeps the name and every field that the new type also has. */
 function asType(old: Record<string, any>, type: VariableType): VariableSpec {
@@ -768,7 +783,7 @@ function asType(old: Record<string, any>, type: VariableType): VariableSpec {
     const n = old.n ?? 5;
     return type === "permutation" ? { name: old.name, type, n } : { name: old.name, type: type as "selection", n, k: old.k ?? 2 };
   }
-  const shape = Array.isArray(old.shape) && dims.includes(old.shape.length) ? old.shape : DEFAULT_SHAPES[dims[0]];
+  const shape = Array.isArray(old.shape) && dims.includes(dimOf(old.shape)) ? old.shape : DEFAULT_SHAPES[dims[0]];
   const unit = old.unit ? { unit: old.unit } : {};
   if (type === "real" || type === "integer") return { name: old.name, type, shape, lb: old.lb ?? 0, ub: old.ub ?? (type === "real" ? 1 : 10), ...unit };
   if (type === "binary") return { name: old.name, type, shape, ...unit };
@@ -1003,12 +1018,18 @@ export function VariablesPanel(props: PanelProps) {
                   <Field label="Shape" issues={at("shape")} className="narrow">
                     {(tie) => (
                       <Select
-                        {...tie} value={String(shape.length)} options={dims.map((d) => ({ value: String(d), label: DIM_LABELS[d] }))}
+                        {...tie} value={String(dimOf(shape))} options={dims.map((d) => ({ value: String(d), label: DIM_LABELS[d] }))}
                         onChange={(d) => change(i, { ...v, shape: DEFAULT_SHAPES[Number(d)] }, reshaped(v.name, { shape: DEFAULT_SHAPES[Number(d)] }))}
                       />
                     )}
                   </Field>
-                  {shape.map((size, d) => (
+                  {shape.length > 2 && (
+                    <AxesField
+                      key={`${i}.${v.name}`} shape={shape as number[]} issues={[]}
+                      onChange={(next) => change(i, { ...v, shape: next }, reshaped(v.name, { shape: next }))}
+                    />
+                  )}
+                  {shape.length <= 2 && shape.map((size, d) => (
                     <Field key={d} label={shape.length === 1 ? "Number of values" : d === 0 ? "Rows" : "Columns"} className="narrow">
                       {(tie) => <Num {...tie} value={size} onChange={(value) => change(i, { ...v, shape: replaceAt(shape, d, value) }, reshaped(v.name, { shape: replaceAt(shape, d, value) }))} />}
                     </Field>
@@ -1210,6 +1231,7 @@ function ObjectiveItem({ k, multi, objective, project, issues, write, onRemove }
           </p>
           <Sample code={objective.source} />
           <p className="hint">{CEC_SUITES.find((c) => c.id === builtin.suite)?.citation}</p>
+          {cecBoundsWarning(project) && <Alert kind="warning">{cecBoundsWarning(project)}</Alert>}
         </>
       ) : <>
         {written.choice}

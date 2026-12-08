@@ -20,7 +20,7 @@
         <p>
           Each entry under "Solvers" in the Project Explorer is one solver: one algorithm with its settings, a budget and a seed.
           You can change it at any time, its algorithm included, because each run keeps a copy of the settings it used. A solver keeps
-          its last 10 runs, and a run you pin is kept beyond them. Its page lists its runs as links.
+          its last 10 runs. A run you pin is never dropped, and it counts toward the 10. Its page lists its runs as links.
         </p>
         <figure class="drawing">
           <img src="./docs-img/solver.png" alt="The page of the solver GA 1 of the knapsack project. Name of the solver: GA 1. Algorithm: GA, Genetic Algorithm, with the button Browse Algorithms. Budget (evaluations): 20,000. Seed: 1. The box Start from the baseline. Under Settings of Genetic Algorithm, with the button Reset to Defaults, a table of eleven settings, each with its readable name, its key in ypea, its value and a description: Population size pop_size 100, Share made by crossover crossover_prob 0.7, Blend range crossover_inflation 0.1 marked Changed: the default is 0.5, and so on down to Work on space, Auto, from the variables." />

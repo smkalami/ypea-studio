@@ -7,7 +7,7 @@ import { npMean, npSum } from "./numpy.ts";
 import { buildCurve, buildProblem, parseProject, type Solution } from "./project.ts";
 import { deriveSeed, philox, Rng } from "./rng.ts";
 import { randomCandidate, runProject, testCandidate } from "./run.ts";
-import { makeVariable, toPlain } from "./variables.ts";
+import { fromPlain, makeVariable, toPlain } from "./variables.ts";
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const benchmark = () => parseProject(read("../examples/benchmark.json"));
@@ -58,6 +58,17 @@ test("every variable type decodes as ypea decodes it", () => {
       const got = toPlain(v, v.decode(Float64Array.from([9, 9, ...row]), 2));
       assert.deepEqual(got, decoded[i], `${JSON.stringify(variable)} row ${i}`);
     });
+  }
+});
+
+test("whole numbers beyond 32 bits decode exactly, and bounds beyond 2^53 are refused", () => {
+  const big = makeVariable({ name: "v", type: "integer", shape: [], lb: 0, ub: 5e9 });
+  assert.deepEqual(Array.from(big.decode(Float64Array.of(0.9), 0) as Float64Array), [4.5e9]);
+  assert.equal(big.decode(Float64Array.of(1), 0)[0], 5e9);
+  // a typed value comes back as itself, not wrapped to 32 bits
+  assert.equal(fromPlain(big, 4_000_000_123)[0], 4_000_000_123);
+  for (const [lb, ub] of [[0, 2 ** 53], [-(2 ** 53), 0], [-(2 ** 52), 2 ** 52]]) {
+    assert.throws(() => makeVariable({ name: "v", type: "integer", shape: [], lb, ub }), /at most 9007199254740991/);
   }
 });
 
@@ -315,6 +326,10 @@ test("maximization, non-finite values and bad project files", () => {
   bad((p) => (p.constraints = [{ name: "c", left: "x", op: "<=", right: "1" }]), /left side of "c"/);
   bad((p) => (p.data = [{ name: "t", kind: "columns", columns: [{ name: "a", values: [1] }, { name: "b", values: [1, 2] }] }]), /same length/);
   bad((p) => (p.variables[0].ub = -20), /upper bound is below/);
+  // a file of a few hundred bytes must not ask for gigabytes: the decoded sizes are added up before any buffer is made
+  bad((p) => (p.variables = Array.from({ length: 500 }, (_, i) => ({ name: `v${i}`, type: "real", shape: [100_000], lb: 0, ub: 1 }))), /"variables" are too large together \(50000000 values/);
+  bad((p) => (p.variables = [{ name: "b", type: "binary_partition", n: 20_000, k: 20_000 }]), /"variables" are too large together/);
+  bad((p) => (p.variables = [{ name: "a", type: "real", shape: [100_000], lb: 0, ub: 1 }, { name: "b", type: "permutation", n: 100_001 }]), /too large together/);
   bad((p) => (p.run.budget = 0), /budget/);
   bad((p) => (p.run.seed = -1), /seed/);
   bad((p) => (p.run.method = "magic"), /Unknown method/);

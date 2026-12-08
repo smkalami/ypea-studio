@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { basic, cecDimensions, cecFunction, cecFunctions, cecOptimum, loadCec, SUITES } from "./cec.ts";
+import { cecBoundsWarning } from "./project.ts";
 
 const CASES = JSON.parse(readFileSync(new URL("../spec/parity/cec.json", import.meta.url), "utf8")) as {
   functions: Record<string, (number | string)[]>;
@@ -108,4 +109,17 @@ test("the value at ypea's location of the optimum is the optimum, to the last di
       }
     }
   }
+});
+
+test("bounds other than the official [-100, 100] of a CEC function are said in words (owner decision 69)", () => {
+  const project = (lb: number | number[], ub: number | number[]) => ({
+    objective: { sense: "min" as const, source: "", builtin: { suite: "cec2017" as const, function: 3 } },
+    variables: [{ name: "x", type: "real" as const, shape: [2], lb, ub }],
+  });
+  assert.equal(cecBoundsWarning(project(-100, 100)), undefined);
+  assert.equal(cecBoundsWarning(project([-100, -100], [100, 100])), undefined);
+  assert.match(cecBoundsWarning(project(-50, 50))!, /^The bounds of x are -50 to 50 here, not the official -100 to 100 of CEC 2017 F3\. Results with other bounds cannot be compared/);
+  assert.match(cecBoundsWarning(project([-100, -10], 100))!, /are not the same for all its values here/);
+  // a project without a CEC function has nothing to say
+  assert.equal(cecBoundsWarning({ objective: { sense: "min", source: "sum(x)" }, variables: [{ name: "x", type: "real", shape: [2], lb: -5, ub: 5 }] }), undefined);
 });

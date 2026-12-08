@@ -45,6 +45,9 @@
             <thead><tr><th>Limit</th><th>Value</th></tr></thead>
             <tbody>
               <tr><th>Data of a project</th><td>At most 200,000 values</td></tr>
+              <tr><th>Variables of a project</th><td>At most 200,000 values in all, and 100,000 in one variable</td></tr>
+              <tr><th>Bounds of a whole-number variable</th><td>At most 9,007,199,254,740,991 (2<sup>53</sup> − 1) in size</td></tr>
+              <tr><th>Whole numbers in code</th><td>A result that reaches 2<sup>53</sup> stops with an error. Python keeps every digit and NumPy wraps, so Studio refuses rather than guess.</td></tr>
               <tr><th>Hypervolume</th><td>Given for 2 and 3 objectives only (<a href="./docs/objectives/#indicators">chapter 16</a>)</td></tr>
               <tr><th>Budget</th><td>Counted in evaluations, not in seconds. A run has no time limit, only "Cancel".</td></tr>
               <tr><th>A check of the project or a candidate test</th><td>Stopped after 5 seconds</td></tr>
@@ -58,7 +61,7 @@
         </div>
         <ul>
           <li><strong>Everything runs on your computer.</strong> The speed of a run depends on your machine, and a run stops when you leave the project or close the page. Very large problems belong in Python, and the exported script is the way there.</li>
-          <li><strong>Browsers.</strong> The app is checked in Google Chrome, Microsoft Edge and Mozilla Firefox on a desktop computer. It has not been checked in Safari yet. The layout adapts to a narrow window, but there is no separate design for phones.</li>
+          <li><strong>Browsers.</strong> The app is checked in Google Chrome on a desktop computer. Microsoft Edge and Mozilla Firefox were last checked in November 2026, before the current design, and Safari has not been checked yet. The layout adapts to a narrow window, but there is no separate design for phones.</li>
         </ul>
 
         <h3 id="method">Limits of the Method</h3>

@@ -56,11 +56,17 @@ The second group needs the project's `.venv` folder with the pinned ypea (`YPEA_
 
 ```
 python -m venv .venv
-.venv/Scripts/python -m pip install ypea==1.0.1      (Windows)
-.venv/bin/python -m pip install ypea==1.0.1          (elsewhere)
+.venv/Scripts/python -m pip install ypea==1.1.0      (Windows)
+.venv/bin/python -m pip install ypea==1.1.0          (elsewhere)
 ```
 
 Without it, or with another ypea version in it, these tests are skipped and each one says why.
+
+To run them with another Python that has the pinned ypea, for example the oldest version that ypea supports, name it in `YPEA_PYTHON`:
+
+```
+YPEA_PYTHON=<path of that python> node --test export/python.test.ts
+```
 
 ## Stored files
 

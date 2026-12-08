@@ -11,7 +11,7 @@ import { runProject } from "../../engine/run.ts";
 import { checkProject } from "./protocol.ts";
 import {
   blankProject, checksOf, DEFAULT_SETUP, definitionOf, experimentsOf, FIRST, KIND_OF, newExperimentId, percentChange, plainlyZero, projectFor,
-  groupOf, partOf, renameDefaults, setupName, tidy, toleranceChoice, unsuited, withExperiment, withoutExperiment,
+  groupOf, partOf, problemOf, renameDefaults, setupName, tidy, toleranceChoice, unsuited, withExperiment, withoutExperiment,
 } from "./draft.ts";
 
 test("the tolerance list reads the two numbers of the project file", () => {
@@ -206,4 +206,14 @@ test("the start from the baseline is kept through the project file, the list of 
   assert.equal(back.settings.x0, "baseline");
   assert.equal(projectFor(saved, back).run.settings.x0, "baseline");
   assert.equal(runProject(projectFor(saved, back)).settings.x0, "baseline");
+});
+
+test("the problem of a project is worked out once per project object, without its setup", () => {
+  const p = parseProject(benchmark);
+  const text = problemOf(p);
+  assert.equal(problemOf(p), text);
+  assert.equal(text, definitionOf({ ...p, run: undefined } as unknown as Project));
+  // another setup is the same problem, and another objective is another one
+  assert.equal(problemOf({ ...p, run: { ...p.run, budget: 7 } }), text);
+  assert.notEqual(problemOf({ ...p, objective: { ...p.objective!, source: `${p.objective!.source} + 1` } }), text);
 });

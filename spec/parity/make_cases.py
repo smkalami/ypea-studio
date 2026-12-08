@@ -119,6 +119,15 @@ def variable_cases():
         ({"type": "fixed_sum", "shape": [3, 4], "target": 1}, lambda: ypea.FixedSum("v", (3, 4), 1)),
         ({"type": "fixed_row_sum", "shape": [3, 4], "target": [1, 2, 3]}, lambda: ypea.FixedSum("v", (3, 4), [1, 2, 3], axis=1)),
         ({"type": "fixed_column_sum", "shape": [3, 4], "target": 5}, lambda: ypea.FixedSum("v", (3, 4), 5, axis=0)),
+        # any number of axes, as ypea's Real, Integer, Binary and FixedSum take them, with the codes in NumPy's order
+        ({"type": "real", "shape": [2, 3, 4], "lb": [-k for k in range(24)], "ub": 10},
+         lambda: ypea.Real("v", shape=(2, 3, 4), lb=-np.arange(24.0).reshape(2, 3, 4), ub=10)),
+        ({"type": "integer", "shape": [3, 1, 2, 2], "lb": -1, "ub": 4}, lambda: ypea.Integer("v", shape=(3, 1, 2, 2), lb=-1, ub=4)),
+        ({"type": "binary", "shape": [2, 2, 3]}, lambda: ypea.Binary("v", shape=(2, 2, 3))),
+        ({"type": "fixed_sum", "shape": [2, 3, 4], "target": 6}, lambda: ypea.FixedSum("v", (2, 3, 4), 6)),
+        # whole numbers beyond 32 bits, which ypea holds as int64, up to a span of 2^53 - 1
+        ({"type": "integer", "shape": [4], "lb": [0, -5_000_000_000, 2_147_483_000, -2**52], "ub": [5_000_000_000, 4_000_000_000, 2_147_484_000, 2**52 - 2]},
+         lambda: ypea.Integer("v", shape=4, lb=[0, -5_000_000_000, 2_147_483_000, -2**52], ub=[5_000_000_000, 4_000_000_000, 2_147_484_000, 2**52 - 2])),
     ]
     rng = StudioRng(2026)
 
@@ -143,10 +152,12 @@ def variable_cases():
 def to_ypea_variable(ypea, v):
     t, name = v["type"], v["name"]
     shape = tuple(v["shape"]) if v.get("shape") else None
+    # a project file holds bounds of each element as one flat list in NumPy's order, as the exported script nests them
+    bound = lambda b: np.reshape(b, shape) if isinstance(b, list) else b  # noqa: E731
     if t == "real":
-        return ypea.Real(name, shape=shape, lb=v["lb"], ub=v["ub"])
+        return ypea.Real(name, shape=shape, lb=bound(v["lb"]), ub=bound(v["ub"]))
     if t == "integer":
-        return ypea.Integer(name, shape=shape, lb=v["lb"], ub=v["ub"])
+        return ypea.Integer(name, shape=shape, lb=bound(v["lb"]), ub=bound(v["ub"]))
     if t == "binary":
         return ypea.Binary(name, shape=shape)
     if t == "permutation":
@@ -193,6 +204,11 @@ def encode_cases():
         {"type": "fixed_sum", "shape": [3, 4], "target": 1},
         {"type": "fixed_row_sum", "shape": [3, 4], "target": [1, 2, 3]},
         {"type": "fixed_column_sum", "shape": [3, 4], "target": 5},
+        # any number of axes, after the others for the same reason
+        {"type": "real", "shape": [2, 3, 2], "lb": [-k for k in range(12)], "ub": 4},
+        {"type": "integer", "shape": [2, 1, 3], "lb": [0, -1, 2, 3, 0, 1], "ub": 6},
+        {"type": "binary", "shape": [2, 2, 2, 1]},
+        {"type": "fixed_sum", "shape": [2, 2, 3], "target": 3},
     ]
     rng = StudioRng(2027)
     cases = []
@@ -598,12 +614,18 @@ def method_cases(only):
             })
 
 
-(HERE / "traces").mkdir(exist_ok=True)
-FILES = {"rng": rng_cases, "numpy": numpy_cases, "variables": variable_cases, "encode": encode_cases, "operators": operator_cases,
-         "neighborhoods": neighborhood_cases, "indicators": indicator_cases}
-for name, make in FILES.items():
-    if not sys.argv[1:] or name in sys.argv[1:]:
-        make()
-methods = [name for name in sys.argv[1:] if name not in FILES]
-if methods or not sys.argv[1:]:
-    method_cases(methods)
+def main():
+    """Writes the files named on the command line, or all of them."""
+    (HERE / "traces").mkdir(exist_ok=True)
+    FILES = {"rng": rng_cases, "numpy": numpy_cases, "variables": variable_cases, "encode": encode_cases, "operators": operator_cases,
+             "neighborhoods": neighborhood_cases, "indicators": indicator_cases}
+    for name, make in FILES.items():
+        if not sys.argv[1:] or name in sys.argv[1:]:
+            make()
+    methods = [name for name in sys.argv[1:] if name not in FILES]
+    if methods or not sys.argv[1:]:
+        method_cases(methods)
+
+
+if __name__ == "__main__":  # importing this file must not rewrite anything
+    main()
