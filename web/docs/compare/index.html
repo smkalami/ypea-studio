@@ -58,8 +58,8 @@
 
         <h3 id="summary">Descriptive Statistics</h3>
         <figure class="drawing">
-          <img src="./docs-img/compare.png" alt="Descriptive Statistics of Experiment 1. Every solver was run 10 times, each run with its own seed and with 20,000 evaluations. The objective is maximized, in dollars. Table: GA 1, GA, feasible runs 10 of 10, evaluations used 20,000, best 617, median 610.5, mean 604, standard deviation 14.8324, worst 583. SA 1, SA, 10 of 10, 20,000, best 605, median 585, mean 564.7, standard deviation 43.9951, worst 478. The quartile and gap columns continue to the right of the scrolling table. Below are the closed folds How these numbers are found and Statistical Tests, and the Convergence chart: the median best value of GA 1 rises above 600 dollars and that of SA 1 to 585 dollars over 20,000 evaluations." />
-          <figcaption>Ten runs of each of the two solvers on the knapsack example. The wide table scrolls sideways to its last columns: the quartiles and the gap to the reference.</figcaption>
+          <img src="./docs-img/compare.png" alt="Descriptive Statistics of Experiment 1. Every solver was run 10 times, each run with its own seed and with 20,000 evaluations. The objective is maximized, in dollars. Table: GA 1, GA, feasible runs 10 of 10, evaluations used 20,000, best 617, median 610.5, mean 604, standard deviation 14.8324, worst 583. SA 1, SA, 10 of 10, 20,000, best 605, median 585, mean 564.7, standard deviation 43.9951, worst 478, first to third quartile 538.75 to 591.5, gap to reference 32. GA 1 has the quartiles 589 to 617 and the gap 6.5. Below are the closed folds How these numbers are found and Statistical Tests, and the Convergence chart: the median best value of GA 1 rises above 600 dollars and that of SA 1 to 585 dollars over 20,000 evaluations." />
+          <figcaption>Ten runs of each of the two solvers on the knapsack example. In a narrow window the table scrolls sideways to its last columns.</figcaption>
         </figure>
         <p>One row for each solver:</p>
         <ul>
@@ -152,7 +152,8 @@
           that the numbers belong to the definition as it was then. "Downloads of Experiment" saves the report of the experiment, a
           Python script that repeats every run, the summary and the runs as CSV, and all the charts as SVG and PNG pictures.
           "Delete This Experiment" removes it at once, and the message line of the run bar offers "Undo", which puts it back
-          with its number and its results.
+          with its number and its results. Until you leave the project or close the page, the experiment also waits under "Recently
+          Deleted" at the foot of the Experiments page, where "Restore" puts it back the same way.
         </p>
 
         <h3 id="learned">What You Learned</h3>

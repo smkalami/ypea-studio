@@ -5,10 +5,11 @@ import { test } from "node:test";
 import knapsack from "../../examples/knapsack.json" with { type: "json" };
 import tsp from "../../examples/tsp.json" with { type: "json" };
 import vrp from "../../examples/vrp.json" with { type: "json" };
+import { defaultSizes, GENERATORS } from "../../engine/generators.ts";
 import { METHODS, resolveSettings } from "../../engine/methods/index.ts";
 import type { Project } from "../../engine/project.ts";
 import { blankProject, DEFAULT_SETUP, experimentsOf, FIRST, withExperiment } from "./draft.ts";
-import { follow, sameSetup, suggest, suggestionSentence } from "./suggest.ts";
+import { follow, sameSetup, suggest, suggestFor, suggestionSentence } from "./suggest.ts";
 
 const CMAES = { method: "cmaes", settings: {} };
 const SA = { method: "sa", settings: { space: "native", initial_temp: 10, final_temp: 0.01, mutation_step_size: 0.3, mutation_step_size_damp: 1 } };
@@ -119,4 +120,22 @@ test("only the experiments on the list follow: an example and a copy keep what t
   const step = follow(project, withVariables(project, "binary"), ["e2", "gone"]);
   assert.deepEqual(step.following, ["e2"]);
   assert.deepEqual(experimentsOf(step.project).map((e) => e.method), ["pso", "ga"]);
+});
+
+test("graph coloring and bin packing of the library get the solver measured for them, while they keep their variable", () => {
+  const made = (id: string) => GENERATORS.find((g) => g.id === id)!.make(defaultSizes(GENERATORS.find((g) => g.id === id)!), 1) as unknown as Project;
+  const coloring = made("coloring"), packing = made("bin_packing");
+  assert.deepEqual([suggestFor(coloring).method, suggestFor(coloring).settings], ["ils", { acceptance: "lsmc" }]);
+  assert.deepEqual([suggestFor(packing).method, suggestFor(packing).settings], ["sa", { ...SA.settings, x0: "baseline" }]);
+  for (const p of [coloring, packing]) resolveSettings(METHODS[suggestFor(p).method], suggestFor(p).settings);
+  assert.match(suggestionSentence(packing), /^Simulated Annealing is suggested for this project because it packs bins\. It starts from the baseline/);
+  // the rule again once the variables change, or without a baseline to start from
+  assert.deepEqual(suggestFor({ ...coloring, variables: [...coloring.variables!, { name: "r", type: "real" }] as Project["variables"] }), suggest([{ type: "integer" }, { type: "real" }]));
+  assert.deepEqual(suggestFor({ ...packing, baseline: undefined }), suggest(packing.variables!));
+  // any other project with the same variables keeps the rule
+  assert.deepEqual(suggestFor({ variables: coloring.variables }), suggest(coloring.variables!));
+  // an edit that keeps the variables leaves the measured solver in place
+  const opened = withExperiment(packing, { ...suggestFor(packing), seed: 1, id: FIRST, name: "Experiment 1" } as never);
+  const step = follow(opened, { ...opened, description: "Mine" }, [FIRST]);
+  assert.deepEqual([step.following, step.changed, first(step.project).method], [[FIRST], [], "sa"]);
 });

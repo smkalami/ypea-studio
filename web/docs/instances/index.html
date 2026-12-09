@@ -50,7 +50,7 @@
           license, so they are not copied. NIST's Statistical Reference Datasets, which would suit curve fitting, are Standard
           Reference Database 140, whose copyright NIST holds. The traveling salesman and curve fitting types therefore have no
           shipped instance. The worked example "Traveling salesman, 51 cities" (<a href="./docs/examples/">chapter 18</a>) therefore
-          has cities from Studio's own generator, not those of eil51. The original eil51 can be imported from TSPLIB through File &gt; Open
+          has cities from Studio's own generator, not those of eil51. The original eil51 can be imported from TSPLIB through File, Open Project File
           (<a href="#import">below</a>).
         </p>
 
@@ -94,6 +94,12 @@
           not listed above, asymmetric problems, three coordinates, fixed edges and several depots are refused by name.
         </p>
 
+        <h3 id="learned">What You Learned</h3>
+        <ul>
+          <li>Known instances open from the cards of "New Problem", each with its source, citation, license and best known value, which becomes the reference.</li>
+          <li>A result then gives the gap to the best known value, in the unit of the objective and in percent.</li>
+          <li>Only instances whose source allows copying are shipped. TSPLIB and CVRPLIB files are imported instead, and their distances follow TSPLIB's rules.</li>
+        </ul>
         <p>Next, <a href="./docs/limits/">chapter 20</a> lists the limits of the app and says where your data stay.</p>
           %DOCS_BOTTOM%
   </body>

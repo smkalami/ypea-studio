@@ -34,8 +34,8 @@ interface RunsProps {
   help: Help;
   /** The downloads of a run. */
   downloads: (run: StoredResult) => ReactNode;
-  /** Told after the run was deleted, with its record as it was stored, so that Undo can put it back. */
-  onDeleted: (record: unknown) => void;
+  /** Told after the run was deleted, with its record as it was stored, so that Undo can put it back. Absent, Pin and Delete are not offered: another tab edits the project (decision 73). */
+  onDeleted?: (record: unknown) => void;
   /** Told after the run was pinned or unpinned, because the tree marks the pinned runs. */
   onPinned?: () => void;
 }
@@ -49,12 +49,12 @@ export function Runs({ run, heading: title, changed, setup, previous, onRerun, o
     onPinned?.();
   });
   const remove = act(async () => {
-    onDeleted(await deleteRun(run.id!));
+    onDeleted?.(await deleteRun(run.id!));
   });
 
   const picker = (
     <div className="run-picker">
-      {run.id && (
+      {run.id && onDeleted && (
         <div className="row actions">
           <button type="button" className="btn btn-quiet btn-compact" onClick={pin}><Icon name="pin" />{run.pinned ? "Unpin" : "Pin"}</button>
           <button type="button" className="btn btn-quiet btn-compact" onClick={remove}><Icon name="trash" />Delete this run</button>

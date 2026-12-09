@@ -115,6 +115,17 @@ function makeRuntime() {
    * digit and NumPy's int64 wraps around. A value that is not finite passes (a division by zero, spec section 4).
    */
   const wh = (v: number, site?: Site): number => (v <= MAX_WHOLE && v >= -MAX_WHOLE ? v + 0 : v - v === 0 ? fail(11, site) : v);
+  /** Fails when a finite size of whole numbers reaches 2^53. */
+  const big = (size: number, site?: Site) => {
+    if (size > MAX_WHOLE && size - size === 0) fail(11, site);
+  };
+  /**
+   * A product of whole numbers, checked: it never shrinks in size unless it becomes 0, so the answer tells. An answer that
+   * is not finite (or NaN, from an infinity times 0) while every factor was finite is an overflow too.
+   */
+  const prodOk = (p: number, finite: boolean, site?: Site) => {
+    if (!(p <= MAX_WHOLE && p >= -MAX_WHOLE) && (p - p === 0 || finite)) fail(11, site);
+  };
 
   /**
    * A whole number to a whole power of at least 0, by exact multiplications. The partial results never exceed the answer
@@ -137,6 +148,23 @@ function makeRuntime() {
       let acc = first ? d[from] : start;
       for (let j = first ? 1 : 0; j < n; j++) acc = step(acc, d[from + j * stride]);
       out[k] = acc;
+    }
+    return out;
+  };
+
+  const dot = (a: List, b: List, n: number, m: number, site?: Site): number => {
+    if (n !== m) fail(2, site);
+    let s = 0;
+    for (let i = 0; i < n; i++) s += a[i] * b[i];
+    return s;
+  };
+  const dot2 = (t: Table, b: List, m: number, site?: Site): Float64Array => {
+    if (t.c !== m) fail(3, site);
+    const out = new Float64Array(t.r);
+    for (let k = 0; k < t.r; k++) {
+      let s = 0;
+      for (let j = 0; j < m; j++) s += t.d[k * t.c + j] * b[j];
+      out[k] = s;
     }
     return out;
   };
@@ -176,8 +204,34 @@ function makeRuntime() {
     wsum(a: List, n: number, site?: Site): number {
       let size = 0;
       for (let i = 0; i < n; i++) size += a[i] < 0 ? -a[i] : a[i];
-      if (size > MAX_WHOLE && size - size === 0) fail(11, site);
-      return npSum(a, 0, n);
+      big(size, site);
+      return npSum(a, 0, n) + 0;
+    },
+    /** ops.prod of whole numbers, in index order. */
+    wprod(a: List, n: number, site?: Site): number {
+      let p = 1, finite = true;
+      for (let i = 0; i < n; i++) {
+        p *= a[i];
+        if (a[i] - a[i] !== 0) finite = false;
+      }
+      prodOk(p, finite, site);
+      return p;
+    },
+    /** A table of whole numbers whose sums down each column (axis 0) or along each row (axis 1) are exact in any order. */
+    wtab(t: Table, axis: number, site?: Site): Table {
+      for (const size of fold(t, axis, 0, (acc, v) => acc + (v < 0 ? -v : v), false)) big(size, site);
+      return t;
+    },
+    /** ops.prod of whole numbers along an axis, each answer checked. */
+    wprodax(t: Table, axis: number, site?: Site): Float64Array {
+      const out = fold(t, axis, 1, (acc, v) => acc * v, false), odd = fold(t, axis, 0, (acc, v) => (v - v === 0 ? acc : 1), false);
+      for (let k = 0; k < out.length; k++) prodOk(out[k], odd[k] === 0, site);
+      return out;
+    },
+    /** Every element checked: the running sums of ops.cumsum of whole numbers. */
+    wlist(a: Float64Array, site?: Site): Float64Array {
+      for (let i = 0; i < a.length; i++) if (!(a[i] <= MAX_WHOLE && a[i] >= -MAX_WHOLE) && a[i] - a[i] === 0) fail(11, site);
+      return a;
     },
     f64: (n: number) => new Float64Array(n),
     tab: (d: List, r: number, c: number): Table => ({ d, r, c }),
@@ -308,21 +362,24 @@ function makeRuntime() {
       for (let i = 0; i < n; i++) out[i + shift < n ? i + shift : i + shift - n] = a[i];
       return out;
     },
-    dot(a: List, b: List, n: number, m: number, site?: Site): number {
+    dot,
+    dot2,
+    /** ops.dot of whole numbers: exact in any order while the sizes of the products add up to less than 2^53. */
+    wdot(a: List, b: List, n: number, m: number, site?: Site): number {
       if (n !== m) fail(2, site);
-      let s = 0;
-      for (let i = 0; i < n; i++) s += a[i] * b[i];
-      return s;
+      let size = 0;
+      for (let i = 0; i < n; i++) size += Math.abs(a[i] * b[i]);
+      big(size, site);
+      return dot(a, b, n, m, site);
     },
-    dot2(t: Table, b: List, m: number, site?: Site): Float64Array {
+    wdot2(t: Table, b: List, m: number, site?: Site): Float64Array {
       if (t.c !== m) fail(3, site);
-      const out = new Float64Array(t.r);
       for (let k = 0; k < t.r; k++) {
-        let s = 0;
-        for (let j = 0; j < m; j++) s += t.d[k * t.c + j] * b[j];
-        out[k] = s;
+        let size = 0;
+        for (let j = 0; j < m; j++) size += Math.abs(t.d[k * t.c + j] * b[j]);
+        big(size, site);
       }
-      return out;
+      return dot2(t, b, m, site);
     },
 
     // ---- making lists ----

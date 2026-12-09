@@ -33,19 +33,22 @@ import { download, downloadFolder } from "./share.ts";
 import { dateText } from "../../export/report-html.ts";
 import { resultFiles, ResultDownloads, SharePanel } from "./Share.tsx";
 import { type BarKind, barStatus } from "./status.ts";
-import { follow, suggest, suggestionSentence } from "./suggest.ts";
+import { follow, suggestFor, suggestionSentence } from "./suggest.ts";
 import {
-  ChangedElsewhere, deleteComparison, deleteResult, DETACHED, keepUnsaved, type KeptComparison, loadAllRuns, loadComparisons, loadRuns, moveRuns, onStoredElsewhere, readUnsaved,
-  RESULT_VERSION, restoreComparison, restoreRun, runOfOldPage, saveComparison, saveProject, saveResult, type StoredProject, type StoredResult,
+  ChangedElsewhere, deleteComparison, deleteResult, DETACHED, type Editing, holdEditing, keepUnsaved, type KeptComparison, loadAllRuns, loadComparisons, loadProject, loadRuns, movedRun, moveRuns,
+  onStoredElsewhere, OPEN_ELSEWHERE, readUnsaved, RESULT_VERSION, restoreComparison, restoreRun, runOfOldPage, saveComparison, saveProject, saveResult, type StoredProject, type StoredResult,
+  tellResults, type Unsaved,
 } from "./storage.ts";
 import "./styles/tree.css";
-import { Alert, Loading } from "./ui/controls.tsx";
+import { Alert, Disclosure, Loading } from "./ui/controls.tsx";
 import { runWhenReady, useCommands } from "./ui/commands.ts";
 import { ConfirmDialog, NameDialog } from "./ui/Dialog.tsx";
-import { CheckField } from "./ui/fields.tsx";
+import { CheckField, Locked } from "./ui/fields.tsx";
 import { Icon, type IconName } from "./ui/Icon.tsx";
 import { messageOf } from "./util.ts";
 
+/** The reason that the menu bar gives for an edit it does not offer while another tab edits the project. */
+const OFF = "Open for editing in another tab";
 const nextSeed = (seed: number) => (Number.isInteger(seed) ? (seed + 1) % 2 ** 32 : 1);
 /** How the status line looks for each thing it can say: the color of its glyph, and the glyph. */
 const TONES: Record<BarKind, { state?: string; icon?: IconName }> = {
@@ -169,15 +172,22 @@ type RunState =
   | { state: "done" | "cancelled"; id: string }
   | { state: "error"; id: string; message: string };
 
+/** The history of a project as stored, or of what its tab kept over that record when its page was last hidden (M1). */
+function draftOf(record: StoredProject, kept?: Unsaved): History<Draft> {
+  const project = tidy(kept?.project ?? record.project), ids = new Set(experimentsOf(project).map((e) => e.id));
+  return startHistory({ project, following: (kept?.following ?? (Array.isArray(record.suggested) ? record.suggested : [])).filter((id) => ids.has(id)) });
+}
+/** What this tab may do with the project (decision 73): "asking" until the lock answers, then "editing", or "reading" while another tab edits it. */
+type Role = "asking" | "editing" | "reading";
+/** A run or an experiment deleted since the project was opened, as it was stored, kept until the project is left (decision 73). */
+type Deleted = { key: number; name: string } & ({ kind: "run"; run: StoredResult } | { kind: "experiment"; comparison: unknown });
+
 /** `part` is the page that the address names, `arrival` changes when the browser brought a new address, and `onPart` writes the page that is shown into the address. */
 export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { record: StoredProject; part?: string; arrival: number; onPart: (part: string, replace: boolean) => void; onBack: () => void; onOpen: (id: string) => void }) {
   // What this tab had not stored yet when its page was last hidden, over the stored record it came from (M1).
   const [recovered] = useState(() => readUnsaved(record));
   // The definition with its undo history. The history lasts while the project is open, and a reload starts a new one.
-  const [history, setHistory] = useState<History<Draft>>(() => {
-    const project = tidy(recovered?.project ?? record.project), ids = new Set(experimentsOf(project).map((e) => e.id));
-    return startHistory({ project, following: (recovered?.following ?? (Array.isArray(record.suggested) ? record.suggested : [])).filter((id) => ids.has(id)) });
-  });
+  const [history, setHistory] = useState<History<Draft>>(() => draftOf(record, recovered));
   const steps = useRef(history);
   const { project, following } = history.present;
   const opening = part === undefined ? undefined : OLD_KEYS[part] ?? part;
@@ -187,6 +197,17 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
   const [saving, setSaving] = useState<"saved" | "saving" | "failed">(recovered ? "saving" : "saved");
   /** Set when another tab saved or deleted this project since this tab read it: this tab then stores nothing more (H1). */
   const [conflict, setConflict] = useState<ChangedElsewhere>();
+  // Only the tab that holds the project's lock edits it. The ref is read by saving, which must not wait for a render.
+  const [role, setRole] = useState<Role>("asking");
+  const roleNow = useRef<Role>("asking");
+  const reading = role === "reading";
+  /** Edit Here was pressed, and the other tab has not let go yet. */
+  const [taking, setTaking] = useState(false);
+  const editing = useRef<Editing>(undefined);
+  /** Runs and experiments deleted since the project was opened, newest first. The ref is the list now, for an Undo made earlier. */
+  const [bin, setBin] = useState<Deleted[]>([]);
+  const binNow = useRef(bin), binCount = useRef(0);
+  binNow.current = bin;
   const [issues, setIssues] = useState<Issue[]>();
   /** The project that `issues` were found in. After an edit they are a moment behind. */
   const [checked, setChecked] = useState<Project>();
@@ -231,7 +252,8 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
   const dirty = useRef(recovered !== undefined), first = useRef(true), urgent = useRef(false), checkNumber = useRef(0);
   const storedAt = useRef(record.updated), writing = useRef(new Set<number>()), queue = useRef(Promise.resolve()), refused = useRef(false);
   const flush = useCallback(() => (queue.current = queue.current.then(async () => {
-    if (!dirty.current) return;
+    // a tab that does not edit the project stores nothing (decision 73)
+    if (!dirty.current || roleNow.current !== "editing") return;
     if (refused.current) return setSaving("failed");
     dirty.current = false;
     const stamp = Math.max(Date.now(), storedAt.current + 1);
@@ -248,14 +270,9 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
       writing.current.delete(stamp);
     }
   })), [record.id]);
-  // Another tab stored or deleted this project: what this tab shows is older than what is stored.
-  useEffect(() => onStoredElsewhere((message) => {
-    if (message.id !== record.id) return;
-    refused.current = true;
-    setConflict(new ChangedElsewhere(message.deleted === true));
-  }), [record.id]);
-  /** Stores a state of the history as the project that is open. */
+  /** Stores a state of the history as the project that is open. Never in a tab that shows the project read only. */
   const commit = (next: History<Draft>) => {
+    if (roleNow.current === "reading") return;
     steps.current = next;
     dirty.current = true;
     setSaving("saving");
@@ -269,6 +286,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
    * or replaced, and is shown with Undo.
    */
   const update = (next: Project, note?: string, atOnce?: boolean) => {
+    if (roleNow.current === "reading") return;
     // a change of how a value is written is checked at once, so that a problem of the old text does not stay
     if (atOnce) urgent.current = true;
     const before = steps.current.present, followed = follow(before.project, next, before.following);
@@ -319,8 +337,8 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
 
   /** Every kept run in short, worked out once when the runs are read: for the marks of the tree and the best kept run on the Overview. */
   const [kept, setKept] = useState<Kept[]>([]);
-  /** Reads the stored runs again, after a run was added, deleted, pinned or moved. */
-  const refreshRuns = useCallback(() => loadAllRuns(record.id).then((runs) => {
+  /** Reads the stored runs again. */
+  const readRuns = useCallback(() => loadAllRuns(record.id).then((runs) => {
     setAll(runs);
     // the newest run of each solver: the list is newest first
     setResults(Object.fromEntries([...runs].reverse().filter((r) => r.experiment !== DETACHED).map((r) => [r.experiment, r])));
@@ -330,12 +348,88 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
       found: !isFrontResult(r.result) && outcomeOf(r.result.best) === "found", objective: isFrontResult(r.result) ? NaN : r.result.best.objective, unit: objectivesOf(r.project)[0]?.unit,
     })));
   }, (error) => (setAll([]), setLoadFailure(`The stored results could not be read. ${messageOf(error)}`))), [record.id]);
+  /** Reads the stored runs again after this tab added, deleted, pinned or moved one, and tells a tab that shows the project read only. */
+  const refreshRuns = useCallback(() => readRuns().then(() => tellResults(record.id)), [readRuns, record.id]);
+  /**
+   * Reads the stored project again: after another tab saved it, while this tab shows it read only, and when this tab takes over
+   * its editing. A new history starts there. A tab that takes over also takes up what a closed tab kept over that record (M1).
+   */
+  const adopt = useCallback(async (takingOver = false) => {
+    const stored = await loadProject(record.id).catch(() => undefined);
+    if (!stored) return void (refused.current = true, setConflict(new ChangedElsewhere(true)));
+    const kept = takingOver ? readUnsaved(stored) : undefined;
+    steps.current = draftOf(stored, kept);
+    setHistory(steps.current);
+    storedAt.current = stored.updated;
+    refused.current = false;
+    dirty.current = kept !== undefined;
+    setConflict(undefined);
+    setSaving(kept ? "saving" : "saved");
+    if (kept) keepUnsaved(record.id);
+    // a tab that follows saves hears of runs and experiments on their own (tellResults). One that takes over reads them once.
+    if (takingOver) await Promise.all([readRuns(), loadComparisons(record.id).then(setComparisons, () => {})]);
+  }, [record.id, readRuns]);
+  // Editing is one tab's at a time (decision 73). The first tab to open the project edits it, and the others show it read only
+  // and follow its saves. Edit Here asks the editing tab to store what it has and let go, and then reads the project again.
+  useEffect(() => {
+    let first = true;
+    const become = (next: Role) => {
+      roleNow.current = next;
+      setRole(next);
+      setTaking(false);
+      // the first answer: a state taken up after a reload is stored now. After a takeover: what a closed tab kept.
+      if (next === "editing") void flush();
+    };
+    const held = holdEditing(record.id, (on) => {
+      // after Edit Here this tab stays read only until it has read what the other tab stored, so that no edit falls in between
+      if (on && !first) void adopt(true).then(() => {
+        become("editing");
+        // Edit Here goes with the notice, so its focus moves on to the page's heading once the notice is gone
+        setTimeout(() => (document.activeElement === document.body || !document.activeElement?.isConnected) && heading()?.focus());
+      });
+      else if (on) become("editing");
+      else {
+        become("reading");
+        // the history of this tab and its Undo are over: the other tab's saves replace them. A run or an experiment going on here
+        // is cancelled, because this tab no longer stores anything and no longer offers Cancel.
+        setNotice(undefined);
+        if (worker.current) {
+          worker.current.terminate();
+          worker.current = null;
+          setRun((now) => (now.state === "running" ? { state: "cancelled", id: now.id } : now));
+        }
+        if (stopComparing.current) {
+          stopComparing.current();
+          stopComparing.current = undefined;
+          setComparing(undefined);
+          setCompareEnded({ failed: false, text: "Experiment cancelled, because another tab now edits this project. Nothing was kept from it." });
+        }
+      }
+      first = false;
+    });
+    editing.current = held;
+    const stop = onStoredElsewhere((message) => {
+      if (message.id !== record.id) return;
+      if (message.release) return void (roleNow.current === "editing" && flush().then(() => held.letGo()));
+      if (roleNow.current !== "editing") return void (message.results ? readRuns().then(() => loadComparisons(record.id)).then(setComparisons, () => {}) : adopt());
+      if (message.results) return;
+      // the safety net of 0.2.0 (H1): a save of this project by another tab, which should not happen while this tab holds the lock
+      refused.current = true;
+      setConflict(new ChangedElsewhere(message.deleted === true));
+    });
+    return () => {
+      stop();
+      held.stop();
+    };
+  }, [record.id, flush, adopt, readRuns]);
   useEffect(() => {
     // the state that was taken up again is stored from here on, and kept again only when the page is hidden before that
     keepUnsaved(record.id);
     const onHide = () => {
       void flush();
       // a write that starts now may be cut off by a reload, so the state is also kept at once, unless another tab's save refused it
+      // a tab that shows the project read only keeps nothing, and leaves alone what the editing tab may keep
+      if (roleNow.current === "reading") return;
       const unsaved = !refused.current && (dirty.current || writing.current.size > 0);
       keepUnsaved(record.id, unsaved ? { stamps: [storedAt.current, ...writing.current], project: steps.current.present.project, following: steps.current.present.following } : undefined);
     };
@@ -343,7 +437,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
     const onShow = () => keepUnsaved(record.id);
     window.addEventListener("pagehide", onHide);
     window.addEventListener("pageshow", onShow);
-    void refreshRuns();
+    void readRuns();
     // a comparison that cannot be read counts as none
     loadComparisons(record.id).then(setComparisons, () => {});
     return () => {
@@ -354,7 +448,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
       worker.current?.terminate();
       stopComparing.current?.();
     };
-  }, [record.id, flush, refreshRuns]);
+  }, [record.id, flush, readRuns]);
 
   // Under a long setup the preview starts below the window, so the page moves to it when a run
   // starts. Only while the run bar stays in view: the Run button keeps the focus, and the focus must stay on screen.
@@ -535,6 +629,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
     });
   };
   const start = (experiment: Experiment, base: Project = project) => {
+    if (roleNow.current === "reading") return;
     // the status line belongs to the run from here on: a message about an earlier edit must not hide a refusal or the end of the run
     setNotice(undefined);
     // Problems found in an older state of the project do not refuse a run. The run worker
@@ -605,6 +700,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
   // A comparison runs beside everything else: in workers of its own, from a snapshot of the
   // project, so the user can go on editing and can still press Run.
   const compare = (plan: Plan) => {
+    if (roleNow.current === "reading") return;
     const blocking = plan.project.variables.length === 0 ? EMPTY : known.find((i) => !i.where.startsWith(EXPERIMENT));
     if ((project === checked || blocking === EMPTY) && blocking) return setCompareEnded({ failed: true, text: `This project cannot run yet. ${blocking.message}` });
     // a solver that does not fit the number of objectives would stop the whole experiment, so it is named first
@@ -632,6 +728,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
         };
         try {
           const kept = await saveComparison(stored);
+          tellResults(record.id);
           setComparisons((all) => [...all, kept]);
           end({ failed: false, text: `Experiment ${kept.number} finished.` });
           // the new experiment opens while its group is shown
@@ -657,13 +754,15 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
   };
 
   const addExperiment = (from?: Experiment, change?: Partial<Experiment>) => {
-    const id = newExperimentId(project), suggested = suggest(project.variables), names = experiments.map((e) => e.name);
+    if (roleNow.current === "reading") return;
+    const id = newExperimentId(project), suggested = suggestFor(project), names = experiments.map((e) => e.name);
     // a copy is the user's own. An experiment that starts from nothing starts as the suggestion, and follows it until it is changed by hand
     const copy: Experiment = from
       ? { ...from, settings: { ...from.settings }, ...change, name: copyName(from, change?.method ?? from.method, names), id }
       : { method: suggested.method, settings: { ...suggested.settings }, budget: suggested.budget, seed: 1, id, name: setupName(suggested.method, names) };
     // an id can come back after an undo: the runs of the solver that had it before are kept, but no longer tied to this one
     void moveRuns(record.id, id, DETACHED).then(refreshRuns);
+    moveBinned(id, DETACHED);
     setResults(({ [id]: gone, ...kept }) => kept);
     const changed = withExperiment(project, copy);
     commit(recordStep(steps.current, { project: changed, following: from ? following : [...following, id], step: from ? `Duplicate ${from.name}` : "Add Solver" }, undefined, Date.now()));
@@ -674,10 +773,13 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
     return { copy, changed };
   };
   const removeExperiment = (experiment: Experiment, withRuns: boolean) => {
+    if (roleNow.current === "reading") return;
     const next = withoutExperiment(project, experiment.id);
     const { [experiment.id]: gone, ...kept } = results;
     // its runs go only when the user said so. Kept, they belong to no solver, and their snapshots still name it.
     const removed = withRuns ? deleteResult(record.id, experiment.id) : moveRuns(record.id, experiment.id, DETACHED);
+    moveBinned(experiment.id, DETACHED);
+    if (experiment.id === FIRST && experiments[1]) moveBinned(experiments[1].id, FIRST);
     if (experiment.id === FIRST) {
       // the next experiment becomes the first one, and its runs move with it
       const promoted = experiments[1], moved = kept[promoted.id];
@@ -700,7 +802,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
   // The pages of the comparisons speak of a comparison, not of a solver: the bar then says what the form plans, or what the kept one ran.
   const comparisonPage = page === "comparisons" || page.startsWith("comparison.");
   /** True on the page of a solver, the one place of Run (F53). A run's page is not its solver's: it offers "Run again with a new seed" while its solver is unchanged. */
-  const runnable = experimentPage(page) !== undefined && experimentPage(page)!.run === undefined;
+  const runnable = !reading && experimentPage(page) !== undefined && experimentPage(page)!.run === undefined;
   const blocker = known.find((i) => !i.where.startsWith(EXPERIMENT) || (!comparisonPage && i.where === EXPERIMENT + shown.id));
   const newestRun = results[shown.id];
   const blocked = blocker && (
@@ -730,11 +832,56 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
       update({ ...project, reference: rest }, "The reference solution was removed.");
     }
   };
-  /** Says that a run or an experiment was deleted, with Undo, which puts it back as it was (decision 72). */
-  const deleted = (name: string, restore: () => Promise<unknown>) => setNotice({
-    text: `${name} was deleted.`,
-    restore: () => void restore().then(() => setNotice({ text: `${name} is back.` }), (error) => setNotice({ text: `${name} could not be put back. ${messageOf(error)}` })),
-  });
+  /**
+   * Says that a run or an experiment was deleted, with Undo, which puts it back as it was (decision 72). It also stays under
+   * Recently Deleted until the project is left (decision 73). Undo and Restore put it back the same way, and either one ends both.
+   */
+  const deleted = (entry: { name: string; run: StoredResult } | { name: string; comparison: unknown }) => {
+    const key = ++binCount.current, kept: Deleted = "run" in entry ? { ...entry, key, kind: "run" } : { ...entry, key, kind: "experiment" };
+    setBin((all) => [kept, ...all]);
+    setNotice({ text: `${entry.name} was deleted.`, restore: () => bringBack(key) });
+  };
+  const bringBack = (key: number) => {
+    const entry = binNow.current.find((e) => e.key === key);
+    if (!entry) return;
+    // the Restore button goes with its row, so the focus moves on to what is left of the list, or to the page's heading
+    const fromBin = document.activeElement?.closest(".recently-deleted") != null;
+    setBin((all) => all.filter((e) => e.key !== key));
+    const restored = entry.kind === "run"
+      ? restoreRun(entry.run).then(refreshRuns)
+      : restoreComparison(entry.comparison).then(() => (tellResults(record.id), loadComparisons(record.id))).then(setComparisons);
+    void restored.then(() => {
+      setNotice({ text: `${entry.name} is back.` });
+      if (fromBin && (document.activeElement === document.body || !document.activeElement?.isConnected)) (document.querySelector<HTMLElement>(".recently-deleted summary") ?? heading())?.focus();
+    }, (error) => {
+      setBin((all) => [entry, ...all.filter((e) => e.key !== key)]);
+      setNotice({ text: `${entry.name} could not be put back. ${messageOf(error)}` });
+    });
+  };
+  /** Deleted runs follow the moves of the runs of their solver, so that Restore puts each under the solver it belongs to now. */
+  const moveBinned = (from: string, to: string) => setBin((all) => all.map((e) => (e.kind === "run" && e.run.experiment === from ? { ...e, run: movedRun(e.run, to) } : e)));
+  /** Recently Deleted of the Runs page or the Experiments page, while it holds something and this tab edits the project. */
+  const recentlyDeleted = (kind: Deleted["kind"]) => {
+    const shown = bin.filter((e) => e.kind === kind);
+    return !reading && shown.length > 0 && (
+      <Disclosure summary={`Recently Deleted (${count(shown.length)})`} className="recently-deleted">
+        <p className="hint">{kind === "run" ? "Runs" : "Experiments"} deleted since this project was opened in this tab. The list empties when you leave the project or close the page.</p>
+        <div className="table-box" tabIndex={0} role="group" aria-label={`Recently deleted ${kind}s, newest first`}>
+          <table className="table details-table">
+            <thead><tr><th scope="col">{kind === "run" ? "Run" : "Experiment"}</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+            <tbody>
+              {shown.map((e) => (
+                <tr key={e.key}>
+                  <td>{e.name}</td>
+                  <td className="row-actions"><button type="button" className="btn btn-quiet btn-compact" aria-label={`Restore ${e.name}`} onClick={() => bringBack(e.key)}><Icon name="undo-2" />Restore</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Disclosure>
+    );
+  };
   const status = notice ? notice.text : said ? said : bar.text;
   const tone = said || notice ? {} : TONES[bar.kind];
   const say = (text: string) => (setNotice(undefined), setSaid(text));
@@ -744,22 +891,24 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
   const onScreen = async (): Promise<StoredResult> => runShown ?? newestRun;
   // What the menu bar can do in an open project (owner decision 49). A string is the reason an item is off.
   const failed = (what: string) => (error: unknown) => setNotice({ text: `${what} could not be made. ${messageOf(error)}` });
+  // an edit is not offered while another tab edits the project (decision 73)
+  const edit = <T,>(command: T) => (reading ? OFF : command);
   useCommands({
     "file.download": () => download(project.name, project),
     "file.folder": () => void Promise.all(experiments.map((e) => loadRuns(record.id, e.id))).then((runs) => downloadFolder(project, runs.flat())).catch(failed("The folder")),
     // each names its step when it is known (S8.2)
-    "edit.undo": history.past.length ? { run: () => travel("undo"), label: history.present.step && `Undo: ${history.present.step}` } : "Nothing to undo",
-    "edit.redo": history.future.length ? { run: () => travel("redo"), label: history.future[0].step && `Redo: ${history.future[0].step}` } : "Nothing to redo",
-    "edit.rename": () => setRenaming(true),
+    "edit.undo": edit(history.past.length ? { run: () => travel("undo"), label: history.present.step && `Undo: ${history.present.step}` } : "Nothing to undo"),
+    "edit.redo": edit(history.future.length ? { run: () => travel("redo"), label: history.future[0].step && `Redo: ${history.future[0].step}` } : "Nothing to redo"),
+    "edit.rename": edit(() => setRenaming(true)),
     "edit.duplicate": () => void saveProject({ ...project, name: `${project.name} copy` }, undefined, following).then((copy) => onOpen(copy.id)).catch(failed("The copy")),
-    "project.variable": () => (go("variables"), runWhenReady("variables.add")),
+    "project.variable": edit(() => (go("variables"), runWhenReady("variables.add"))),
     "project.data": () => go("data"),
-    "project.constraint": () => (go("constraints"), runWhenReady("constraints.add")),
-    "project.solver": () => addExperiment(),
+    "project.constraint": edit(() => (go("constraints"), runWhenReady("constraints.add"))),
+    "project.solver": edit(() => addExperiment()),
     "project.candidate": () => go("candidate"),
     // Run belongs to the page of a solver (F53), and Ctrl+Enter runs it
-    "project.run": !runnable ? "Open a solver first" : running ? "A run is going on" : () => (setSaid(""), start(shown)),
-    "project.compare": () => (go("comparisons"), runWhenReady("comparisons.run")),
+    "project.run": edit(!runnable ? "Open a solver first" : running ? "A run is going on" : () => (setSaid(""), start(shown))),
+    "project.compare": edit(() => (go("comparisons"), runWhenReady("comparisons.run"))),
     // of the run on screen: a run's own page, or else the newest run of the solver of the bar
     "project.python": runShown || newestRun ? () => void onScreen().then((stored) => resultFiles(help, stored, nameOfRun(stored)).python()).catch(failed("The Python script")) : `Run "${shown.name}" first`,
     "project.report": runShown || newestRun ? () => void onScreen().then((stored) => resultFiles(help, stored, nameOfRun(stored)).print()).catch(failed("The report")) : `Run "${shown.name}" first`,
@@ -772,7 +921,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
     const open = isOpen(node, depth);
     shownNodes.push({ key: node.key, label: node.label, parent, open: (node.children ?? []).length > 0 ? open : undefined });
     if (open) walk(node.children!, depth + 1, node.key);
-    if (open && node.key === "solvers") shownNodes.push({ key: ADD_SOLVER, label: "Add Solver", parent: node.key });
+    if (open && node.key === "solvers" && !reading) shownNodes.push({ key: ADD_SOLVER, label: "Add Solver", parent: node.key });
   });
   walk(tree, 0);
   const focusable = [focusKey, selected, groupOf(selected)].find((key) => shownNodes.some((n) => n.key === key)) ?? shownNodes[0].key;
@@ -852,7 +1001,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
         {open && (
           <ul role="group" id={`tree-group-${node.key}`}>
             {kids.map((kid) => branch(kid, depth + 1))}
-            {node.key === "solvers" && <li role="none">{treeItem(ADD_SOLVER, depth + 2, <><Icon name="plus" />Add Solver</>, { className: "nav-item new" })}</li>}
+            {node.key === "solvers" && !reading && <li role="none">{treeItem(ADD_SOLVER, depth + 2, <><Icon name="plus" />Add Solver</>, { className: "nav-item new" })}</li>}
           </ul>
         )}
       </li>
@@ -884,10 +1033,14 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
           )}
           <button type="button" className="btn btn-quiet btn-icon" aria-label="All projects" data-tip="All projects" onClick={async () => { await flush(); onBack(); }}><Icon name="chevron-left" /></button>
           <h2>{project.name}</h2>
-          <span className="saving" data-state={saving}>
-            <Icon name={saving === "failed" ? "circle-exclamation-point" : saving === "saved" ? "check" : "loader-circle"} />
-            <span>{conflict && saving !== "saved" ? "Not saved" : saving === "saved" ? "Saved in this browser" : saving === "saving" ? "Saving" : "Could not save. Download the project to keep it."}</span>
-          </span>
+          {reading ? (
+            <span className="saving" data-state="read-only"><Icon name="info" /><span>Read only in this tab</span></span>
+          ) : (
+            <span className="saving" data-state={saving}>
+              <Icon name={saving === "failed" ? "circle-exclamation-point" : saving === "saved" ? "check" : "loader-circle"} />
+              <span>{conflict && saving !== "saved" ? "Not saved" : saving === "saved" ? "Saved in this browser" : saving === "saving" ? "Saving" : "Could not save. Download the project to keep it."}</span>
+            </span>
+          )}
           <button type="button" className="btn btn-quiet btn-icon" aria-label="Download project" data-tip="Download project" onClick={() => download(project.name, project)}><Icon name="download" /></button>
         </div>,
         document.getElementById("bar-project")!,
@@ -937,7 +1090,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
             <button type="button" className={`btn run ${running ? "btn-secondary" : "btn-primary"}`} onClick={running ? cancel : () => (setSaid(""), start(shown))}>
               <Icon name={running ? "square" : "play"} />{running ? "Cancel" : "Run"}
             </button>
-          ) : page === "comparisons" && <span ref={setSlot} />}
+          ) : page === "comparisons" && !reading && <span ref={setSlot} />}
           <div className="run-info">
             {/* What the page speaks of: the plan of the form on Comparisons, what a kept comparison ran (from its own record), or else the solver of the page or of the last run */}
             <p className="setup">
@@ -950,7 +1103,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
               {tone.icon && <Icon name={tone.icon} />}
               <p role="status" aria-live="polite" className={said && !notice ? "visually-hidden" : undefined}>{status}</p>
               {/* one button for both ways, so that the focus stays on it after it was used */}
-              {notice?.restore ? <button type="button" className="btn btn-quiet btn-compact" onClick={notice.restore}>Undo</button>
+              {reading ? null : notice?.restore ? <button type="button" className="btn btn-quiet btn-compact" onClick={notice.restore}>Undo</button>
                 : notice?.offer && <button type="button" className="btn btn-quiet btn-compact" onClick={() => travel(notice.offer!)}>{notice.offer === "undo" ? "Undo" : "Redo"}</button>}
               {/* outside the live region: a screen reader should not read every update */}
               {!comparisonPage && run.state === "running" && run.progress && (
@@ -968,7 +1121,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
                 <button type="button" className="btn btn-quiet btn-compact" onClick={() => showProblem(blocker.where)}>Go to {nameOf(partOf(blocker.where)) ?? "the Problem"}</button>
               )}
               {/* a stored value of an earlier shape is fixed in one step from here, or on the page that holds it */}
-              {(blocker?.where === "baseline" || blocker?.where === "reference") && (
+              {!reading && (blocker?.where === "baseline" || blocker?.where === "reference") && (
                 <>
                   <button type="button" className="btn btn-quiet btn-compact" onClick={() => removeStored(blocker.where)}>{blocker.where === "baseline" ? "Remove Baseline" : "Remove Reference Solution"}</button>
                   {selected !== "candidate" && <button type="button" className="btn btn-quiet btn-compact" onClick={() => go("candidate")}>Open Test a Candidate</button>}
@@ -994,6 +1147,17 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
 
         <div className="panel" data-page={page}>
           {loadFailure && <Alert kind="danger"><strong>Problem:</strong> {loadFailure} Reload the page to try again.</Alert>}
+          {reading && (
+            // another tab edits the project: this one follows its saves, and Edit Here moves the editing here
+            <Alert kind="info" role="alert" className="read-only">
+              <p>{OPEN_ELSEWHERE}</p>
+              <p className="row actions">
+                <button type="button" className="btn btn-secondary btn-compact" aria-disabled={taking || undefined} onClick={() => taking || (setTaking(true), editing.current?.takeOver())}>
+                  {taking ? "Waiting for the Other Tab" : "Edit Here"}
+                </button>
+              </p>
+            </Alert>
+          )}
           {conflict && (
             // this tab's copy is older than the stored one: nothing is overwritten, and what this tab did not store yet can still be downloaded
             <Alert kind="warning" role="alert" className="changed-elsewhere">
@@ -1004,10 +1168,10 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
               </p>
             </Alert>
           )}
-          {Part && <Part key={page} project={project} set={update} issues={known} go={go} texts={texts} setTexts={setTexts} index={item?.index} />}
+          {Part && <Locked on={reading}><Part key={page} project={project} set={update} issues={known} go={go} texts={texts} setTexts={setTexts} index={item?.index} /></Locked>}
           {/* Try It under the code of the problem (owner decision 55). It keeps its text while the user moves between these three pages, and is never stored. */}
           {(panelKey === "functions" || panelKey === "objective" || panelKey === "constraints") && <TryIt project={project} help={help} runs={all} runLabel={runLabel} />}
-          {page === "overview" && <StaleStored project={project} set={update} issues={known} go={go} />}
+          {page === "overview" && <Locked on={reading}><StaleStored project={project} set={update} issues={known} go={go} /></Locked>}
           {page === "overview" && (
             <section aria-labelledby="parts-heading">
               <h4 id="parts-heading">Parts of the Project</h4>
@@ -1062,10 +1226,10 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
             </section>
           )}
           {page === "candidate" && (
-            <CandidatePanel
+            <Locked on={reading}><CandidatePanel
               project={project} set={update} issues={known} texts={texts} outcome={outcome} help={help} say={say}
               setTexts={setTexts} setOutcome={(next) => (setOutcome(next), next === undefined && setSaid(""))}
-            />
+            /></Locked>
           )}
           {page === "solvers" && (
             <section aria-labelledby="panel-heading">
@@ -1087,7 +1251,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
                   };
                 })}
               />
-              <p><button type="button" className="btn btn-secondary" onClick={() => addExperiment()}><Icon name="plus" />Add Solver</button></p>
+              {!reading && <p><button type="button" className="btn btn-secondary" onClick={() => addExperiment()}><Icon name="plus" />Add Solver</button></p>}
               {(() => {
                 // the series of a solver is its place in the list, as on the page of an experiment (decision 30)
                 // runs of one objective only: a front has no best value to draw over evaluations
@@ -1115,21 +1279,28 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
                   }))}
                 />
               ) : <p className="empty">{all ? "No runs yet. Open a solver and press Run." : "Reading the runs."}</p>}
+              {recentlyDeleted("run")}
             </section>
           )}
           {page === "comparisons" && (
-            <ComparePanel
-              project={project} form={compareForm} setForm={setCompareForm} running={comparing !== undefined} ended={compareEnded} kept={comparisons}
-              onStart={compare} onCancel={cancelComparing} onOpen={(number) => go(`comparison.${number}`)} slot={slot}
-            />
+            <>
+              <Locked on={reading}>
+                <ComparePanel
+                  project={project} form={compareForm} setForm={setCompareForm} running={comparing !== undefined} ended={compareEnded} kept={comparisons}
+                  onStart={compare} onCancel={cancelComparing} onOpen={(number) => go(`comparison.${number}`)} slot={slot}
+                />
+              </Locked>
+              {recentlyDeleted("experiment")}
+            </>
           )}
           {page.startsWith("comparison.") && (comparisonShown ? (
             <ComparisonPage
               stored={comparisonShown} project={project} help={help} onShare={() => go("share")}
-              onDelete={() => void deleteComparison(comparisonShown.key).then((stored) => {
+              onDelete={reading ? undefined : () => void deleteComparison(comparisonShown.key).then((stored) => {
+                tellResults(record.id);
                 setComparisons((all) => all.filter((c) => c !== comparisonShown));
                 go("comparisons");
-                deleted(`Experiment ${comparisonShown.number}`, () => restoreComparison(stored).then(() => loadComparisons(record.id)).then(setComparisons));
+                deleted({ name: `Experiment ${comparisonShown.number}`, comparison: stored });
               }, (error) => setNotice({ text: `Experiment ${comparisonShown.number} could not be deleted. ${messageOf(error)}` }))}
             />
           ) : <p className="empty">This experiment is not kept in this browser.</p>)}
@@ -1138,9 +1309,9 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
           )}
           {edited && solverPage.run === undefined && (
             <>
-              <ExperimentForm
+              <Locked on={reading}><ExperimentForm
                 key={edited.id} project={project} experiment={edited} issues={known.filter((i) => i.where === EXPERIMENT + edited.id)}
-                suggested={following.includes(edited.id) ? suggestionSentence(project.variables) : undefined}
+                suggested={following.includes(edited.id) ? suggestionSentence(project) : undefined}
                 onChange={(next) => update(withExperiment(project, next))}
                 onDuplicate={() => addExperiment(edited)}
                 onDelete={() => setRemoving(edited)}
@@ -1148,7 +1319,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
                   <LatestRun stored={results[edited.id] as StoredResult & { number: number }} stale={stale(results[edited.id], edited)} setup={edited} onOpen={() => go(pageOfRun(results[edited.id]))} />
                 )}
                 locked={experiments.length === 1 ? "The only solver of a project cannot be deleted." : running ? "A solver cannot be deleted while a run is going on." : undefined}
-              />
+              /></Locked>
               <div className="output">
                 {run.state === "running" && run.id === edited.id ? (
                   <div className="live">
@@ -1183,7 +1354,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
               {results[edited.id] && results[edited.id].number === undefined && !(run.state === "running" && run.id === edited.id) && (
                 <Runs
                   run={results[edited.id]} heading={`Run of "${edited.name}" (not stored)`} help={help} changed={stale(results[edited.id], edited)} setup={edited}
-                  onRerun={running ? undefined : () => (setSaid(""), rerun(edited))} onDeleted={() => void refreshRuns()}
+                  onRerun={running || reading ? undefined : () => (setSaid(""), rerun(edited))} onDeleted={reading ? undefined : () => void refreshRuns()}
                   downloads={(stored) => <ResultDownloads help={help} stored={stored} name={edited.name} comparison={newest} onMore={() => (setShared(edited.id), go("share"))} />}
                 />
               )}
@@ -1200,10 +1371,10 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
                 changed={solver ? stale(runShown, solver) : problemOf(runShown.project) !== problemNow}
                 previous={runShown.experiment === DETACHED ? undefined : all!.slice(all!.indexOf(runShown) + 1).find((r) => r.experiment === runShown.experiment)}
                 // again with the same algorithm and settings only: a solver that changed since would run something else
-                onRerun={running || !solver || solverChanges(runShown, solver).length > 0 ? undefined : () => (setSaid(""), rerun(solver))}
-                onDeleted={(stored) => void refreshRuns().then(() => {
+                onRerun={reading || running || !solver || solverChanges(runShown, solver).length > 0 ? undefined : () => (setSaid(""), rerun(solver))}
+                onDeleted={reading ? undefined : (stored) => void refreshRuns().then(() => {
                   go(solver ? EXPERIMENT + solver.id : "runs");
-                  deleted(runLabel(runShown, true), () => restoreRun(stored).then(refreshRuns));
+                  deleted({ name: runLabel(runShown, true), run: stored as StoredResult });
                 })}
                 onPinned={() => void refreshRuns()}
                 onCandidate={(solution) => (setTexts(candidateTexts(solution)), setOutcome(undefined), go("candidate"))}

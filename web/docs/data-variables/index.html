@@ -134,6 +134,11 @@
           A field with a star is required. A highest value below the lowest value, or a number picked that is larger than the number
           of items, is a problem that the app names beside the field.
         </p>
+        <p>
+          The number of items usually comes from the data. If the table of cities has 30 rows, the ordering has n = 30. The app does
+          not tie the two together, so when you import a larger table, change n as well. The objective would otherwise never visit the
+          new rows.
+        </p>
         <h3 id="axes">Variables of Three or More Axes</h3>
         <p>
           A decision with three indices, such as how much of each of 8 products to make in each of 12 periods at each of 4 sites, is
@@ -149,11 +154,6 @@
           so pass its parts: the objective <code>ops.sum(ops.array([plan_cost(x[p], p) for p in range(len(x))]))</code> gives each
           product's table to the function <code>plan_cost</code>. The page of a run, "Test a Candidate" and the report show the values
           one table of the last two axes at a time, as the page of a tensor does.
-        </p>
-        <p>
-          The number of items usually comes from the data. If the table of cities has 30 rows, the ordering has n = 30. The app does
-          not tie the two together, so when you import a larger table, change n as well. The objective would otherwise never visit the
-          new rows.
         </p>
 
         <h3 id="use">Using Variables and Data in Expressions</h3>

@@ -17,11 +17,12 @@
         <h3 id="private">What Stays on Your Computer</h3>
         <p>
           Everything. Your browser downloads the app from this site, and from then on all the work happens inside the browser. Nothing
-          you type, import or compute is sent anywhere. There are no accounts and nothing to install.
+          you type, import or compute is sent anywhere, and there is nothing to install.
         </p>
         <ul>
           <li>Your projects and their results are kept in the storage of this browser, on this computer, and nowhere else.</li>
-          <li>Changes are saved as you work. The header of an open project says "Saved in this browser" when the last change is stored.</li>
+          <li>Changes are saved as you work. The header of an open project says "Saved in this browser" when the last change is stored. Wait for it before you close the page: on a very large project, an edit made in the last half second before closing can be lost.</li>
+          <li>A project is edited in one tab at a time. Other tabs show it read only, with "Edit Here" to take over (<a href="./docs/workspace/#saving">chapter 8</a>).</li>
           <li>Another browser or another computer does not see your projects. To move one, download its file and open it there (<a href="./docs/export/#project">chapter 17</a>).</li>
           <li>Every report, script, table and picture is made in the browser and saved to your computer.</li>
         </ul>
@@ -33,35 +34,43 @@
           about:
         </p>
         <ul>
-          <li>"Download project" in the header of an open project saves that project.</li>
-          <li>"Download all projects" at the end of the start page saves all of them.</li>
-          <li>"Download the project with results" on the export page also keeps the results and the comparison.</li>
+          <li>The download button beside the name of an open project, or File, Download Project, saves that project.</li>
+          <li>"Download All Projects", at the head of "Your Projects" on the start page, saves all of them.</li>
+          <li>"Project with Results" on the page "Export and Share" also keeps the kept runs and the newest experiment.</li>
         </ul>
-        <p>Inside a project, the last 100 changes can be undone and redone.</p>
+        <p>
+          Inside a project, the last 100 changes can be undone and redone. A deleted run or experiment can be restored from "Recently
+          Deleted" until you leave the project or close the page, and is gone after that.
+        </p>
 
         <h3 id="limits">Limits of the App</h3>
         <div class="table-box">
           <table class="table">
             <thead><tr><th>Limit</th><th>Value</th></tr></thead>
             <tbody>
-              <tr><th>Data of a project</th><td>At most 200,000 values</td></tr>
+              <tr><th>Data of a project</th><td>At most 200,000 values in all its tables, matrices, vectors, numbers and tensors</td></tr>
+              <tr><th>Tensors and variables of three or more axes</th><td>At most 8 axes</td></tr>
               <tr><th>Variables of a project</th><td>At most 200,000 values in all, and 100,000 in one variable</td></tr>
               <tr><th>Bounds of a whole-number variable</th><td>At most 9,007,199,254,740,991 (2<sup>53</sup> − 1) in size</td></tr>
               <tr><th>Whole numbers in code</th><td>A result that reaches 2<sup>53</sup> stops with an error. Python keeps every digit and NumPy wraps, so Studio refuses rather than guess.</td></tr>
+              <tr><th>Objectives</th><td>2 to 20 in a project with several, and a stored true front of at most 10,000 points</td></tr>
               <tr><th>Hypervolume</th><td>Given for 2 and 3 objectives only (<a href="./docs/objectives/#indicators">chapter 16</a>)</td></tr>
+              <tr><th>Runs kept</th><td>The last 10 of each solver, pinned runs included</td></tr>
               <tr><th>Budget</th><td>Counted in evaluations, not in seconds. A run has no time limit, only "Cancel".</td></tr>
-              <tr><th>A check of the project or a candidate test</th><td>Stopped after 5 seconds</td></tr>
+              <tr><th>A check of the project, a candidate test, or an evaluation of Try It</th><td>Stopped after 5 seconds</td></tr>
               <tr><th>A <code>while</code> loop</th><td>Stopped with an error after 10 million rounds</td></tr>
               <tr><th>Runs of each solver in an experiment</th><td>1 to 100</td></tr>
               <tr><th>Steps of undo</th><td>100</td></tr>
+              <tr><th>An imported TSPLIB or CVRPLIB file</th><td>At most 5,000,000 characters and 10,000 nodes, and 446 nodes for GEO or EXPLICIT distances, which are kept as a matrix (<a href="./docs/instances/#import-limits">chapter 19</a>)</td></tr>
               <tr><th>Units</th><td>Labels only. They are shown and not converted.</td></tr>
               <tr><th>Language</th><td>A part of Python (<a href="./docs/functions/#not">chapter 11</a>). Anything else is refused.</td></tr>
             </tbody>
           </table>
         </div>
         <ul>
+          <li><strong>Tensors are read one part at a time.</strong> Code reads a tensor, or a variable of three or more axes, one value or one part of one or two axes at a time, so a model over three indices is written with loops (<a href="./docs/data-variables/#tensors">chapter 9</a>). Such loops run well in the app, but much more slowly in the exported Python script than NumPy code written for whole arrays would.</li>
           <li><strong>Everything runs on your computer.</strong> The speed of a run depends on your machine, and a run stops when you leave the project or close the page. Very large problems belong in Python, and the exported script is the way there.</li>
-          <li><strong>Browsers.</strong> The app is checked in Google Chrome on a desktop computer. Microsoft Edge and Mozilla Firefox were last checked in November 2026, before the current design, and Safari has not been checked yet. The layout adapts to a narrow window, but there is no separate design for phones.</li>
+          <li><strong>Browsers.</strong> The app is checked in Google Chrome, Mozilla Firefox and WebKit (the engine of Safari) on a desktop computer. Safari itself on a Mac and the current Microsoft Edge have not been checked yet. The layout adapts to a narrow window, but there is no separate design for phones.</li>
         </ul>
 
         <h3 id="method">Limits of the Method</h3>

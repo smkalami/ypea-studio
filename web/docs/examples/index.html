@@ -96,7 +96,7 @@
         <h3 id="vrp">Vehicle routing</h3>
         <p>
           Four vehicles leave one depot, serve 15 customers and return. The total distance should be as small as possible, and no
-          vehicle may carry more than 60 kg. The variable has the type "Items in ordered groups": each group is the route of one
+          vehicle may carry more than 60 kg. The variable has the type Partition, items in ordered groups: each group is the route of one
           vehicle.
         </p>
         <figure class="drawing">
@@ -257,9 +257,9 @@
           <li><strong>Vehicle Routing:</strong> customers, vehicles and a capacity. Demands fill about 80 percent of the fleet, so a plan that keeps the limit exists.</li>
           <li><strong>Knapsack:</strong> the strongly correlated items of Pisinger (2005), with the best value by dynamic programming as the reference.</li>
           <li><strong>Assignment:</strong> workers and tasks with random costs, and an ordering that gives each worker one task.</li>
-          <li><strong>Graph Coloring:</strong> a graph that hides a coloring without conflicts, which is stored as the reference.</li>
+          <li><strong>Graph Coloring:</strong> a graph that hides a coloring without conflicts, which is stored as the reference. Its suggested solver is Iterated Local Search, as measured (<a href="./docs/solvers/#suggestion">chapter 13</a>).</li>
           <li><strong>Curve Fitting:</strong> noisy readings of Newton's law of cooling, and the three parameters to fit.</li>
-          <li><strong>Bin Packing:</strong> items of Falkenauer's uniform class as ordered groups, one group for each bin, with first fit decreasing as the baseline.</li>
+          <li><strong>Bin Packing:</strong> items of Falkenauer's uniform class as ordered groups, one group for each bin, with first fit decreasing as the baseline. Its suggested solver starts from that baseline, as measured (<a href="./docs/solvers/#suggestion">chapter 13</a>).</li>
           <li><strong>Facility Location:</strong> a yes or no for each candidate site, and each customer served by its nearest open site.</li>
           <li><strong>Portfolio:</strong> weights that add up to 1, the least risk for a target return, and a covariance from a factor model.</li>
           <li><strong>Job Shop Scheduling:</strong> jobs that visit every machine once, as in Taillard (1993), and an ordering of the operations that a function turns into a schedule and its makespan.</li>

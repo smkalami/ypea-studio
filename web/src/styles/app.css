@@ -253,6 +253,9 @@ header.site { position: sticky; inset-block-start: 0; z-index: var(--z-header); 
 
 .panel { display: grid; gap: var(--space-md); padding: var(--space-md) var(--gutter) var(--space-2xl); }
 .panel section, .inset, .live, .output { display: grid; gap: var(--space-sm); min-inline-size: 0; }
+/* the forms of a project that another tab edits (decision 73): the fieldset leaves the layout to the panel, and a grip that cannot move is not shown */
+.locked { display: contents; }
+.locked:disabled .grip { visibility: hidden; }
 .part + .part { padding-block-start: var(--space-md); border-block-start: 1px solid var(--line); }
 .part { position: relative; }
 .part h3 { display: flex; align-items: center; gap: var(--space-xs); min-block-size: var(--control-h-compact); }

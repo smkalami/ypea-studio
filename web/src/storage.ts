@@ -189,6 +189,12 @@ export async function listProjects(): Promise<StoredProject[]> {
   return all.map((record) => ({ ...record, project: renamedProject(record.project) })).sort((a, b) => b.updated - a.updated);
 }
 
+/** One project as it is stored now, or undefined when it is gone. */
+export async function loadProject(id: string): Promise<StoredProject | undefined> {
+  const record = await transact<StoredProject | undefined>([PROJECTS], "readonly", (tx) => tx.objectStore(PROJECTS).get(id));
+  return record && { ...record, project: renamedProject(record.project) };
+}
+
 // Not crypto.randomUUID, which is missing when a page is served over plain http.
 const newId = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join("-");
 
@@ -203,15 +209,89 @@ export class ChangedElsewhere extends Error {
 
 // Tabs of the app tell each other what they stored, so that a tab with an older copy says so at once (H1).
 // One channel for each tab: a channel never hears its own messages, and other channels of the same tab would.
-type Stored = { id: string; deleted?: boolean };
+// `results`: the runs or experiments of the project changed. `release`: the tab that edits the project is asked to let another take over.
+type Stored = { id: string; deleted?: boolean; results?: boolean; release?: boolean };
 let channel: BroadcastChannel | undefined;
 const tabs = () => (channel ??= typeof document === "undefined" || typeof BroadcastChannel === "undefined" ? undefined : new BroadcastChannel("ypea-studio"));
 const tell = (message: Stored) => tabs()?.postMessage(message);
-/** Calls `listener` whenever another tab of this browser stores or deletes a project. Gives back the way to stop. */
+/** Calls `listener` whenever another tab of this browser stores or deletes a project, changes its results, or asks to edit it. Gives back the way to stop. */
 export function onStoredElsewhere(listener: (message: Stored) => void): () => void {
   const hear = (event: MessageEvent<Stored>) => listener(event.data);
   tabs()?.addEventListener("message", hear);
   return () => tabs()?.removeEventListener("message", hear);
+}
+/** Tells the other tabs that the runs or experiments of a project changed, so that a tab that shows it read only reads them again. */
+export const tellResults = (id: string) => tell({ id, results: true });
+
+// Editing a project is one tab's at a time (decision 73): the tab that holds the project's lock edits it, and the others show it read
+// only. Without Web Locks every tab edits, and a save over another tab's save is still refused (ChangedElsewhere).
+const lockName = (id: string) => `ypea-studio/edit/${id}`;
+const webLocks = (): LockManager | undefined => (typeof navigator === "undefined" ? undefined : navigator.locks);
+/** The words of a tab that shows a project read only, and of a start page that cannot rename or delete it. */
+export const OPEN_ELSEWHERE = "This project is open for editing in another tab.";
+export interface Editing {
+  /** Asks the tab that edits the project to let go, and waits for its lock. Again while waiting does nothing. */
+  takeOver(): void;
+  /** Lets another tab edit: the lock goes, and `onEditing(false)` is told. */
+  letGo(): void;
+  /** The project is left: the lock goes, or a request still waiting is dropped. */
+  stop(): void;
+}
+/**
+ * Takes the lock of editing a project for as long as it is open, if no other tab holds it. `onEditing` is told true when this
+ * tab edits the project and false when another tab does. A miss is tried once more after `retry` ms, because the lock of this
+ * tab's own page before a reload may not be free yet.
+ */
+export function holdEditing(id: string, onEditing: (editing: boolean) => void, retry = 300): Editing {
+  const locks = webLocks();
+  if (!locks) {
+    onEditing(true);
+    return { takeOver() {}, letGo() {}, stop() {} };
+  }
+  let release: (() => void) | undefined, stopped = false, waiting = false, timer: ReturnType<typeof setTimeout> | undefined;
+  const ask = (wait: boolean, again: boolean) => void locks.request(lockName(id), wait ? {} : { ifAvailable: true }, (lock) => {
+    waiting = false;
+    if (stopped) return;
+    if (!lock) {
+      if (again) timer = setTimeout(() => ask(false, false), retry);
+      else onEditing(false);
+      return;
+    }
+    onEditing(true);
+    return new Promise<void>((resolve) => (release = resolve));
+  });
+  ask(false, retry > 0);
+  return {
+    takeOver() {
+      if (waiting || release || stopped) return;
+      waiting = true;
+      tell({ id, release: true });
+      ask(true, false);
+    },
+    letGo() {
+      if (!release) return;
+      release();
+      release = undefined;
+      onEditing(false);
+    },
+    stop() {
+      stopped = true;
+      clearTimeout(timer);
+      release?.();
+      release = undefined;
+    },
+  };
+}
+/** Does `work` while no tab edits the project: for Rename and Delete on the start page. Refused with OPEN_ELSEWHERE otherwise. */
+export async function unlessEdited<T>(id: string, work: () => Promise<T>): Promise<T> {
+  const locks = webLocks();
+  if (!locks) return work();
+  // Nothing is thrown inside the lock's callback: Firefox reports such an error as uncaught, although the caller catches it.
+  const outcome: { value: T } | { error: unknown } | undefined = await locks.request(lockName(id), { ifAvailable: true }, (lock) =>
+    lock ? work().then((value) => ({ value }), (error: unknown) => ({ error })) : undefined);
+  if (!outcome) throw new Error(`${OPEN_ELSEWHERE} Close it there, then try again.`);
+  if ("error" in outcome) throw outcome.error;
+  return outcome.value;
 }
 
 /**
@@ -431,6 +511,9 @@ export function deleteResult(projectId: string, experiment: string): Promise<voi
  * Moves every run of one solver to another id, beside the runs that id has: to the solver that takes the place of the
  * first one, or to DETACHED when their solver is deleted and they are kept. Numbers are unique in the project, so no key meets another.
  */
+/** A deleted run as moveRuns would have moved it, so that Restore puts it under the solver it belongs to now (decision 73). */
+export const movedRun = (run: StoredResult, to: string): StoredResult => ({ ...run, experiment: to, id: runKey(run.projectId, to, run.number!) });
+
 export async function moveRuns(projectId: string, from: string, to: string): Promise<void> {
   const runs = await transact<StoredResult[]>([RUNS], "readonly", (tx) => tx.objectStore(RUNS).getAll(runsOfExperiment(projectId, from)));
   return transact([RUNS], "readwrite", (tx) => {

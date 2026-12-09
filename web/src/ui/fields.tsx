@@ -1,11 +1,21 @@
 // The form controls every panel uses: a labeled field with its hint and its problems, a
 // number field, a choice among names of the project, and the file button.
 
-import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { createContext, useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import type { Issue } from "../protocol.ts";
 import { Checkbox, Select } from "./controls.tsx";
 import { Icon } from "./Icon.tsx";
 import { numberText, parseNumber } from "./number.ts";
+
+/** True inside Locked: the code editors there are read only too. */
+export const ReadOnly = createContext(false);
+/**
+ * Forms that are read only while `on`: every control inside is disabled, and a code editor is read only (decision 73).
+ * The fieldset is always there, so that turning it on or off keeps what the fields hold.
+ */
+export function Locked({ on, children }: { on: boolean; children: ReactNode }) {
+  return <ReadOnly.Provider value={on}><fieldset className="locked" disabled={on}>{children}</fieldset></ReadOnly.Provider>;
+}
 
 /** The problems of one part of the editor: its own, and those of the parts inside it. */
 export const issuesAt = (issues: Issue[], where: string) => issues.filter((i) => i.where === where || i.where.startsWith(`${where}.`));

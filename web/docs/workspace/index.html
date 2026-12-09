@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="The workspace of YPEA Studio: the start page, the header and its menu bar, the Project Explorer, the run bar, addresses, saving, undo, removing, renaming and themes." />
+    <meta name="description" content="The workspace of YPEA Studio: the start page, the header and its menu bar, the Project Explorer, the run bar, addresses, saving, one editing tab, undo, removing, renaming, themes, keyboard shortcuts and the error page." />
     %DOCS_HEAD%
   </head>
   <body>
@@ -22,7 +22,7 @@
           <li><strong>"Try an Example"</strong> holds five starter examples with synthetic data.</li>
           <li><strong>"Try an Application"</strong> holds seven application examples from the documentation of ypea, with the same data, except that the traveling salesman has 51 cities from Studio's own generator. Some of them run for up to a minute.</li>
           <li><strong>"New Problem"</strong> builds a project of one of ten classic types from a size and a seed, or opens a known instance from the literature.</li>
-          <li><strong>"Benchmark Functions"</strong> holds the test functions of ypea with one objective and with several, and its engineering design problems.</li>
+          <li><strong>"Benchmark Functions"</strong> holds the test functions of ypea with one objective and with several, the CEC 2017 and CEC 2022 suites, and its engineering design problems.</li>
           <li><strong>"Start Your Own"</strong> has "New Blank Project" and "Open a Project", which loads a project file that was downloaded from Studio, with or without results, or a TSPLIB or CVRPLIB file.</li>
         </ul>
         <p><a href="./docs/examples/">Chapter 18</a> describes the examples and the problem library.</p>
@@ -112,12 +112,17 @@
         <ul>
           <li>Another browser or another computer does not see your projects. To move one, download its file and open it there.</li>
           <li>
-            A project open in two tabs is saved by the first tab that changes it. The other tab then says "This project was changed in
-            another tab. Reload to see it." and stores nothing more, so that neither overwrites the other. Its changes that were not
-            saved yet can be downloaded as a project file.
+            A project is edited in one tab at a time: the first tab that opens it. Another tab shows it read only, says "This project
+            is open for editing in another tab.", and follows every change the editing tab saves. Its "Edit Here" asks the editing
+            tab to store what it has and to turn read only in its turn, and then this tab edits. While a tab edits a project, the
+            start page of another tab cannot rename or delete it.
           </li>
           <li>Clearing the data of the browser deletes your projects. Download a copy of the ones you care about: File, Download Project, or File, Download All Projects on the start page.</li>
         </ul>
+        <figure class="drawing">
+          <img src="./docs-img/read-only.png" alt="The top of a project in a second tab. The run bar names the solver GA 1 and says Ready. No runs yet. Below it a blue note says: This project is open for editing in another tab. Under the note is the button Edit Here." />
+          <figcaption>The same project in a second tab, which follows the edits of the first.</figcaption>
+        </figure>
 
         <h3 id="editing">Undo, Removing, Renaming and Moving</h3>
         <ul>
@@ -125,7 +130,8 @@
             <strong>Undo and redo.</strong> Every edit of the problem and of a solver can be taken back with
             <kbd>Ctrl+Z</kbd> and made again with <kbd>Ctrl+Y</kbd> or <kbd>Ctrl+Shift+Z</kbd> (<kbd>Cmd</kbd> on a Mac), or with Edit,
             Undo and Redo, which name the step they undo. Inside a text field these keys undo your typing in that field, as in any form,
-            so click outside the field first. Up to 100 steps are kept while the project is open. Runs and experiments are never undone.
+            so click outside the field first. Up to 100 steps are kept while the project is open. A run or an experiment is never taken back by these keys: deleting
+            one has an "Undo" of its own, described below.
           </li>
           <li>
             <strong>Removing.</strong> Removing a table, a column, a variable or a constraint happens at once, and the message line of the
@@ -143,8 +149,12 @@
             or with the two arrow buttons of each row. The order of the variables is the order of the solver's codes, so a seeded run
             differs after a variable has moved.
           </li>
-          <li><strong>Deleting a solver or a project</strong> asks first, because it cannot be undone. "Delete this run" and "Delete This Experiment" act at once, and the message line of the run bar offers "Undo", which puts the run or the experiment back as it was.</li>
+          <li><strong>Deleting a solver or a project</strong> asks first, because it cannot be undone. "Delete this run" and "Delete This Experiment" act at once, and the message line of the run bar offers "Undo", which puts the run or the experiment back as it was. Until you leave the project or close the page, it also waits under "Recently Deleted" at the foot of the Runs page or the Experiments page, with "Restore".</li>
         </ul>
+        <figure class="drawing">
+          <img src="./docs-img/recently-deleted.png" alt="The foot of the page Runs of the knapsack project. The opened fold Recently Deleted (1) says that it holds the runs deleted since the project was opened in this tab, and that the list empties when you leave the project or close the page. Its one row is Run 2 · SA 1, with the button Restore." />
+          <figcaption>A deleted run under "Recently Deleted", until the project is left.</figcaption>
+        </figure>
 
         <h3 id="comfort">Themes, Keyboard and Long Pages</h3>
         <ul>
@@ -153,12 +163,45 @@
           <li>On a long page, a round button in the lower right corner goes back to the top.</li>
         </ul>
 
+        <h3 id="shortcuts">Keyboard Shortcuts</h3>
+        <figure class="drawing">
+          <img src="./docs-img/shortcuts.png" alt="The dialog Keyboard Shortcuts. These keys work on every page of the app, with Cmd on a Mac where a key says Ctrl: Ctrl+O Open Project File, Ctrl+S Download Project, Ctrl+Z Undo, Ctrl+Y and Ctrl+Shift+Z Redo, Ctrl+Enter Run Solver. In the menu bar: Left or Right moves between the menus, Up or Down between the items, Enter opens a menu or chooses an item, Esc closes the menu. A list says where they do not apply." />
+          <figcaption>Help, Keyboard Shortcuts.</figcaption>
+        </figure>
+        <div class="table-box">
+          <table class="table">
+            <thead><tr><th scope="col">Keys</th><th scope="col">Command</th></tr></thead>
+            <tbody>
+              <tr><th scope="row"><kbd>Ctrl+O</kbd></th><td>File, Open Project File</td></tr>
+              <tr><th scope="row"><kbd>Ctrl+S</kbd></th><td>File, Download Project</td></tr>
+              <tr><th scope="row"><kbd>Ctrl+Z</kbd></th><td>Edit, Undo</td></tr>
+              <tr><th scope="row"><kbd>Ctrl+Y</kbd> or <kbd>Ctrl+Shift+Z</kbd></th><td>Edit, Redo</td></tr>
+              <tr><th scope="row"><kbd>Ctrl+Enter</kbd></th><td>Project, Run Solver, on the page of a solver</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          On a Mac, use <kbd>Cmd</kbd> where a key says <kbd>Ctrl</kbd>. In the menu bar, the left and right arrow keys move between
+          the menus, the up and down arrow keys between the items, Enter opens a menu or chooses an item, and Escape closes it. The
+          shortcuts do not act while a dialog is open. In a text field or a code editor, <kbd>Ctrl+Z</kbd> and <kbd>Ctrl+Y</kbd> undo
+          and redo the typing there, and in a code editor <kbd>Ctrl+Enter</kbd> starts a new line.
+        </p>
+
+        <h3 id="failed">When a Page Fails</h3>
+        <p>
+          If an error stops the app while it draws a page, the page says "This page could not be shown" instead of going blank. The
+          fold "Text of the Error" holds the message, which helps to report the problem, and "All Projects" goes back to
+          the start page. The project stays as it was last saved, so open it again from there.
+        </p>
+
         <h3 id="learned">What You Learned</h3>
         <ul>
           <li>Every page has a header with the menu bar, a sidebar and a main area. In a project, the sidebar is the Project Explorer and the run bar stays at the top.</li>
           <li>Each part of the problem, each solver, each run and each experiment has a page of its own.</li>
           <li>Work is saved in this browser as you go. A downloaded file is the only copy outside it.</li>
           <li>Edits can be undone, removing warns when something else uses the item, and renaming can carry the new name along.</li>
+          <li>A project is edited in one tab at a time, and a deleted run or experiment can be restored until you leave the project.</li>
+          <li>Help, Keyboard Shortcuts lists the keys, and the menus work with the keyboard alone.</li>
         </ul>
         <p>Next, <a href="./docs/data-variables/">chapter 9</a> starts the definition of a problem with its data and its variables.</p>
 

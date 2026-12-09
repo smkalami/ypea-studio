@@ -44,6 +44,7 @@ export const GUIDE: GuideSection[] = [
       "a[i] is one element, a[-1] the last one, a[i:j] a slice, and a[positions] picks several at once.",
       "t[i] is a row of a table and t[i, j] one element.",
       "Comparisons give truth values, which count as 1 and 0: sum(a > 0) counts the positive elements.",
+      "Whole numbers are exact up to 2**53. A whole number that reaches 2**53 in size stops with an error, because Python would keep every digit and NumPy would wrap around.",
     ],
     code: "def parts(a, t):\n    first = a[0]\n    last = a[-1]\n    middle = a[1:3]\n    smallest_first = a[ops.argsort(a)]\n    return first + last + sum(middle) + smallest_first[0] + t[1, 2] + sum(t[0])\n",
     call: "parts(x, t)",

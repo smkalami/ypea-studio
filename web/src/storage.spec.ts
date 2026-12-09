@@ -9,8 +9,8 @@ import tsp from "../../examples/tsp.json" with { type: "json" };
 import { parseProject } from "../../engine/project.ts";
 import { runProject } from "../../engine/run.ts";
 import {
-  bundleProjects, ChangedElsewhere, copyProject, deleteProject, deleteRun, listProjects, loadAllRuns, loadResult, pinRun, projectsFromFile, projectWithResults, readProjectFile,
-  recoverable, restoreRun, RUNS_KEPT, saveProject, saveResult,
+  bundleProjects, ChangedElsewhere, copyProject, deleteProject, deleteRun, holdEditing, listProjects, loadAllRuns, loadProject, loadResult, OPEN_ELSEWHERE, pinRun, projectsFromFile, projectWithResults, readProjectFile,
+  recoverable, restoreRun, RUNS_KEPT, saveProject, saveResult, unlessEdited,
 } from "./storage.ts";
 
 const project = parseProject(benchmark);
@@ -99,7 +99,42 @@ test("a save over a record that another tab stored since is refused, and nothing
   await deleteProject(first.id);
   await assert.rejects(saveProject(project, first.id, [], theirs.updated), (error) => error instanceof ChangedElsewhere && error.deleted);
   assert.equal((await listProjects()).some((p) => p.id === first.id), false);
+  // a tab that shows the project read only reads it again from here (decision 73)
+  assert.equal((await loadProject(copy.id))!.project.name, "Theirs copy");
+  assert.equal(await loadProject(first.id), undefined);
   await deleteProject(copy.id);
+});
+
+test("one tab edits a project: a second one reads it, takes over when the first lets go, and the start page cannot rename it meanwhile (decision 73)", async () => {
+  assert.ok(navigator.locks, "Web Locks are in Node");
+  const seen: string[] = [];
+  const wait = () => new Promise((r) => setTimeout(r, 20));
+  const a = holdEditing("p", (on) => seen.push(`a ${on}`), 0);
+  await wait();
+  const b = holdEditing("p", (on) => seen.push(`b ${on}`), 0);
+  await wait();
+  assert.deepEqual(seen, ["a true", "b false"]);
+  // another project is free, and Rename or Delete of this one is refused while a tab edits it
+  assert.equal(await unlessEdited("q", async () => "done"), "done");
+  await assert.rejects(unlessEdited("p", async () => "done"), new RegExp(`^Error: ${OPEN_ELSEWHERE}`));
+  // Edit Here: b waits for the lock, a second press asks nothing more, and a lets go
+  b.takeOver();
+  b.takeOver();
+  await wait();
+  assert.deepEqual(seen, ["a true", "b false"]);
+  a.letGo();
+  await wait();
+  assert.deepEqual(seen, ["a true", "b false", "a false", "b true"]);
+  // a miss is tried again once: the lock of a page before its reload goes a moment later
+  const c = holdEditing("p", (on) => seen.push(`c ${on}`), 30);
+  b.stop();
+  await wait();
+  await wait();
+  assert.deepEqual(seen.slice(4), ["c true"]);
+  c.stop();
+  a.stop();
+  await wait();
+  assert.equal(await unlessEdited("p", async () => "free"), "free");
 });
 
 test("the state a tab kept when its page was hidden is taken up only over a record that tab read or wrote (M1)", () => {

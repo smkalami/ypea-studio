@@ -1,6 +1,7 @@
 // Checks the built app in the installed Chrome: once served at the root of a site, and once
 // under a subpath, as a preview build on GitHub Pages is. Run with `npm run check:browser`,
-// which builds first. No browser is downloaded.
+// which builds first. No browser is downloaded. BROWSER=firefox or BROWSER=webkit runs the same
+// check in Playwright's build of that browser (`npx playwright-core install firefox webkit`).
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -9,10 +10,17 @@ import { readdir, readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, firefox } from "playwright-core";
+import { chromium, firefox, webkit } from "playwright-core";
 
-// BROWSER=edge or BROWSER=firefox uses that browser instead (Firefox is the build that `npx playwright-core install firefox` downloads).
-const open = () => (process.env.BROWSER === "firefox" ? firefox.launch() : chromium.launch({ channel: process.env.BROWSER === "edge" ? "msedge" : "chrome" }));
+// BROWSER=edge, firefox or webkit uses that browser instead.
+const BROWSER_NAME = { edge: "Edge", firefox: "Firefox", webkit: "WebKit" }[process.env.BROWSER] ?? "Chrome";
+// Tab skips links in WebKit, as in Safari unless "Press Tab to highlight each item" is set, and Playwright's WebKit
+// offers no such setting (Alt+Tab does not reach them either). There a link's stop is focused by script and its halo checked.
+// An error of the page's console. Playwright's Firefox logs errors of its own driver (chrome://juggler/...), such as an
+// aborted load of a worker in a tab that closes, which are not the app's.
+const appError = (message) => message.type() === "error" && !message.text().includes("chrome://juggler/");
+const TAB_SKIPS_LINKS = process.env.BROWSER === "webkit";
+const open = () => (process.env.BROWSER === "firefox" ? firefox.launch() : process.env.BROWSER === "webkit" ? webkit.launch() : chromium.launch({ channel: process.env.BROWSER === "edge" ? "msedge" : "chrome" }));
 import { summarize } from "../../engine/compare.ts";
 import { METHODS } from "../../engine/methods/index.ts";
 import { parseProject } from "../../engine/project.ts";
@@ -82,7 +90,7 @@ async function check(browser, prefix) {
   let runWorkers = 0, helpWorkers = 0;
   page.on("worker", (worker) => (/\/worker-[^/]*\.js$/.test(worker.url()) ? runWorkers++ : /\/helper-[^/]*\.js$/.test(worker.url()) ? helpWorkers++ : problems.push(`unknown worker: ${worker.url()}`)));
   page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
-  page.on("console", (message) => message.type() === "error" && problems.push(`console error: ${message.text()}`));
+  page.on("console", (message) => appError(message) && problems.push(`console error: ${message.text()}`));
   page.on("requestfailed", (request) => problems.push(`request failed (${request.failure()?.errorText}, on ${page.url()}): ${request.url()}`));
   page.on("response", (response) => response.status() >= 400 && problems.push(`status ${response.status()}: ${response.url()}`));
   page.on("request", (request) => {
@@ -131,7 +139,13 @@ async function check(browser, prefix) {
   /** The solver setups in the sidebar, with "Add a solver" as the last entry. */
   const solverList = page.locator(".sidebar .tree > li").nth(8).locator(":scope > ul").first();
   /** The text of a code field: of the editor when its script has loaded, and of the plain field before. */
-  const code = (box) => box.evaluate((element) => ("value" in element ? element.value : [...element.querySelectorAll(".cm-line")].map((line) => line.textContent).join("\n")));
+  // read after the next frame, so that a text the app has just put in has reached the editor (it failed now and then in a busy Firefox and WebKit)
+  const code = (box) => box.evaluate((element) => new Promise((done) => requestAnimationFrame(() => setTimeout(() => done("value" in element ? element.value : [...element.querySelectorAll(".cm-line")].map((line) => line.textContent).join("\n"))))));
+  /** The text of a code field once it says `text`, or after 5 seconds what it says then: a preset writes the project, and the editor follows. */
+  const codeBecomes = async (box, text) => {
+    for (let n = 0; n < 50; n++) if ((await code(box)) === text) return text; else await page.waitForTimeout(100);
+    return code(box);
+  };
   /**
    * Replaces the text of a code field with the keys: everything selected, deleted, and the new text put in at once.
    * (Playwright's own fill selects the lines of the editor from outside and then leaves an empty last line.)
@@ -141,6 +155,47 @@ async function check(browser, prefix) {
     await page.keyboard.press("Control+a");
     await page.keyboard.press("Delete");
     if (text) await page.keyboard.insertText(text);
+  };
+  /**
+   * Pastes text into what has the focus with Ctrl+V, as a user does. (A paste event made by a script carries no data
+   * in Firefox, and Firefox fires no paste on an element that cannot be edited, which the app has to handle.)
+   * The text is copied with Ctrl+C from a field made for it, because navigator.clipboard.writeText does not reach
+   * what Ctrl+V reads in Playwright's WebKit on Windows. This uses the clipboard of the computer.
+   */
+  const paste = async (text) => {
+    await page.evaluate(() => (window.__paste = [document.activeElement]));
+    // The copy is tried until a paste into a second field made for it gives the text back: in WebKit a copy is now and then
+    // not on the clipboard yet (28 of 30 in a probe), and a paste into the app must not be repeated.
+    for (let tries = 0; ; tries++) {
+      await page.evaluate((text) => {
+        const box = document.createElement("textarea");
+        box.value = text;
+        document.body.append(box);
+        box.focus();
+        box.select();
+      }, text);
+      await page.keyboard.press("Control+c");
+      await page.evaluate(() => {
+        document.body.lastElementChild.remove();
+        const check = document.createElement("textarea");
+        document.body.append(check);
+        check.focus();
+      });
+      await page.keyboard.press("Control+v");
+      const back = await page.evaluate(() => {
+        const check = document.body.lastElementChild, value = check.value;
+        check.remove();
+        return value;
+      });
+      if (back.replace(/\r\n/g, "\n") === text) break;
+      assert.ok(tries < 5, `the clipboard did not take the text to paste: "${back}"`);
+    }
+    assert.ok(await page.evaluate(() => {
+      const [back] = window.__paste;
+      back.focus();
+      return back.isConnected && document.activeElement === back;
+    }), "the paste goes to the element that had the focus");
+    await page.keyboard.press("Control+v");
   };  /**
    * What the browser has stored for the project of this name: its definition with the setup of its first experiment,
    * and the definition that the stored result of that experiment ran. The two differ when something wrote to the
@@ -408,7 +463,7 @@ async function check(browser, prefix) {
     const [a, b] = [await own.newPage(), await own.newPage()];
     for (const [p, label] of [[a, "tab A"], [b, "tab B"]]) {
       p.on("pageerror", (error) => problems.push(`${label} page error: ${error.message}`));
-      p.on("console", (message) => message.type() === "error" && problems.push(`${label} console error: ${message.text()}`));
+      p.on("console", (message) => appError(message) && problems.push(`${label} console error: ${message.text()}`));
     }
     const named = (p, name) => p.getByRole("heading", { name, exact: true });
     const savedIn = (p) => p.locator(".saving").filter({ hasText: "Saved in this browser" }).waitFor();
@@ -419,26 +474,42 @@ async function check(browser, prefix) {
     await savedIn(a);
     await b.goto(a.url());
     await named(b, "Untitled project").waitFor();
-    // A renames: B says so at once, and keeps its own later edit unsaved, offered as a file
+    // Only the first tab edits (decision 73): B shows the project read only, with Edit Here, no Run and disabled fields
+    const notice = b.locator(".read-only");
+    await notice.getByText("This project is open for editing in another tab.").waitFor();
+    await b.locator(".saving").filter({ hasText: "Read only in this tab" }).waitFor();
+    assert.equal(await nameOf(b).isDisabled(), true);
+    await b.locator(".sidebar [role=treeitem][data-key^='experiment.']").first().click();
+    assert.equal(await b.getByRole("button", { name: "Run", exact: true }).count(), 0);
+    await b.locator(".sidebar [role=treeitem][data-key='overview']").click();
+    // A renames: B follows at once
     await nameOf(a).fill("Renamed in tab A");
     await savedIn(a);
-    const notice = b.locator(".changed-elsewhere");
-    await notice.getByText("This project was changed in another tab. Reload to see it.").waitFor();
-    await b.locator(".panel").getByLabel(/^\s*Description/).fill("Typed in tab B");
-    await b.locator(".saving").filter({ hasText: "Not saved" }).waitFor();
-    const [mine] = await Promise.all([b.waitForEvent("download"), notice.getByRole("button", { name: "Download Your Version", exact: true }).click()]);
-    assert.equal(JSON.parse(await readFile(await mine.path(), "utf8")).description, "Typed in tab B");
-    await notice.getByRole("button", { name: "Reload", exact: true }).click();
     await named(b, "Renamed in tab A").waitFor();
-    assert.equal(await b.locator(".panel").getByLabel(/^\s*Description/).inputValue(), "", "nothing of B was stored over A");
-    await a.reload();
-    await named(a, "Renamed in tab A").waitFor();
-    // the start page of the other tab follows a rename at once
+    // Edit Here: A stores its last edit and turns read only with the same notice, and B edits
+    await a.locator(".panel").getByLabel(/^\s*Description/).fill("Typed in tab A");
+    await notice.getByRole("button", { name: "Edit Here", exact: true }).click();
+    await notice.waitFor({ state: "detached" });
+    await a.locator(".read-only").getByText("This project is open for editing in another tab.").waitFor();
+    assert.equal(await b.locator(".panel").getByLabel(/^\s*Description/).inputValue(), "Typed in tab A", "A stored its edit before it let go");
+    await nameOf(b).fill("Renamed in tab B");
+    await savedIn(b);
+    await named(a, "Renamed in tab B").waitFor();
+    assert.equal(await nameOf(a).isDisabled(), true);
+    // B leaves, and A takes the editing back
     await b.goto(site.url);
-    await b.getByRole("link", { name: "Open Renamed in tab A", exact: true }).waitFor();
+    await a.locator(".read-only").getByRole("button", { name: "Edit Here", exact: true }).click();
+    await a.locator(".read-only").waitFor({ state: "detached" });
+    // the start page of the other tab follows a rename at once, and cannot rename or delete the project that A edits
+    await b.getByRole("link", { name: "Open Renamed in tab B", exact: true }).waitFor();
     await nameOf(a).fill("Renamed again");
     await b.getByRole("link", { name: "Open Renamed again", exact: true }).waitFor();
-    say('two tabs: the second said "This project was changed in another tab. Reload to see it." at once, stored nothing over the first, offered its own edit as a file, and its start page followed a rename');
+    await b.getByRole("button", { name: "Rename Renamed again", exact: true }).click();
+    await b.getByRole("dialog").getByLabel(/Project name/).fill("Renamed on the list");
+    await b.getByRole("dialog").getByRole("button", { name: "Rename", exact: true }).click();
+    await b.getByRole("alert").filter({ hasText: "This project is open for editing in another tab. Close it there, then try again." }).waitFor();
+    await b.getByRole("link", { name: "Open Renamed again", exact: true }).waitFor();
+    say('two tabs: the second showed the project read only and followed the first, Edit Here moved the editing after the first stored its last edit, and a start page followed a rename and refused to rename the project another tab edits');
     // an edit and a reload at once keep the edit
     for (let k = 0; k < 5; k++) {
       await nameOf(a).fill(`Reloaded ${k}`);
@@ -466,7 +537,8 @@ async function check(browser, prefix) {
     const fold = a.locator("details", { hasText: "Text of the Error" });
     assert.equal(await fold.evaluate((details) => details.open), false);
     await fold.locator("summary").click();
-    await fold.getByText("Invalid time value").waitFor();
+    // the browser's own words for the bad date: Chrome's "Invalid time value", Firefox's "invalid date", WebKit's "Invalid Date"
+    await fold.getByText(/Invalid time value|invalid date/i).waitFor();
     await damage(false);
     await a.getByRole("button", { name: "All Projects", exact: true }).click();
     await named(a, "Your Projects").waitFor();
@@ -475,6 +547,36 @@ async function check(browser, prefix) {
     problems.splice(quiet);
     say('a start page that failed while it was drawn said "This page could not be shown" with the error in a closed fold, and All Projects brought the list back');
     await own.close();
+
+    // A browser without Web Locks: both tabs edit, and the refused save of 0.2.0 is the safety net (H1). In a context of its own.
+    const bare = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+    await bare.addInitScript(() => Object.defineProperty(Navigator.prototype, "locks", { get: () => undefined }));
+    const [c, d] = [await bare.newPage(), await bare.newPage()];
+    for (const [p, label] of [[c, "tab C"], [d, "tab D"]]) {
+      p.on("pageerror", (error) => problems.push(`${label} page error: ${error.message}`));
+      p.on("console", (message) => appError(message) && problems.push(`${label} console error: ${message.text()}`));
+    }
+    await c.goto(site.url);
+    await c.getByRole("button", { name: "New Blank Project", exact: true }).click();
+    await named(c, "Untitled project").waitFor();
+    await savedIn(c);
+    await d.goto(c.url());
+    await named(d, "Untitled project").waitFor();
+    assert.equal(await d.locator(".read-only").count(), 0, "without Web Locks every tab edits");
+    // C renames: D says so at once, and keeps its own later edit unsaved, offered as a file
+    await nameOf(c).fill("Renamed in tab C");
+    await savedIn(c);
+    const refused = d.locator(".changed-elsewhere");
+    await refused.getByText("This project was changed in another tab. Reload to see it.").waitFor();
+    await d.locator(".panel").getByLabel(/^\s*Description/).fill("Typed in tab D");
+    await d.locator(".saving").filter({ hasText: "Not saved" }).waitFor();
+    const [mine] = await Promise.all([d.waitForEvent("download"), refused.getByRole("button", { name: "Download Your Version", exact: true }).click()]);
+    assert.equal(JSON.parse(await readFile(await mine.path(), "utf8")).description, "Typed in tab D");
+    await refused.getByRole("button", { name: "Reload", exact: true }).click();
+    await named(d, "Renamed in tab C").waitFor();
+    assert.equal(await d.locator(".panel").getByLabel(/^\s*Description/).inputValue(), "", "nothing of D was stored over C");
+    say('without Web Locks: both tabs edited, the second said "This project was changed in another tab. Reload to see it." at once, stored nothing over the first, and offered its own edit as a file');
+    await bare.close();
   };
 
   // 1. The description and the Python link are in the HTML itself, before any script runs.
@@ -524,8 +626,11 @@ async function check(browser, prefix) {
     const element = document.activeElement, style = getComputedStyle(element.closest(".card, .segmented label") ?? element);
     return [(element.getAttribute("aria-label") ?? element.textContent).trim(), getComputedStyle(element).outlineStyle, style.boxShadow !== "none"];
   });
+  /** Focuses the link of this name by script, where Tab skips links. */
+  const focusLink = (name) => page.evaluate((name) => [...document.querySelectorAll("a[href]")].find((a) => (a.getAttribute("aria-label") ?? a.textContent).trim() === name)?.focus(), name);
   for (const expected of ["Skip to the content", "YPEA Studio", "File", `smkalami/ypea-studio v${APP_VERSION} on GitHub`, ""]) {
-    await page.keyboard.press("Tab");
+    if (TAB_SKIPS_LINKS && expected !== "File" && expected !== "") await focusLink(expected);
+    else await page.keyboard.press("Tab");
     // the halo is a shadow around the focused element, with no outline
     assert.deepEqual(await focused(), [expected, "none", true]);
   }
@@ -546,6 +651,17 @@ async function check(browser, prefix) {
     stops.push(text);
   }
   assert.equal(stops.at(-1), "Calibration line fit", `Tab reaches the first example: ${stops.join(", ")}`);
+  if (TAB_SKIPS_LINKS) {
+    // the links that Tab skipped show the same halo when they have the focus
+    const links = await page.locator(".sidebar a[href]").count();
+    assert.ok(links > 0);
+    for (let n = 0; n < links; n++) {
+      await page.locator(".sidebar a[href]").nth(n).focus();
+      const [text, outline, halo] = await focused();
+      assert.deepEqual([outline, halo], ["none", true], `the focus on the link "${text}" shows a halo`);
+    }
+    await page.getByRole("button", { name: "Calibration line fit", exact: true }).focus();
+  }
   // the halo fades in, so its full size is waited for: a glow of 2px around an edge of 1px
   await page.waitForFunction(() => getComputedStyle(document.activeElement.closest(".card")).boxShadow.includes("0px 0px 0px 3px"));
   say(`keyboard focus shows a halo on the header, its menu bar, on the entries of the sidebar and on a button (${stops.length} stops after the theme: ${stops.join(", ")})`);
@@ -681,6 +797,11 @@ async function check(browser, prefix) {
   assert.match(await trying.locator(".solution-text").innerText(), /^offset = -?[\d.e-]+; gain = [\d.e-]+$/);
   // the random candidate is kept for the next expression until Draw Another
   await trying.getByRole("button", { name: "Draw Another", exact: true }).waitFor();
+  // completions are looked up a moment after typing: a list that arrives after the focus has left is closed, not left over the page
+  await write(tryField, "offset + gain * volt");
+  await page.evaluate(() => document.activeElement.blur());
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator(".cm-tooltip-autocomplete").count(), 0, "no list of completions stays open after the focus left the editor");
   await write(tryField, "voltage[20]");
   await evaluate.click();
   await trying.locator(".problems li", { hasText: /Problem on line 1: A position is out of range\./ }).waitFor();
@@ -917,11 +1038,7 @@ async function check(browser, prefix) {
   assert.equal(await cell(2, 0).innerText(), "1.23");
   // a block copied from a spreadsheet fills cells from the selected one and grows the table
   await page.keyboard.press("Control+End");
-  await page.evaluate(() => {
-    const data = new DataTransfer();
-    data.setData("text", "1\t2\t3\n4\t5\t6\n");
-    document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
-  });
+  await paste("1\t2\t3\n4\t5\t6\n");
   await status.filter({ hasText: "6 values were pasted into calibration from row 11, pressure. The table grew to 13 rows and 4 columns" }).waitFor();
   assert.match(await grid.locator("caption").innerText(), /^13 rows and 4 columns\./);
   assert.equal(await field("Name of column 3").inputValue(), "column_1");
@@ -931,6 +1048,19 @@ async function check(browser, prefix) {
   for (let k = 0; k < 3; k++) await page.keyboard.press("Control+z");
   assert.match(await grid.locator("caption").innerText(), /^12 rows and 2 columns\./);
   assert.equal(await cell(1, 0).innerText(), "0.86");
+  // Ctrl+C copies the selected cell and Ctrl+V puts it into another, with the keys (Firefox fires neither on the grid itself)
+  const gridFocused = () => page.waitForFunction(() => document.activeElement?.getAttribute("role") === "grid");
+  await cell(1, 0).click();
+  await gridFocused();
+  await page.keyboard.press("Control+c");
+  await gridFocused();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Control+v");
+  await status.filter({ hasText: "One value was pasted into calibration from row 1, pressure." }).waitFor();
+  assert.equal(await cell(1, 1).innerText(), "0.86");
+  await gridFocused();
+  await page.keyboard.press("Control+z");
+  assert.equal(await cell(1, 1).innerText(), "22.92");
   say("data grid: a typed cell, a refused cell, a pasted block that grows the table and an added row, each undone by one Undo");
   await field("Unit of column 0").fill("V");
   await field("Unit of column 1").fill("kPa");
@@ -1081,7 +1211,7 @@ async function check(browser, prefix) {
   await choose(field("Preset"), "selected-total");
   await choose(field("Value of each item (data column)"), "value");
   await button("Write the expression").click();
-  assert.equal(await code(field("Expression")), "sum(value * take)");
+  assert.equal(await codeBecomes(field("Expression"), "sum(value * take)"), "sum(value * take)");
   await side("Constraints").click();
   await unfold("Add a constraint from a preset");
   assert.deepEqual(await choices(field("Preset")), ["Capacity limit", "Largest load of a group at most a limit"]);
@@ -1300,6 +1430,19 @@ async function check(browser, prefix) {
   assert.match(await ownRuns.nth(1).innerText(), /pinned/);
   await ownRuns.nth(1).locator("th > .btn").click();
   await button("Unpin").waitFor();
+  // deleted again, it waits under Recently Deleted of the Runs page until the project is left, and Restore puts it back (decision 73)
+  await button("Delete this run").click();
+  await status.filter({ hasText: new RegExp(`^Run ${olderRun} · GA run was deleted\\.$`) }).waitFor();
+  await side("Runs").click();
+  const bin = page.locator(".recently-deleted");
+  await bin.locator("summary").filter({ hasText: "Recently Deleted (1)" }).click();
+  await bin.getByRole("button", { name: `Restore Run ${olderRun} · GA run`, exact: true }).click();
+  await status.filter({ hasText: `Run ${olderRun} · GA run is back.` }).waitFor();
+  await bin.waitFor({ state: "detached" });
+  await side(`Run ${olderRun} ·`).locator(".pinned").waitFor();
+  await side(`Run ${olderRun} ·`).click();
+  assert.equal(await result.innerText(), pinnedResult, "Restore puts back the same run as Undo");
+  await button("Unpin").waitFor();
 
   // The population explorer: the members of the picked run, one at a time, by button and by keyboard
   const population = page.locator(".population");
@@ -1358,11 +1501,7 @@ async function check(browser, prefix) {
   assert.deepEqual([await lowest(2).inputValue(), await highest(2).inputValue()], ["0", "1"]);
   // two values pasted into three rows: the rows that were filled and the one that was not are named
   await lowest(0).focus();
-  await page.evaluate(() => {
-    const data = new DataTransfer();
-    data.setData("text", "0.1\n0.2");
-    document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
-  });
+  await paste("0.1\n0.2");
   await page.getByText("Pasted 2 values into x[0] to x[1]. x[2] was not changed.").waitFor();
   assert.deepEqual([await lowest(0).inputValue(), await lowest(1).inputValue(), await lowest(2).inputValue()], ["0.1", "0.2", "0"]);
   // a pair the wrong way round is named by its place
@@ -1493,7 +1632,16 @@ async function check(browser, prefix) {
   await status.filter({ hasText: "Experiment 1 is back." }).waitFor();
   await side("Experiment 1").click();
   await heading("Experiment 1").waitFor();
-  say("menu bar: Ctrl+Z undid one step, Ctrl+Enter ran the solver of its page, and Project, Run Comparison ran a comparison and opened it, which was deleted and put back with Undo");  // Vehicle routing, built from a blank project: ordered groups, and the two presets that write helper functions.
+  // and once more from Recently Deleted of the Experiments page (decision 73)
+  await button("Delete This Experiment").click();
+  await status.filter({ hasText: "Experiment 1 was deleted." }).waitFor();
+  await side("Experiments").click();
+  await page.locator(".recently-deleted summary").filter({ hasText: "Recently Deleted (1)" }).click();
+  await page.locator(".recently-deleted").getByRole("button", { name: "Restore Experiment 1", exact: true }).click();
+  await status.filter({ hasText: "Experiment 1 is back." }).waitFor();
+  await side("Experiment 1").click();
+  await heading("Experiment 1").waitFor();
+  say("menu bar: Ctrl+Z undid one step, Ctrl+Enter ran the solver of its page, and Project, Run Comparison ran a comparison and opened it, which was deleted and put back with Undo, and then with Restore from Recently Deleted");  // Vehicle routing, built from a blank project: ordered groups, and the two presets that write helper functions.
   await toList();
   await blank("My routes");
   await side("Data").click();
@@ -1530,7 +1678,7 @@ async function check(browser, prefix) {
   assert.equal(await code(field("Expression")), "");
   await field("Row of the depot").fill("0");
   await button("Write the expression").click();
-  assert.equal(await code(field("Expression")), "total_length(routes)");
+  assert.equal(await codeBecomes(field("Expression"), "total_length(routes)"), "total_length(routes)");
   await page.getByText("Added to Functions: route_length, total_length.", { exact: true }).waitFor();
   await page.locator(".ok").filter({ hasText: "Checked: this gives one number." }).waitFor();
   await shot("11-routes-preset");
@@ -2573,7 +2721,7 @@ async function check(browser, prefix) {
 
   // 11. A hard reload (no cache): the projects come first, and every result is still there.
   await toList();
-  if (process.env.BROWSER === "firefox") {
+  if (process.env.BROWSER === "firefox" || process.env.BROWSER === "webkit") {
     await page.reload(); // only Chromium can be told to skip its cache, so this is a plain reload
   } else {
     const cdp = await context.newCDPSession(page);
@@ -2807,7 +2955,10 @@ async function check(browser, prefix) {
   // all of it is selected and replaced, as with Ctrl+A and a paste
   await expression.click();
   await page.keyboard.press("Control+a");
-  await page.keyboard.insertText("twice(x) + ops.sqrt(x)");
+  // the first letter is a key that replaces the two lines. (Playwright's insertText is an input method's text in Firefox,
+  // which arrives at once over the selection and left the field empty, a path a typing user does not take.)
+  await page.keyboard.type("t");
+  await page.keyboard.insertText("wice(x) + ops.sqrt(x)");
   assert.equal(await code(expression), "twice(x) + ops.sqrt(x)");
   await page.locator(".ok").filter({ hasText: "Checked: this gives one number." }).waitFor();
   assert.equal(await page.locator(".cm-problem-line").count(), 0);
@@ -2906,14 +3057,14 @@ for (let attempt = 1; !browser; attempt++) {
     browser = await open();
   } catch (error) {
     if (attempt === 2) {
-      console.error(`Chrome could not be started:\n${error.message}`);
+      console.error(`${BROWSER_NAME} could not be started:\n${error.message}`);
       process.exit(1);
     }
-    console.log("Chrome did not start. Trying once more.");
+    console.log(`${BROWSER_NAME} did not start. Trying once more.`);
   }
 }
 try {
-  console.log(`Chrome ${browser.version()}`);
+  console.log(`${BROWSER_NAME} ${browser.version()}`);
   await check(browser, "/");
   await check(browser, "/preview/studio/");
   console.log("\nBrowser check passed.");

@@ -2929,6 +2929,158 @@
    "python": "6917541122275278848"
   },
   {
+   "name": "whole running sums just below 2^53",
+   "env": "basic",
+   "expression": "ops.cumsum(n * 2 ** 50)",
+   "value": [
+    3377699720527872.0,
+    3377699720527872.0,
+    5629499534213120.0,
+    6755399441055744.0
+   ]
+  },
+  {
+   "name": "whole running sum past 2^53",
+   "env": "basic",
+   "expression": "ops.cumsum(n * 2 ** 51)",
+   "refused": true,
+   "python": "[ 6755399441055744  6755399441055744 11258999068426240 13510798882111488]"
+  },
+  {
+   "name": "whole dot products just below 2^53",
+   "env": "basic",
+   "expression": "ops.dot(n * 2 ** 48, n) - ops.dot(m * 2 ** 46, n)",
+   "value": [
+    1970324836974592.0,
+    2040693581152256.0,
+    2322168557862912.0,
+    1759218604441600.0
+   ]
+  },
+  {
+   "name": "whole dot product past 2^53",
+   "env": "basic",
+   "expression": "ops.dot(n * 2 ** 51, n)",
+   "refused": true,
+   "python": "31525197391593472"
+  },
+  {
+   "name": "whole dot product whose sizes reach 2^53",
+   "env": "basic",
+   "expression": "ops.dot(n * 2 ** 51, n - 2)",
+   "refused": true,
+   "python": "4503599627370496"
+  },
+  {
+   "name": "whole dot product of a table past 2^53",
+   "env": "basic",
+   "expression": "ops.dot(m * 2 ** 50, n)",
+   "refused": true,
+   "python": "[31525197391593472 30399297484750848 25895697857380352 34902897112121344]"
+  },
+  {
+   "name": "whole sums along an axis just below 2^53",
+   "env": "basic",
+   "expression": "ops.sum(m * 2 ** 48, axis=0) - ops.sum(m * 2 ** 48, axis=1) + sum(m * 2 ** 48)",
+   "value": [
+    7318349394477056.0,
+    2533274790395904.0,
+    7036874417766400.0,
+    2533274790395904.0
+   ]
+  },
+  {
+   "name": "whole sum down the columns past 2^53",
+   "env": "basic",
+   "expression": "ops.sum(m * 2 ** 51, axis=0)",
+   "refused": true,
+   "python": "[45035996273704960 38280596832649216 38280596832649216 33776997205278720]"
+  },
+  {
+   "name": "whole sum along the rows past 2^53",
+   "env": "basic",
+   "expression": "ops.sum(m * 2 ** 50, axis=1)",
+   "refused": true,
+   "python": "[15762598695796736 28147497671065600 10133099161583616 23643898043695104]"
+  },
+  {
+   "name": "built-in sum of a whole table past 2^53",
+   "env": "basic",
+   "expression": "sum(m * 2 ** 51)",
+   "refused": true,
+   "python": "[45035996273704960 38280596832649216 38280596832649216 33776997205278720]"
+  },
+  {
+   "name": "whole products along an axis just below 2^53",
+   "env": "basic",
+   "expression": "ops.prod(m * 2 ** 10, axis=1) - ops.prod(m * 2 ** 10, axis=0)",
+   "value": [
+    -492581209243648.0,
+    1187472557998080.0,
+    -230897441832960.0,
+    576144092954624.0
+   ]
+  },
+  {
+   "name": "whole product down the columns past 2^53",
+   "env": "basic",
+   "expression": "ops.prod(m * 2 ** 30, axis=0)",
+   "refused": true,
+   "python": "[0 0 0 0]"
+  },
+  {
+   "name": "whole product beyond float64",
+   "env": "basic",
+   "expression": "ops.prod(ops.arange(300) + 2 ** 40)",
+   "refused": true,
+   "python": "0"
+  },
+  {
+   "name": "whole product beyond float64 times zero",
+   "env": "basic",
+   "expression": "ops.prod((ops.arange(300) + 2 ** 40) * (ops.arange(300) < 299))",
+   "refused": true,
+   "python": "0"
+  },
+  {
+   "name": "decimal running sums past 2^53",
+   "env": "basic",
+   "expression": "ops.cumsum(x * 2.0 ** 60)",
+   "value": [
+    1.7293822569102705e+18,
+    -5.764607523034235e+17,
+    3.170534137668829e+18,
+    3.7469948899722527e+18
+   ]
+  },
+  {
+   "name": "decimal dot products past 2^53",
+   "env": "basic",
+   "expression": "ops.dot(t * 2.0 ** 60, x) + ops.dot(x * 2.0 ** 60, y) + ops.dot(n * 2 ** 51, x)",
+   "value": [
+    5.790503220891615e+18,
+    2.1066713156932338e+19,
+    4.92581209243648e+18
+   ]
+  },
+  {
+   "name": "decimal sums and products along an axis past 2^53",
+   "env": "basic",
+   "expression": "ops.sum(t * 2.0 ** 60, axis=0) + sum(t * 2.0 ** 60) + ops.prod(t * 2.0 ** 20, axis=0)",
+   "value": [
+    5.764607523034235e+18,
+    2.651719460595748e+19,
+    7.60928193040519e+19,
+    4.023696051077896e+20
+   ]
+  },
+  {
+   "name": "number that may be whole past 2^53",
+   "env": "basic",
+   "expression": "max(s, 0) * 4503599627370496 * 4",
+   "value": 4.503599627370496e+16
+  },
+  {
    "name": "written whole numbers whose product reaches 2^53",
    "env": "basic",
    "expression": "67108864 * 134217728",

@@ -18,13 +18,18 @@
           <img src="./docs-img/add-variable.png" alt="The dialog What are you deciding? with eleven cards in three groups. Numbers: Real, Integer and Binary. Orders, selections and groups: Permutation, Selection, Binary Selection, Partition and Binary Partition. Amounts with a fixed total: Fixed Sum, Fixed Row Sum and Fixed Column Sum. Each card has the name of the type in ypea, a plain description such as A number in a range, and an everyday example." />
           <figcaption>"Add Variable" asks what you are deciding. Each card gives the name of the type in the <code>ypea</code> package, a plain description and an everyday example.</figcaption>
         </figure>
+        <p>
+          The screen calls each type by the name of its class in ypea, written as words: Binary Selection is
+          <code>BinarySelection</code>. Fixed Row Sum and Fixed Column Sum are both <code>FixedSum</code>, with its totals along
+          axis 1 and axis 0. The tables below give each type in words too.
+        </p>
 
         <h3 id="why">Why the Type Matters</h3>
         <p>
           Think of a route through 30 cities. You could describe it with 30 whole numbers from 0 to 29, one for each stop. But then most
           candidates are nonsense: a city appears twice and another is missing. You would need constraints to forbid them, and the
-          solver would spend most of its effort on candidates that are not routes. With the type "An order of items", every candidate
-          is a valid route. The search space shrinks from 30<sup>30</sup>, about 2 × 10<sup>44</sup>, to 30!, about 2.65 × 10<sup>32</sup>,
+          solver would spend most of its effort on candidates that are not routes. With the type Permutation, "an order of items", every
+          candidate is a valid route. The search space shrinks from 30<sup>30</sup>, about 2 × 10<sup>44</sup>, to 30!, about 2.65 × 10<sup>32</sup>,
           and nothing in it is wasted.
         </p>
         <p>
@@ -36,11 +41,11 @@
         <p>Three types hold plain numbers. Each can be one number, a list, a table, or up to eight axes, which the form calls the "Shape" (<a href="./docs/data-variables/#axes">chapter 9</a>).</p>
         <div class="table-box">
           <table class="table">
-            <thead><tr><th>On screen</th><th>In ypea</th><th>A value is</th><th>Example</th></tr></thead>
+            <thead><tr><th>Type</th><th>In words</th><th>A value is</th><th>Example</th></tr></thead>
             <tbody>
-              <tr><th>A number in a range</th><td><code>Real</code></td><td>A decimal number between a lowest and a highest value</td><td>The offset and the gain of a fitted line</td></tr>
-              <tr><th>A whole number</th><td><code>Integer</code></td><td>A whole number between a lowest and a highest value, both included</td><td>How many units to order</td></tr>
-              <tr><th>Yes or no for each item</th><td><code>Binary</code></td><td>0 or 1</td><td>Whether each item goes into the bag</td></tr>
+              <tr><th>Real</th><td>A number in a range</td><td>A decimal number between a lowest and a highest value</td><td>The offset and the gain of a fitted line</td></tr>
+              <tr><th>Integer</th><td>A whole number</td><td>A whole number between a lowest and a highest value, both included</td><td>How many units to order</td></tr>
+              <tr><th>Binary</th><td>Yes or no for each item</td><td>0 or 1</td><td>Whether each item goes into the bag</td></tr>
             </tbody>
           </table>
         </div>
@@ -58,11 +63,11 @@
         <p>These types arrange or pick items. The items are known by their positions, 0 to <math><mrow><mi>n</mi><mo>−</mo><mn>1</mn></mrow></math>.</p>
         <div class="table-box">
           <table class="table">
-            <thead><tr><th>On screen</th><th>In ypea</th><th>A value is</th><th>Example</th></tr></thead>
+            <thead><tr><th>Type</th><th>In words</th><th>A value is</th><th>Example</th></tr></thead>
             <tbody>
-              <tr><th>An order of items</th><td><code>Permutation</code></td><td>Every position from 0 to n − 1, each exactly once</td><td>The order in which cities are visited</td></tr>
-              <tr><th>Which items to pick, as a list</th><td><code>Selection</code></td><td>k different positions out of n, in an order</td><td>The 2 sites to open, out of 8</td></tr>
-              <tr><th>Which items to pick, as yes or no</th><td><code>BinarySelection</code></td><td>A list of n zeros and ones with exactly k ones</td><td>Exactly 3 of 8 projects</td></tr>
+              <tr><th>Permutation</th><td>An order of items</td><td>Every position from 0 to n − 1, each exactly once</td><td>The order in which cities are visited</td></tr>
+              <tr><th>Selection</th><td>Which items to pick, as a list</td><td>k different positions out of n, in an order</td><td>The 2 sites to open, out of 8</td></tr>
+              <tr><th>Binary Selection</th><td>Which items to pick, as yes or no</td><td>A list of n zeros and ones with exactly k ones</td><td>Exactly 3 of 8 projects</td></tr>
             </tbody>
           </table>
         </div>
@@ -75,17 +80,17 @@
         </p>
         <figure class="drawing">
           <img src="./docs-img/route.png" alt="A map of 30 numbered points joined by one closed blue line, the round trip. A square marks the point where the trip starts. A scale bar shows 20 km." />
-          <figcaption>A value of "An order of items" drawn as a round trip, in the example "Traveling salesman". <a href="./#/example/tsp">Open this example in Studio</a>.</figcaption>
+          <figcaption>A value of a Permutation drawn as a round trip, in the example "Traveling salesman". <a href="./#/example/tsp">Open this example in Studio</a>.</figcaption>
         </figure>
 
         <h3 id="groups">Groups</h3>
         <p>Two types divide n items among k groups. Every item is in exactly one group, and a group may be empty.</p>
         <div class="table-box">
           <table class="table">
-            <thead><tr><th>On screen</th><th>In ypea</th><th>A value is</th><th>Example</th></tr></thead>
+            <thead><tr><th>Type</th><th>In words</th><th>A value is</th><th>Example</th></tr></thead>
             <tbody>
-              <tr><th>Items in ordered groups</th><td><code>Partition</code></td><td>k lists of positions. The order inside a list counts.</td><td>The route of each vehicle, or the jobs of each machine</td></tr>
-              <tr><th>Items in groups without order</th><td><code>BinaryPartition</code></td><td>A table of 0 and 1 with k rows and n columns, and exactly one 1 in every column</td><td>The team of each person</td></tr>
+              <tr><th>Partition</th><td>Items in ordered groups</td><td>k lists of positions. The order inside a list counts.</td><td>The route of each vehicle, or the jobs of each machine</td></tr>
+              <tr><th>Binary Partition</th><td>Items in groups without order</td><td>A table of 0 and 1 with k rows and n columns, and exactly one 1 in every column</td><td>The team of each person</td></tr>
             </tbody>
           </table>
         </div>
@@ -97,18 +102,18 @@
         </p>
         <figure class="drawing">
           <img src="./docs-img/routes.png" alt="A map with a depot in the middle and 15 numbered customers. Four routes in four colors, named Route 0 to Route 3, each leave the depot, visit their customers and return. A list under the map gives the stops and the length of each route." />
-          <figcaption>A value of "Items in ordered groups" drawn as four routes from one depot, in the example "Vehicle routing". <a href="./#/example/vrp">Open this example in Studio</a>.</figcaption>
+          <figcaption>A value of a Partition drawn as four routes from one depot, in the example "Vehicle routing". <a href="./#/example/vrp">Open this example in Studio</a>.</figcaption>
         </figure>
 
         <h3 id="shares">Shares of a Fixed Total</h3>
         <p>Three types hold amounts that are not negative and add up to a total you give.</p>
         <div class="table-box">
           <table class="table">
-            <thead><tr><th>On screen</th><th>In ypea</th><th>A value is</th><th>Example</th></tr></thead>
+            <thead><tr><th>Type</th><th>In words</th><th>A value is</th><th>Example</th></tr></thead>
             <tbody>
-              <tr><th>Amounts that add up to a total</th><td><code>FixedSum</code></td><td>A list or a table whose values add up to the total</td><td>Portfolio weights that add up to 1</td></tr>
-              <tr><th>A table whose rows add up to a total</th><td><code>FixedSum, axis 1</code></td><td>A table in which every row adds up to its total</td><td>How each factory splits its output</td></tr>
-              <tr><th>A table whose columns add up to a total</th><td><code>FixedSum, axis 0</code></td><td>A table in which every column adds up to its total</td><td>How each demand is shared among suppliers</td></tr>
+              <tr><th>Fixed Sum</th><td>Amounts that add up to a total</td><td>A list or a table whose values add up to the total</td><td>Portfolio weights that add up to 1</td></tr>
+              <tr><th>Fixed Row Sum</th><td>A table whose rows add up to a total</td><td>A table in which every row adds up to its total</td><td>How each factory splits its output</td></tr>
+              <tr><th>Fixed Column Sum</th><td>A table whose columns add up to a total</td><td>A table in which every column adds up to its total</td><td>How each demand is shared among suppliers</td></tr>
             </tbody>
           </table>
         </div>
@@ -121,12 +126,12 @@
 
         <h3 id="choosing">Choosing a Type</h3>
         <ul>
-          <li><strong>A measure that can take any value in a range:</strong> a number in a range. Examples: "Calibration line fit", "PID tuning", "Economic dispatch".</li>
-          <li><strong>A count, or one of a few numbered options:</strong> a whole number. In "Graph coloring" each of 36 squares gets one of 7 colors, numbered 0 to 6.</li>
-          <li><strong>Take it or leave it, on or off:</strong> yes or no. Examples: "0/1 knapsack", "Antenna array".</li>
-          <li><strong>A sequence, or a one to one matching:</strong> an order of items. Examples: "Traveling salesman", "Assignment".</li>
-          <li><strong>Several routes or several machines:</strong> items in ordered groups. Example: "Vehicle routing".</li>
-          <li><strong>A budget, a mix or a blend:</strong> amounts that add up to a total.</li>
+          <li><strong>A measure that can take any value in a range:</strong> Real. Examples: "Calibration line fit", "PID tuning", "Economic dispatch".</li>
+          <li><strong>A count, or one of a few numbered options:</strong> Integer. In "Graph coloring" each of 36 squares gets one of 7 colors, numbered 0 to 6.</li>
+          <li><strong>Take it or leave it, on or off:</strong> Binary. Examples: "0/1 knapsack", "Antenna array".</li>
+          <li><strong>A sequence, or a one to one matching:</strong> Permutation. Examples: "Traveling salesman", "Assignment".</li>
+          <li><strong>Several routes or several machines:</strong> Partition. Example: "Vehicle routing".</li>
+          <li><strong>A budget, a mix or a blend:</strong> Fixed Sum.</li>
         </ul>
         <p>
           A project can have several variables of different types. "Inventory control" has two lists of whole numbers, and "PID tuning"

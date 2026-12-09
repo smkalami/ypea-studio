@@ -20,7 +20,7 @@ import { EXAMPLE_ALIASES, EXAMPLE_GROUPS, LINKED_EXAMPLES, type Example } from "
 import { formatRoute, parseRoute, type Route } from "./route.ts";
 import { DOC_LINKS } from "./doc-links.ts";
 import { download } from "./share.ts";
-import { bundleProjects, copyProject, deleteProject, listProjects, onStoredElsewhere, readProjectFile, saveComparison, saveProject, saveResult, type StoredProject } from "./storage.ts";
+import { bundleProjects, copyProject, deleteProject, listProjects, onStoredElsewhere, readProjectFile, saveComparison, saveProject, saveResult, type StoredProject, unlessEdited } from "./storage.ts";
 import { Alert, Disclosure, IconButton, Loading, ThemeSwitch } from "./ui/controls.tsx";
 import { ErrorBoundary } from "./ui/ErrorBoundary.ts";
 import { useCommands } from "./ui/commands.ts";
@@ -82,6 +82,9 @@ function About({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** The error with its stack. Chrome's stack starts with the message, and Firefox's and Safari's hold only the calls. */
+const errorText = (error: Error) => (error.stack?.includes(error.message) ? error.stack : [String(error), error.stack].filter(Boolean).join("\n"));
+
 /**
  * What shows in place of a page that failed while it was drawn (M5): what happened, the error in a closed fold, and the way to
  * the start page. One column without the sidebar, because what failed may be the sidebar itself.
@@ -90,7 +93,7 @@ const failedPage = (onHome: () => unknown) => (error: Error, reset: () => void) 
   <div className="page failed-page">
     <h2 tabIndex={-1}>This page could not be shown</h2>
     <Alert kind="danger" role="alert"><p>Something went wrong while this page was drawn. The text of the error below helps to report it.</p></Alert>
-    <Disclosure summary="Text of the Error"><pre className="code">{error.stack || error.message}</pre></Disclosure>
+    <Disclosure summary="Text of the Error"><pre className="code">{errorText(error)}</pre></Disclosure>
     <p><button type="button" className="btn btn-secondary" onClick={() => void Promise.resolve(onHome()).then(reset, reset)}><Icon name="chevron-left" />All Projects</button></p>
   </div>
 );
@@ -164,7 +167,8 @@ export function App() {
   };
   useEffect(() => void act(), []);
   // Another tab stored or deleted a project: the list shows what is stored now, so that Rename and Duplicate start from it (H1).
-  useEffect(() => onStoredElsewhere(() => void (shown.current.project === undefined && listProjects().then(setProjects, () => {}))), []);
+  // Results and requests to edit change nothing on the list.
+  useEffect(() => onStoredElsewhere((message) => void (shown.current.project === undefined && !message.results && !message.release && listProjects().then(setProjects, () => {}))), []);
   useEffect(() => {
     if (projects?.length) keepData();
   }, [projects]);
@@ -234,8 +238,8 @@ export function App() {
         heading="Rename the project" label="Project name" initial={old} action="Rename"
         onDone={(name) => {
           setDialog(undefined);
-          // refused when another tab changed the project since the list was read (H1)
-          if (name) void act(() => saveProject({ ...p.project, name }, p.id, p.suggested, p.updated));
+          // refused when another tab edits the project (decision 73), or changed it since the list was read (H1)
+          if (name) void act(() => unlessEdited(p.id, () => saveProject({ ...p.project, name }, p.id, p.suggested, p.updated)));
         }}
       />,
     );
@@ -246,7 +250,8 @@ export function App() {
         onDone={async (confirmed) => {
           setDialog(undefined);
           if (!confirmed) return;
-          await act(() => deleteProject(p.id));
+          // refused while another tab edits the project: its work would go with it (decision 73)
+          await act(() => unlessEdited(p.id, () => deleteProject(p.id)));
           document.getElementById("root")?.focus(); // the button that had the focus is gone with its row
         }}
       />,

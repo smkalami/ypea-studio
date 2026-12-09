@@ -41,6 +41,17 @@ export function DataGrid({ table, id, room, fresh, onChange, oneColumn, fixed }:
   // set while the field of a cell is open, so that its blur after Enter or Escape does nothing more
   const open = useRef(false);
   const grid = useRef<HTMLTableElement>(null);
+  // Firefox fires no copy or paste on an element that cannot be edited, so Ctrl+C and Ctrl+V on the grid
+  // go through this hidden field: the browser copies its selected text, or pastes into it and the paste is read here.
+  const catcher = useRef<HTMLTextAreaElement>(null);
+  const viaCatcher = (text: string) => {
+    const box = catcher.current!;
+    box.value = text;
+    box.focus({ preventScroll: true });
+    box.select();
+    // the key's own copy or paste comes first, then the focus goes back
+    setTimeout(() => document.activeElement === box && grid.current?.focus({ preventScroll: true }));
+  };
   const value = (row: number, column: number) => (table.kind === "matrix" ? table.values[row]?.[column] : table.columns[column]?.values[row]);
   const name = (column: number) => (table.kind === "matrix" ? `column ${column}` : table.columns[column].name);
   const top = Math.floor(r / ROWS) * ROWS, left = Math.floor(c / COLUMNS) * COLUMNS;
@@ -74,8 +85,10 @@ export function DataGrid({ table, id, room, fresh, onChange, oneColumn, fixed }:
     if (focus) grid.current?.focus();
     onChange(next, note);
   };
+  // inside a form that is read only (decision 73) the grid is moved in and copied from, never typed or pasted into
+  const locked = () => grid.current?.closest("fieldset:disabled") != null;
   const edit = (text: string) => {
-    if (rows === 0) return;
+    if (rows === 0 || locked()) return;
     open.current = true;
     setEditing({ text });
     setFailure("");
@@ -104,6 +117,7 @@ export function DataGrid({ table, id, room, fresh, onChange, oneColumn, fixed }:
   const onGridKey = (event: KeyboardEvent<HTMLTableElement>) => {
     if (event.target !== grid.current) return;
     const key = event.key, ctrl = event.ctrlKey || event.metaKey;
+    const letter = /^[a-z]$/i.test(key) ? key.toLowerCase() : event.code.replace(/^Key/, "").toLowerCase();
     const move = key === "Enter" ? [event.shiftKey ? -1 : 1, 0] : MOVES[key];
     if (move) go(r + move[0], c + move[1]);
     else if (key === "Home") go(ctrl ? 0 : r, 0);
@@ -112,6 +126,8 @@ export function DataGrid({ table, id, room, fresh, onChange, oneColumn, fixed }:
     else if (key === "Delete" || key === "Backspace") edit("");
     // typing replaces the cell
     else if (key.length === 1 && !ctrl && !event.altKey) edit(key);
+    // the letter of the key, also on a layout without Latin letters, where the system's Ctrl+V still works
+    else if (ctrl && !event.altKey && (letter === "v" || (letter === "c" && rows > 0))) return viaCatcher(letter === "c" ? String(value(r, c)) : "");
     else return;
     event.preventDefault();
   };
@@ -125,9 +141,10 @@ export function DataGrid({ table, id, room, fresh, onChange, oneColumn, fixed }:
     event.stopPropagation();
   };
   const onPaste = (event: ClipboardEvent) => {
+    if (locked()) return;
     const text = event.clipboardData.getData("text");
     // one value pasted while a cell is being typed goes into its field
-    if (event.target !== grid.current && !/[\t\n\r]/.test(text.trim())) return;
+    if (event.target !== grid.current && event.target !== catcher.current && !/[\t\n\r]/.test(text.trim())) return;
     event.preventDefault();
     try {
       const block = readBlock(text), next = writeCells(table, r, c, block, fresh), size = sizeOf(next);
@@ -218,6 +235,7 @@ export function DataGrid({ table, id, room, fresh, onChange, oneColumn, fixed }:
           </tbody>
         </table>
       </div>
+      <textarea ref={catcher} className="visually-hidden" tabIndex={-1} aria-hidden="true" onPaste={onPaste} />
       {rows === 0 && <p className="empty">No rows yet. Add a row, or paste cells while the grid has the focus.</p>}
       {(editing?.error || failure) && <Alert kind="danger" role="alert"><span id={`${id}-error`}>{editing?.error || failure}</span></Alert>}
       <p className="hint" id={`${id}-keys`}>

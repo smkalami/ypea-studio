@@ -44,9 +44,37 @@ export function suggest(variables: readonly { type?: unknown }[]): Suggestion {
   };
 }
 
-/** The sentence shown on an experiment that still is the suggestion. */
-export function suggestionSentence(variables: readonly { type?: unknown }[]): string {
-  const { method, why } = suggest(variables);
+/**
+ * Two types of the problem library did poorly with the rule above and were measured on their own (decision 73). A project
+ * of such a type, known by its drawing, gets the solver measured for it while it keeps the one variable the library gave it
+ * (and, for a start from the baseline, while it has a baseline).
+ */
+const TUNED: Record<string, { type: string; suggestion: Suggestion }> = {
+  graph: {
+    type: "integer",
+    suggestion: { method: "ils", settings: { acceptance: "lsmc" }, budget: BUDGET, why: "because it colors a graph, where it found a coloring without conflicts most often when measured" },
+  },
+  bins: {
+    type: "partition",
+    suggestion: {
+      method: "sa", settings: { space: "native", initial_temp: 10, final_temp: 0.01, ...STEADY, x0: "baseline" }, budget: BUDGET,
+      why: "because it packs bins. It starts from the baseline, which no solver beat from a random start when measured",
+    },
+  },
+};
+
+type Described = { variables?: readonly { type?: unknown }[]; view?: { kind?: unknown }; baseline?: unknown };
+
+/** The suggestion for a project: the rule for its variables, or the solver measured for its type of the library. */
+export function suggestFor(project: Described): Suggestion {
+  const variables = project.variables ?? [], tuned = TUNED[String(project.view?.kind)];
+  const fits = tuned && variables.length === 1 && variables[0]?.type === tuned.type && (tuned.suggestion.settings.x0 === undefined || project.baseline);
+  return fits ? { ...tuned.suggestion, settings: { ...tuned.suggestion.settings } } : suggest(variables);
+}
+
+/** The sentence shown on an experiment that still is the suggestion, for a project or for its variables alone. */
+export function suggestionSentence(of: Described | readonly { type?: unknown }[]): string {
+  const { method, why } = Array.isArray(of) ? suggest(of) : suggestFor(of as Described);
   return `${METHODS[method].name} is suggested for this project ${why}. You can change it.`;
 }
 
@@ -62,7 +90,7 @@ export const sameSetup = (a: Setup, b: Setup) => a.method === b.method && a.budg
  * `changed` lists the experiments that were rewritten, for the message on screen.
  */
 export function follow(before: Project, after: Project, following: readonly string[]): { project: Project; following: string[]; changed: Experiment[] } {
-  const was = experimentsOf(before), now = experimentsOf(after), suggested = suggest(after.variables ?? []);
+  const was = experimentsOf(before), now = experimentsOf(after), suggested = suggestFor(after);
   const kept: string[] = [], changed: Experiment[] = [];
   let project = after;
   for (const id of following) {

@@ -12,7 +12,7 @@ import { frontMask, nondominatedSort } from "./pareto.ts";
 import { buildProblem, objectivesOf, type PlainSolution, type Problem, type Project, type Solution } from "./project.ts";
 import { deriveSeed, philox, Rng } from "./rng.ts";
 
-export const APP_VERSION = "0.2.0";
+export const APP_VERSION = "0.3.0";
 /** The ypea release that exports are tested with. Rerun the parity cases against a new release before moving it. */
 export const YPEA_TESTED = "1.1.0";
 

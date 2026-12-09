@@ -39,7 +39,7 @@
           tell them apart, each solver must run several times, and the comparison must look at all the runs.
         </p>
         <figure class="drawing">
-          <img src="./docs-img/result-note.png" alt="A note under a result in Studio: This is one run of a randomized solver (Genetic Algorithm) with a recorded seed (seed 1, run 0). A run with another seed can give a different answer. Running again adds a new run and keeps this one. Beside it is the button Run again with a new seed." />
+          <img src="./docs-img/result-note.png" alt="A note under a result in Studio: This is one run of a randomized solver (Genetic Algorithm) with a recorded seed (base seed 1). A run with another seed can give a different answer. Running again adds a new run and keeps this one, up to the last 10 runs of this solver. Below it is the button Run again with a new seed." />
           <figcaption>Studio says this under every result, and offers a new seed in one click.</figcaption>
         </figure>
 
@@ -73,16 +73,16 @@
         <h3 id="fair">What Makes a Comparison Fair</h3>
         <ul>
           <li><strong>The same problem.</strong> Every solver gets the same definition: the same variables, data, objective and constraints. In Studio this holds by design, because the problem is defined once.</li>
-          <li><strong>The same budget.</strong> Every run of every solver gets the same number of evaluations. When the chosen experiments have different budgets, the app asks for one budget and gives it to all of them.</li>
-          <li><strong>Several runs with different seeds.</strong> A comparison in Studio starts with 10 runs of each solver, and papers in this field usually report 20 to 30.</li>
-          <li><strong>Seeds fixed in advance.</strong> The seed of each run is derived from the seed of the experiment and the number of the run. You cannot pick the seeds that happen to look good, and anyone can repeat every run.</li>
-          <li><strong>A simple reference.</strong> Random Search only tries random candidates. A solver that does not clearly beat it with the same budget has learned nothing about the problem. Studio can add it to any comparison.</li>
+          <li><strong>The same budget.</strong> Every run of every solver gets the same number of evaluations. When the chosen solvers have different budgets, an experiment asks for one budget and gives it to all of them.</li>
+          <li><strong>Several runs with different seeds.</strong> An experiment in Studio starts with 10 runs of each solver, and papers in this field usually report 20 to 30.</li>
+          <li><strong>Seeds fixed in advance.</strong> The seed of each run is derived from the seed of the solver and the number of the run. You cannot pick the seeds that happen to look good, and anyone can repeat every run.</li>
+          <li><strong>A simple reference.</strong> Random Search only tries random candidates. A solver that does not clearly beat it with the same budget has learned nothing about the problem. Studio can add it to any experiment.</li>
           <li><strong>Settings said openly.</strong> A solver with tuned settings against one with defaults is not the same test as defaults against defaults. Studio lists the settings and the seeds of every experiment under the summary.</li>
         </ul>
         <figure class="drawing">
-          <img src="./docs-img/compare.png" alt="The summary of a comparison in Studio. Two experiments, the Genetic Algorithm and Simulated Annealing, were each run 10 times with 20,000 evaluations. The table gives for each the feasible runs (10 of 10), the evaluations used, the median (610.5 and 585 dollars), the first to third quartile and the best value (617 and 605 dollars). Below are two charts of the best value during the runs, each with a thick line for the median and a shaded band for the middle half of the runs." />
+          <img src="./docs-img/compare.png" alt="The descriptive statistics of an experiment in Studio. Two solvers, GA 1 with the Genetic Algorithm and SA 1 with Simulated Annealing, were each run 10 times with 20,000 evaluations. The table gives for each the feasible runs (10 of 10), the evaluations used, the best value (617 and 605 dollars), the median (610.5 and 585 dollars), the mean, the standard deviation and the worst value. Below is the convergence chart: the median best value of each solver against the evaluations." />
           <figcaption>
-            Two solvers on the knapsack example, 10 runs each. The table and the bands describe all the runs, not one. The Genetic
+            Two solvers on the knapsack example, 10 runs each. The table and the chart describe all the runs, not one. The Genetic
             Algorithm ran with the settings of the example and Simulated Annealing with its defaults, so this picture shows what a
             summary looks like and is not a verdict on the two solvers.
           </figcaption>
@@ -95,7 +95,7 @@
           habits help.
         </p>
         <ul>
-          <li>Look at the spread before the median. Two bands that overlap widely do not support "A is better than B".</li>
+          <li>Look at the spread before the median. Two middle halves that overlap widely do not support "A is better than B".</li>
           <li>Read the number of feasible runs first. A fine median over 3 feasible runs of 10 is not a fine result.</li>
           <li>With few runs the quartiles say little. More runs give a steadier picture.</li>
           <li>A conclusion holds for this problem and this budget. Another budget can turn the order around: a solver that explores for long may lose at 5,000 evaluations and win at 50,000.</li>
@@ -103,8 +103,8 @@
         <figure class="drawing">
           <img src="./figures/experiment.svg" alt="Three charts of an experiment with three solvers and 10 runs each: the median and the middle half of the runs against evaluations, a box plot of the final error of each run, and the average rank of each solver." />
           <figcaption>
-            An experiment in the ypea package: three solvers, 10 runs each. The first chart is the kind Studio draws. The box plot and
-            the average ranks are made by ypea in Python and are not part of Studio. Figure from the documentation of ypea.
+            An experiment in the ypea package: three solvers, 10 runs each. Studio draws the first two kinds of chart too, as Convergence and Box Plot. The average ranks are made by ypea in Python and
+            are not part of Studio. Figure from the documentation of ypea.
           </figcaption>
         </figure>
 

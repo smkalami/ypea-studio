@@ -69,6 +69,22 @@
           </table>
         </div>
         <p>
+          Two types of the problem library (<a href="./docs/examples/#generators">chapter 18</a>) did poorly with this rule, so their
+          suggestion comes from a comparison of several solvers over 20 runs each:
+        </p>
+        <ul>
+          <li>
+            <strong>Graph Coloring</strong> (a colored graph, with one Integer variable) gets Iterated Local Search with
+            <code>acceptance</code> set to <code>"lsmc"</code>, which also keeps a worse local optimum now and then. It found a
+            coloring without conflicts most often.
+          </li>
+          <li>
+            <strong>Bin Packing</strong> (bins, with one Partition variable and a baseline) gets the Simulated Annealing of the table,
+            started from the baseline. No solver that started from a random solution reached the plan of first fit decreasing, which
+            is the baseline.
+          </li>
+        </ul>
+        <p>
           The app only suggests. While you have not touched the solver, the suggestion follows the variables as you add them. Once
           you change the algorithm, a setting or the budget, the solver is yours and the app no longer touches it.
         </p>
@@ -76,7 +92,7 @@
         <h3 id="browse">The Solvers at a Glance</h3>
         <figure class="drawing">
           <img src="./docs-img/choose-solver.png" alt="The top of the dialog Choose an Algorithm. Evolutionary: Genetic Algorithm, marked Common first choice, Biogeography-based Optimization, Invasive Weed Optimization and Cultural Algorithm. Differential evolution: Differential Evolution, marked Common first choice, JADE, SHADE and L-SHADE. Swarm intelligence starts with Particle Swarm Optimization, marked Common first choice, and the Firefly Algorithm. Each card has one or two sentences, the name of the class in ypea, and for some the note Not designed for yes or no values." />
-          <figcaption>"Browse Algorithms" in the knapsack project. The families go on below: swarm intelligence, model-based, inspired by people and music, local search, direct search, multiple objectives and the reference. A card says "Not designed for" when the solver was made for other kinds of values than the project has.</figcaption>
+          <figcaption>"Browse Algorithms" in the knapsack project. The families go on below: swarm intelligence, model-based, inspired by people and music, local search, direct search, multiple objectives, the reference, and Solvers in Turn, which holds Sequence (<a href="#sequence">below</a>). A card says "Not designed for" when the solver was made for other kinds of values than the project has.</figcaption>
         </figure>
         <div class="table-box">
           <table class="table">
@@ -271,6 +287,12 @@
           While every value is positive and there are no constraints, a solution deposits 1 / f. Otherwise it deposits
           1 / (1 + rank) among the colony and the best so far, as in ypea.
         </p>
+        <p>
+          The three ant colony solvers follow ypea step by step, with one exception in the last digit. A power with an exponent other
+          than 0, 0.5, 1 or 2, such as the default <code>beta</code> of 5 of Ant System with a heuristic, another <code>alpha</code> or
+          <code>beta</code>, or the lower trail limit of MAX-MIN Ant System, can differ from NumPy's in its last digit, for about one
+          value in 3,000. A seeded run can then, rarely, take another path than the exported script. No measured run has shown it.
+        </p>
 
         <h3 id="model">Model-Based</h3>
         <p>A probability model of good solutions is learned and sampled.</p>
@@ -427,6 +449,10 @@
           solver of its own, so it is not counted with the twenty-nine. A common use is a broad search first and a local one after it,
           for example Differential Evolution then Nelder-Mead Simplex, or the Genetic Algorithm then Hill Climbing on a route.
         </p>
+        <figure class="drawing">
+          <img src="./docs-img/sequence.png" alt="The part Stages of a Sequence solver: a hint on how a sequence runs, the box Split the budget by shares, checked, and a table of two stages with a grip and two arrow buttons each. Stage 0: Genetic Algorithm, share 0.8, no iteration limit. Stage 1: Hill Climbing, share 0.2, no iteration limit. Below are the button Add Stage and the heading Stage 0: Genetic Algorithm, under which the open stage is edited." />
+          <figcaption>A new Sequence: the Genetic Algorithm on 80% of the budget, then Hill Climbing on the rest. A click on a stage opens it below the list.</figcaption>
+        </figure>
         <ul>
           <li><strong>Stages.</strong> Each stage is one algorithm with its own settings. Add, remove and reorder them on the solver's page. Each stage may have a local search of its own.</li>
           <li><strong>What a stage starts from.</strong> The best solutions of the stage before: as many as its population, or the best one for a stage that keeps one solution or chooses its own size. The first stage starts from the baseline when the solver starts from it.</li>

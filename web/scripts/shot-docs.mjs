@@ -82,6 +82,12 @@ try {
   await between("menu-bar", page.locator("header").first(), page.getByRole("menu").first(), 0);
   await page.keyboard.press("Escape");
   await page.setViewportSize(TALL);
+  // Help, Keyboard Shortcuts, in the tall window so that the dialog shows whole: the keys that the workspace chapter lists
+  await page.getByRole("menubar").getByRole("menuitem", { name: "Help", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Keyboard Shortcuts" }).click();
+  for (const keys of ["Ctrl+O", "Ctrl+S", "Ctrl+Z", "Ctrl+Y", "Ctrl+Shift+Z", "Ctrl+Enter"]) assert.ok((await text(dialog)).includes(keys.replace(/\+/g, " + ")) || (await text(dialog)).includes(keys), keys);
+  await crop("shortcuts", dialog, 0);
+  await page.keyboard.press("Escape");
   await side(/^items/).click();
   await heading("items").or(panel.locator("h3").first()).first().waitFor();
   await between("data", panel.locator("h3").first(), panel.locator("table").first());
@@ -115,6 +121,21 @@ try {
 
   await side(/^GA 1/).click();
   await whole("solver-page");
+  // the same project in a second tab: read only, with Edit Here (one editing tab)
+  const other = await context.newPage();
+  other.on("pageerror", (error) => errors.push(error.message));
+  await other.goto(page.url());
+  const readOnly = other.locator(".read-only");
+  await readOnly.getByRole("button", { name: "Edit Here" }).waitFor();
+  assert.match(await text(readOnly), /This project is open for editing in another tab\./);
+  await other.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+  await other.waitForTimeout(700);
+  {
+    const a = await other.locator(".runbar").boundingBox(), b = await readOnly.boundingBox();
+    const left = Math.min(a.x, b.x) - 12, right = Math.max(a.x + a.width, b.x + b.width) + 12;
+    await other.screenshot({ path: file("read-only"), clip: { x: left, y: a.y - 12, width: right - left, height: b.y + b.height - a.y + 24 } });
+  }
+  await other.close();
   await between("solver", panel.locator("h3").first(), panel.getByRole("heading", { name: /^Settings of/ }).locator("xpath=following::table[1]"));
   await button("Browse Algorithms").click();
   await between("choose-solver", dialog, dialog.getByRole("button", { name: /^Particle Swarm Optimization/ }), 0);
@@ -152,8 +173,11 @@ try {
   await settle();
   const summary = await text(comparison);
   await note("experiment", comparison);
-  for (const quoted of ["10 of 10", "610.5", "589 to 617", "585", "538.75 to 591.5", "605"]) assert.ok(summary.includes(quoted), quoted);
+  for (const quoted of ["10 of 10", "610.5", "589 to 617", "585", "538.75 to 591.5", "605", "589 to 617 6.5", "538.75 to 591.5 32"]) assert.ok(summary.includes(quoted), quoted);
+  // a wide window, so that the table of statistics shows its last columns too
+  await page.setViewportSize({ width: 1800, height: TALL.height });
   await between("compare", comparison.getByRole("heading", { name: "Descriptive Statistics" }), comparison.locator("figure").first());
+  await page.setViewportSize(TALL);
   const tests = comparison.locator("details").filter({ has: page.locator("summary", { hasText: "Statistical Tests" }) });
   await tests.locator("summary").click();
   assert.match(await text(tests), /SA 1 10 17\.5 0\.0147/);
@@ -164,6 +188,17 @@ try {
   await crop("compare-seeds", ran);
   await side(/^Export and Share/).click();
   await crop("export", panel);
+  // a deleted run waits under Recently Deleted until the project is left, and Restore puts it back
+  await side(/^Run 2/).click();
+  await button("Delete this run").click();
+  await page.locator(".runbar").getByRole("button", { name: "Undo" }).waitFor();
+  await side(/^Runs/).click();
+  const deleted = panel.locator("details.recently-deleted");
+  await deleted.locator("summary").click();
+  assert.match(await text(deleted), /Recently Deleted \(1\).*Run 2 · SA 1 Restore/);
+  await crop("recently-deleted", deleted);
+  await deleted.getByRole("button", { name: /^Restore/ }).click();
+  await side(/^Run 2/).waitFor();
 
   // the objective as Python code: the switch writes a function of the project
   await side(/^Objective/).click();
@@ -194,6 +229,27 @@ try {
   await button("Insert Snippet").first().click();
   await between("snippets", dialog, dialog.getByText(/^Use it as path_length/), 0);
   await page.keyboard.press("Escape");
+  // a new Sequence: its stages, before any change
+  await side(/^Add Solver/).click();
+  await button("Browse Algorithms").click();
+  await dialog.getByRole("button", { name: /^Sequence/ }).click();
+  const stages = panel.getByRole("heading", { name: "Stages", exact: true });
+  await stages.waitFor();
+  assert.match(await text(panel), /Stage 0 (\(open below\) )?Genetic Algorithm 0\.8 none/);
+  assert.match(await text(panel), /Stage 1 Hill Climbing 0\.2 none/);
+  await between("sequence", stages, panel.getByRole("heading", { name: /^Stage 0:/ }));
+
+  // Job shop scheduling from the problem library: the Gantt chart of its baseline
+  await page.goto(address);
+  await page.locator(".problem-types").getByRole("button", { name: /^Job Shop Scheduling/ }).click();
+  await dialog.getByRole("button", { name: "Create Project" }).click();
+  await page.locator(".runbar").waitFor();
+  await side(/^Test a Candidate/).click();
+  await button("Test This Candidate").click();
+  const gantt = page.locator(".tested figure").first();
+  await gantt.waitFor();
+  assert.match(await text(gantt), /Schedule of 6 jobs on 6 machines, ending after 672 min\./);
+  await crop("gantt", gantt);
 
   // A tensor of 3 workers by 4 tasks by 2 shifts, its table at worker 1
   const cost = Array.from({ length: 24 }, (_, k) => Number((((k * 7) % 11) * 1.35 + (k % 3) * 0.2 + 1).toFixed(2)));

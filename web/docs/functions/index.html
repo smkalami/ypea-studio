@@ -73,7 +73,7 @@
               <tr><th>Truth value</th><td>Comparisons, <code>True</code>, <code>False</code>, <code>not</code>, <code>and</code>, <code>or</code>. In arithmetic it counts as 1 or 0.</td></tr>
               <tr><th>List</th><td>List variables, data columns, slices, the helpers of <code>ops</code></td></tr>
               <tr><th>Table</th><td>Matrices of the data, table variables</td></tr>
-              <tr><th>Groups</th><td>A variable of the type "Items in ordered groups": a list of lists of positions</td></tr>
+              <tr><th>Groups</th><td>A variable of the type Partition, items in ordered groups: a list of lists of positions</td></tr>
             </tbody>
           </table>
         </div>
@@ -81,6 +81,11 @@
           Arithmetic and comparisons work between two numbers, a number and a list or table, two lists of the same length, two tables
           of the same shape, and a table with a list that has one element for each column. There are no strings, dictionaries, tuples
           or sets, except the dictionary that <code>details</code> returns and the pairs <code>(t, y)</code> in it (<a href="#details">below</a>).
+        </p>
+        <p>
+          Whole numbers, such as positions, counts and whole-number variables, are exact up to 2<sup>53</sup>, about 9 × 10<sup>15</sup>.
+          A whole number that reaches 2<sup>53</sup> in size stops the run with an error that names the line. Python would keep every
+          digit and NumPy would wrap around, so Studio refuses rather than give a third answer.
         </p>
 
         <h3 id="statements">What a Function Can Hold</h3>
@@ -131,6 +136,9 @@ def first_above(a, limit):
               <tr><th><code>t[i, j]</code></th><td>One element of a table.</td></tr>
               <tr><th><code>t[rows, cols]</code></th><td>Paired positions: element <code>k</code> of the result is <code>t[rows[k], cols[k]]</code>.</td></tr>
               <tr><th><code>g[i]</code></th><td>Group <code>i</code> of a variable with groups.</td></tr>
+              <tr><th><code>c[i, j, k]</code></th><td>One element of a tensor, or of a variable of three or more axes: one position for each axis.</td></tr>
+              <tr><th><code>c[i]</code>, <code>c[i, j]</code></th><td>A part of a tensor with fewer positions, which must leave one or two axes: a table or a list (<a href="./docs/data-variables/#tensors">chapter 9</a>).</td></tr>
+              <tr><th><code>c.shape[k]</code></th><td>The size of axis <code>k</code> of a tensor of the data. <code>k</code> is a number written out.</td></tr>
             </tbody>
           </table>
         </div>
@@ -140,7 +148,7 @@ def first_above(a, limit):
         </p>
 
         <h3 id="builtins">Built-in Functions and ops</h3>
-        <p>Six names keep their Python meaning: <code>sum</code>, <code>min</code>, <code>max</code>, <code>abs</code>, <code>len</code> and <code>range</code>. Everything else lives in <code>ops</code>, and each name means what the NumPy function of the same name means. <code>np.</code> is another name for <code>ops.</code>, so <code>np.sum(x)</code> is <code>ops.sum(x)</code>.</p>
+        <p>Six names keep their Python meaning: <code>sum</code>, <code>min</code>, <code>max</code>, <code>abs</code>, <code>len</code> and <code>range</code>. Everything else lives in <code>ops</code>, and each name means what the NumPy function of the same name means. <code>np.</code> is another name for <code>ops.</code>, so <code>np.sum(x)</code> is <code>ops.sum(x)</code>. Five names are refused after <code>np.</code>, because NumPy's own work differently: <code>np.array</code>, <code>np.sort</code>, <code>np.argsort</code>, <code>np.argmin</code> and <code>np.argmax</code>. Use them after <code>ops.</code>.</p>
         <div class="table-box">
           <table class="table">
             <thead><tr><th>Group</th><th>Names after <code>ops.</code></th></tr></thead>

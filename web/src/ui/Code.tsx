@@ -1,13 +1,13 @@
 // A field for code. It is a plain text field at first, and becomes the code editor when the
 // editor's script has loaded. When that script does not load, the plain field stays and works.
 
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { CodeMode, Editor, Names } from "../editor/editor.ts";
 import type { Issue } from "../protocol.ts";
 import { SNIPPET_GROUPS, SNIPPETS, type Snippet } from "../snippets.ts";
 import { PickerDialog } from "./Dialog.tsx";
-import type { Tie } from "./fields.tsx";
+import { ReadOnly, type Tie } from "./fields.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 
 type Loaded = typeof import("../editor/editor.ts");
@@ -63,6 +63,7 @@ const SNIPPET_CHOICES = SNIPPET_GROUPS.map((group) => ({
 
 export function Code({ tie, value, onChange, mode, names, issues = [], rows = 1, onFocus, onSnippet, snippetFunction }: CodeProps) {
   const [module, setModule] = useState(loaded);
+  const readOnly = useContext(ReadOnly);
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<Editor>(undefined);
   /** The plain field had the focus when the editor arrived: the place of its caret, to carry over. */
@@ -80,6 +81,7 @@ export function Code({ tie, value, onChange, mode, names, issues = [], rows = 1,
   const attributes = () => ({
     id: tie.id, "aria-labelledby": `${tie.id}-label`,
     ...(describedBy ? { "aria-describedby": describedBy } : {}), ...(tie["aria-invalid"] ? { "aria-invalid": "true" } : {}),
+    ...(readOnly ? { "aria-readonly": "true" } : {}),
   });
 
   useEffect(() => {
@@ -98,7 +100,7 @@ export function Code({ tie, value, onChange, mode, names, issues = [], rows = 1,
   useLayoutEffect(() => {
     if (!module) return;
     const made = module.mount({
-      parent: host.current!, value: latest.current.value, mode, attributes: attributes(), names: () => latest.current.names,
+      parent: host.current!, value: latest.current.value, mode, attributes: attributes(), names: () => latest.current.names, readOnly,
       onChange(next) {
         sent.current.push(next);
         const snippet = inserting.current;
@@ -130,13 +132,16 @@ export function Code({ tie, value, onChange, mode, names, issues = [], rows = 1,
       editor.current?.set(value);
     }
   }, [value, module]);
-  useEffect(() => editor.current?.attributes(attributes()), [describedBy, tie["aria-invalid"], module]);
+  useEffect(() => {
+    editor.current?.readOnly(readOnly);
+    editor.current?.attributes(attributes());
+  }, [describedBy, tie["aria-invalid"], module, readOnly]);
   const lines = issues.flatMap((issue) => (issue.line ? [issue.line] : [])).join(",");
   // after the value, so that the lines are those of the text as it now is
   useEffect(() => editor.current?.problems(lines ? lines.split(",").map(Number) : []), [lines, value, module]);
 
   if (!module) {
-    const plain = { ...tie, spellCheck: false, autoComplete: "off", value, onFocus };
+    const plain = { ...tie, spellCheck: false, autoComplete: "off", value, onFocus, readOnly };
     return mode === "line"
       ? <input {...plain} type="text" className="input code" onChange={(event) => onChange(event.target.value)} />
       : <textarea {...plain} className="textarea code" rows={rows} onChange={(event) => onChange(event.target.value)} />;
@@ -145,7 +150,7 @@ export function Code({ tie, value, onChange, mode, names, issues = [], rows = 1,
     <>
       <div ref={host} className="code-editor" style={{ "--rows": rows } as CSSProperties} onFocus={onFocus} />
       {mode === "program" && <p className="hint" id={`${tie.id}-keys`}>Tab indents a line here. To leave the editor with the keyboard, press Escape and then Tab.</p>}
-      {onSnippet && (
+      {onSnippet && !readOnly && (
         <p><button type="button" className="btn btn-quiet btn-compact" onClick={() => setChoosing(true)}><Icon name="square-function" />Insert Snippet</button></p>
       )}
       {choosing && (

@@ -411,6 +411,28 @@ CASES += [
     ("built-in sum that passes 2^53 on the way", "basic", "sum((1 - 2 * (i == 2)) * 2 ** 52 for i in range(3))", {"refused": True}),
     ("ops sum of whole numbers past 2^53", "basic", "ops.sum(n * 2 ** 51)", {"refused": True}),
     ("ops prod of whole numbers past 2^53", "basic", "ops.prod(n + 2 ** 20)", {"refused": True}),
+    # cumsum, dot, and sums and products along an axis of whole numbers (decision 73)
+    ("whole running sums just below 2^53", "basic", "ops.cumsum(n * 2 ** 50)", {}),
+    ("whole running sum past 2^53", "basic", "ops.cumsum(n * 2 ** 51)", {"refused": True}),
+    ("whole dot products just below 2^53", "basic", "ops.dot(n * 2 ** 48, n) - ops.dot(m * 2 ** 46, n)", {}),
+    ("whole dot product past 2^53", "basic", "ops.dot(n * 2 ** 51, n)", {"refused": True}),
+    # stricter than Python: the products add up to 2^52, but their sizes add up to 2^53
+    ("whole dot product whose sizes reach 2^53", "basic", "ops.dot(n * 2 ** 51, n - 2)", {"refused": True}),
+    ("whole dot product of a table past 2^53", "basic", "ops.dot(m * 2 ** 50, n)", {"refused": True}),
+    ("whole sums along an axis just below 2^53", "basic", "ops.sum(m * 2 ** 48, axis=0) - ops.sum(m * 2 ** 48, axis=1) + sum(m * 2 ** 48)", {}),
+    ("whole sum down the columns past 2^53", "basic", "ops.sum(m * 2 ** 51, axis=0)", {"refused": True}),
+    ("whole sum along the rows past 2^53", "basic", "ops.sum(m * 2 ** 50, axis=1)", {"refused": True}),
+    ("built-in sum of a whole table past 2^53", "basic", "sum(m * 2 ** 51)", {"refused": True}),
+    ("whole products along an axis just below 2^53", "basic", "ops.prod(m * 2 ** 10, axis=1) - ops.prod(m * 2 ** 10, axis=0)", {}),
+    ("whole product down the columns past 2^53", "basic", "ops.prod(m * 2 ** 30, axis=0)", {"refused": True}),
+    ("whole product beyond float64", "basic", "ops.prod(ops.arange(300) + 2 ** 40)", {"refused": True}),
+    ("whole product beyond float64 times zero", "basic", "ops.prod((ops.arange(300) + 2 ** 40) * (ops.arange(300) < 299))", {"refused": True}),
+    # decimal numbers of that size are not checked
+    ("decimal running sums past 2^53", "basic", "ops.cumsum(x * 2.0 ** 60)", {}),
+    ("decimal dot products past 2^53", "basic", "ops.dot(t * 2.0 ** 60, x) + ops.dot(x * 2.0 ** 60, y) + ops.dot(n * 2 ** 51, x)", {}),
+    ("decimal sums and products along an axis past 2^53", "basic", "ops.sum(t * 2.0 ** 60, axis=0) + sum(t * 2.0 ** 60) + ops.prod(t * 2.0 ** 20, axis=0)", {}),
+    # a name that is whole on one path and decimal on another counts as decimal, and is not checked (spec, section 2)
+    ("number that may be whole past 2^53", "basic", "max(s, 0) * 4503599627370496 * 4", {}),
     # sizes known when translating (written numbers, lengths, loop names) skip the check only when they prove the answer small
     ("written whole numbers whose product reaches 2^53", "basic", "67108864 * 134217728", {"refused": True}),
     ("written whole numbers whose product stays below 2^53", "basic", "67108864 * 134217727 + len(x) * 3", {}),

@@ -42,7 +42,8 @@
           Every run has a page of its own, listed under "Runs" in the Project Explorer. At its top, "Pin" keeps the run when newer
           runs of its solver come: a pinned run is never dropped, and it counts toward the last 10 that its solver keeps. "Delete this run"
           removes it at once, and the message line of the run bar offers "Undo", which puts it back with its number, its pin and its
-          result. Then come:
+          result. Until you leave the project or close the page, the run also waits under "Recently Deleted" at the foot of the Runs
+          page, where "Restore" puts it back the same way. Then come:
         </p>
         <ul>
           <li>
@@ -73,8 +74,9 @@
             <strong>The drawing,</strong> when the project has one, with a few sentences that say what it shows.
           </li>
           <li>
-            <strong>The details,</strong> when the project has a <code>details</code> function: named numbers as a table and named lists
-            as charts (<a href="./docs/functions/#details">chapter 11</a>).
+            <strong>The details,</strong> when the project has a <code>details</code> function: named numbers as a table, named lists
+            as charts against their positions, and pairs <code>(t, y)</code> as charts of y against t
+            (<a href="./docs/functions/#details">chapter 11</a>).
           </li>
           <li>
             <strong>The history chart:</strong> the best value against the evaluations used
@@ -89,6 +91,14 @@
           </li>
         </ul>
 
+        <p>Some projects add to this page or change a part of it:</p>
+        <ul>
+          <li><strong>Several objectives:</strong> a front and its quality indicators take the place of the one objective (<a href="./docs/objectives/#front">chapter 16</a>).</li>
+          <li><strong>A Sequence:</strong> the page lists where each stage began and ended, and the history chart marks the start of each stage (<a href="./docs/solvers/#sequence">chapter 13</a>).</li>
+          <li><strong>A CEC function with bounds of your own:</strong> a note says that the bounds are not the official −100 to 100, so the result cannot be compared with published ones (<a href="./docs/examples/#cec">chapter 18</a>).</li>
+          <li><strong>A variable of three or more axes:</strong> its values are shown one table of the last two axes at a time, with a position for each axis before them (<a href="./docs/data-variables/#axes">chapter 9</a>).</li>
+        </ul>
+
         <h3 id="infeasible">When No Feasible Solution Was Found</h3>
         <p>
           On a problem with tight constraints, a run can end without a single feasible candidate. The status then reads "No feasible
@@ -99,7 +109,7 @@
           <li><strong>Check the model.</strong> Test a candidate that you know is feasible (<a href="./docs/candidate/">chapter 12</a>). If it reads as broken, a constraint is written the wrong way.</li>
           <li><strong>Look at the breach.</strong> A small breach of one constraint suggests that a larger budget or another seed will do. A large breach of several suggests that the limits cannot all hold together.</li>
           <li><strong>Give an equality a tolerance.</strong> An "equal to" constraint between decimal numbers that is "Exact" is very hard to keep.</li>
-          <li><strong>Move structure into the variables.</strong> A total that must hold is better as "Amounts that add up to a total" than as a constraint (<a href="./docs/variable-types/">chapter 2</a>).</li>
+          <li><strong>Move structure into the variables.</strong> A total that must hold is better as a variable of the type Fixed Sum, amounts that add up to a total, than as a constraint (<a href="./docs/variable-types/">chapter 2</a>).</li>
           <li><strong>Try another solver.</strong></li>
         </ul>
 

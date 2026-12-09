@@ -655,11 +655,13 @@ export class Generator {
       case "sum": {
         if (v.r === 0 || v.r === 3) this.fail(`sum needs a list or a table, but this is ${RANKS[v.r]}.`, e);
         // Python starts from the whole number 0, which is also the answer for an empty list
-        if (v.r === 2) return this.fresh(`r_sum0(${this.solid(v).js})`, counted(v.d));
+        const whole = v.range || !(v.d & FLOATS);
+        // the columns of a table of whole numbers are exact while the sizes in each add up to less than 2^53 (r_wtab)
+        if (v.r === 2) return this.fresh(whole ? `r_sum0(r_wtab(${this.solid(v).js}, 0, ${this.site(e)}))` : `r_sum0(${this.solid(v).js})`, counted(v.d));
         const total = this.t(), i = this.t(), body: string[] = [];
         const element = v.at(i, body);
         // whole numbers are checked after every step: a sum that stays below 2^53 is then exact (r_wh)
-        const add = v.range || !(v.d & FLOATS) ? `${total} = r_wh(${total} + ${element}, ${this.site(e)});` : `${total} += ${element};`;
+        const add = whole ? `${total} = r_wh(${total} + ${element}, ${this.site(e)});` : `${total} += ${element};`;
         L.push(`let ${total} = 0;`, `for (let ${i} = 0; ${i} < ${v.n}; ${i}++) {`, ...body, add, "}");
         return this.scalar(total, v.range ? PI : PI | counted(v.d));
       }
@@ -737,12 +739,15 @@ export class Generator {
         const d = id === "mean" ? NF : id === "min" || id === "max" ? v.d : counted(v.d);
         // a product of whole numbers must not end as negative zero
         const fix = (out: Val) => (id === "prod" && !(d & FLOATS) ? this.map([out], d, e, ([x]) => `(${x} + 0)`) : out);
+        // sums and products of whole numbers stop at 2^53 (r_wsum, r_wprod and the like)
+        const whole = (id === "sum" || id === "prod") && !(d & FLOATS);
         if (e.axis) {
           if (v.r !== 2) this.fail(v.r === 5 ? "axis= only works on a table. Take a table of the tensor first, as in c[i]." : "axis= only works on a table.", e.axis);
-          const needsSite = id === "min" || id === "max";
+          const needsSite = id === "min" || id === "max", axis = num(e.axis.v!), t = this.solid(v).js;
+          if (whole && id === "prod") return fix(this.fresh(`r_wprodax(${t}, ${axis}, ${site})`, d));
           // the built-in sum adds a table's rows in index order (r_sum0), and np.sum adds a single column in pairs
-          const fn = id === "sum" && e.axis.v === 0 ? "npsum0" : `${id}${num(e.axis.v!)}`;
-          return fix(this.fresh(`r_${fn}(${this.solid(v).js}${needsSite ? `, ${site}` : ""})`, d));
+          const fn = id === "sum" && e.axis.v === 0 ? "npsum0" : `${id}${axis}`;
+          return fix(this.fresh(`r_${fn}(${whole ? `r_wtab(${t}, ${axis}, ${site})` : t}${needsSite ? `, ${site}` : ""})`, d));
         }
         // a reduction of whole data is computed once, when the project is translated, and bound as D[k] (optimized only)
         const arg = e.xs![0], input = arg.k === "name" && !this.cx.env.has(arg.id!) ? this.inputs.get(arg.id!) : undefined;
@@ -764,17 +769,17 @@ export class Generator {
           const total = `(r_npSum(${v.view.base}, ${v.view.off}, ${v.view.off} + ${v.n}) + 0)`;
           return this.scalar(id === "sum" ? total : `(${total} / ${v.n})`, d);
         }
-        if (id === "prod") {
+        if (id === "prod" && !whole) {
           const total = this.t(), i = this.t(), body: string[] = [];
           const element = v.at(i, body);
           L.push(`let ${total} = 1;`, `for (let ${i} = 0; ${i} < ${v.n}; ${i}++) {`, ...body, `${total} *= ${element};`, "}");
-          // a product of whole numbers never shrinks in size unless it becomes 0, so checking the answer is enough
-          return this.scalar(d & FLOATS ? total : `r_wh(${total}, ${site})`, d);
+          return this.scalar(total, d);
         }
         const flat = this.flatten(v, true);
+        if (id === "prod") return this.scalar(`(r_wprod(${flat}, ${v.n}, ${site}) + 0)`, d);
         if (id === "min" || id === "max") return this.scalar(`r_np${id}(${flat}, ${v.n}, ${site})`, d);
         // np.sum adds in pairs and starts from 0, which turns a sum of negative zeros into +0
-        const total = id === "sum" && !(d & FLOATS) ? `r_wsum(${flat}, ${v.n}, ${site})` : `(r_npSum(${flat}, 0, ${v.n}) + 0)`;
+        const total = whole ? `r_wsum(${flat}, ${v.n}, ${site})` : `(r_npSum(${flat}, 0, ${v.n}) + 0)`;
         return this.scalar(id === "sum" ? total : `(${total} / ${v.n})`, d);
       }
       case "argmin":
@@ -783,9 +788,13 @@ export class Generator {
         return this.scalar(`r_${id}(${this.flatten(v, true)}, ${v.n}, ${site})`, PI);
       case "argsort":
       case "sort":
-      case "cumsum":
+      case "cumsum": {
         listOnly();
-        return this.fresh(`r_${id}(${this.flatten(v, true)}, ${v.n})`, id === "argsort" ? NI : id === "sort" ? v.d : counted(v.d));
+        const d = id === "argsort" ? NI : id === "sort" ? v.d : counted(v.d);
+        // each running sum of whole numbers is checked: they are then all exact
+        const made = `r_${id}(${this.flatten(v, true)}, ${v.n})`;
+        return this.fresh(id === "cumsum" && !(d & FLOATS) ? `r_wlist(${made}, ${site})` : made, d);
+      }
       case "roll": {
         listOnly();
         whole(1, "shift");
@@ -832,8 +841,10 @@ export class Generator {
         noTruth(b, 1);
         if (b.r !== 1 || (v.r !== 1 && v.r !== 2)) this.fail(`${pre} needs two lists, or a table and a list.`, e);
         const d = promote([v.d, b.d]);
-        if (v.r === 1) return this.scalar(`r_dot(${this.flatten(v, true)}, ${this.flatten(b, true)}, ${v.n}, ${b.n}, ${site})`, d);
-        return this.fresh(`r_dot2(${this.solid(v).js}, ${this.flatten(b, true)}, ${b.n}, ${site})`, d);
+        // two lists of whole numbers: exact while the sizes of the products add up to less than 2^53 (r_wdot)
+        const w = (v.d | b.d) & FLOATS ? "" : "w";
+        if (v.r === 1) return this.scalar(`r_${w}dot(${this.flatten(v, true)}, ${this.flatten(b, true)}, ${v.n}, ${b.n}, ${site})`, d);
+        return this.fresh(`r_${w}dot2(${this.solid(v).js}, ${this.flatten(b, true)}, ${b.n}, ${site})`, d);
       }
     }
   }

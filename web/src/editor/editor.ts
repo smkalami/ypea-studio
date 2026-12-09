@@ -3,11 +3,11 @@
 // ui/Code.tsx loads this file when the first code field is shown, and shows a plain field
 // until then. The colors are in styles/components.css, from the tokens.
 
-import { autocompletion, closeBrackets, closeBracketsKeymap, type Completion, type CompletionContext, completionKeymap, type CompletionResult } from "@codemirror/autocomplete";
+import { autocompletion, closeBrackets, closeBracketsKeymap, closeCompletion, completionStatus, type Completion, type CompletionContext, completionKeymap, type CompletionResult } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { localCompletionSource, python, pythonLanguage } from "@codemirror/lang-python";
 import { bracketMatching, indentOnInput, indentUnit, syntaxHighlighting, syntaxTree } from "@codemirror/language";
-import { EditorState, type Extension, StateEffect, StateField } from "@codemirror/state";
+import { Compartment, EditorState, type Extension, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { classHighlighter, highlightTree } from "@lezer/highlight";
 import { BUILTINS, OPS } from "../../../engine/lang/check.ts";
@@ -36,6 +36,8 @@ export interface EditorOptions {
   /** Read at each completion, so that it always gives the project as it is now. */
   names: () => Names;
   onChange: (value: string) => void;
+  /** No change by key, paste or command, while the text can still be read, selected and copied (decision 73). */
+  readOnly?: boolean;
 }
 
 export interface Editor {
@@ -47,6 +49,7 @@ export interface Editor {
   focus(selection?: { anchor: number; head: number }): void;
   /** Puts text in place of the selection, as one change and one step of Undo. A `block` (function definitions) goes on lines of its own, with a blank line around it. */
   insert(text: string, block?: boolean): void;
+  readOnly(on: boolean): void;
   destroy(): void;
 }
 
@@ -105,8 +108,9 @@ export function highlight(code: string): { text: string; className: string }[] {
   return out;
 }
 
-export function mount({ parent, value, mode, attributes, names, onChange }: EditorOptions): Editor {
-  let shown = attributes;
+export function mount({ parent, value, mode, attributes, names, onChange, readOnly = false }: EditorOptions): Editor {
+  let shown = attributes, locked = readOnly;
+  const lock = new Compartment();
   const extensions: Extension[] = [
     lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), history(), bracketMatching(), closeBrackets(), indentOnInput(),
     // the language refuses a tab in indentation
@@ -134,15 +138,20 @@ export function mount({ parent, value, mode, attributes, names, onChange }: Edit
     }),        EditorView.contentAttributes.of(() => shown),
     EditorView.updateListener.of((update) => {
       if (update.docChanged) onChange(update.state.doc.toString());
+      // Completions are looked up 100 ms after typing, and a list that arrives after the focus has left would stay
+      // open over the page (CodeMirror closes it on blur only when it is already shown). So it is closed then.
+      if (!update.view.hasFocus && completionStatus(update.state) === "active" && completionStatus(update.startState) !== "active") setTimeout(() => update.view.hasFocus || closeCompletion(update.view));
     }),
   ];
-  const view = new EditorView({ parent, state: EditorState.create({ doc: value, extensions }) });
+  // a new state keeps whether the editor is read only
+  const stateOf = (doc: string) => EditorState.create({ doc, extensions: [...extensions, lock.of(EditorState.readOnly.of(locked))] });
+  const view = new EditorView({ parent, state: stateOf(value) });
   return {
     set(next) {
       if (next === view.state.doc.toString()) return;
       // A new state, so that the editor's own undo starts again: its older steps belong to a text that is gone,
       // and one of them could bring back what the undo of the project has already brought back.
-      view.setState(EditorState.create({ doc: next, extensions }));
+      view.setState(stateOf(next));
     },
     attributes(next) {
       shown = next;
@@ -163,6 +172,11 @@ export function mount({ parent, value, mode, attributes, names, onChange }: Edit
       }
       view.dispatch(view.state.replaceSelection(text), { userEvent: "input.paste", scrollIntoView: true });
       view.focus();
+    },
+    readOnly(on) {
+      if (on === locked) return;
+      locked = on;
+      view.dispatch({ effects: lock.reconfigure(EditorState.readOnly.of(on)) });
     },
     destroy: () => view.destroy(),
   };

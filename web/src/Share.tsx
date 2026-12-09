@@ -259,7 +259,7 @@ export function SharePanel({ project, results, comparison, experimentId, setExpe
           <Group heading="Python script">
             <p className="lead">
               One file that repeats this run with the <code>ypea</code> package: the same solver, settings, budget and seed. The Python run follows
-              the app closely: number for number with most solvers, and within the last digits with CMA-ES, IPOP-CMA-ES, FA, or functions such as exp and log.
+              the app closely: number for number with most solvers, and within the last digits with CMA-ES, IPOP-CMA-ES, FA, the ant colony solvers, or functions such as exp and log.
               The start of the script says exactly how.
             </p>
             <div className="row actions"><Save label={<>Python Script (<code>.py</code>)</>} onClick={work("The Python script", files.python)} /></div>

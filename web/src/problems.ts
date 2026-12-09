@@ -8,7 +8,7 @@ import type { Project } from "../../engine/project.ts";
 import { importStandard } from "../../engine/tsplib.ts";
 import { INSTANCES } from "../../examples/instances/index.ts";
 import type { InstanceRecord } from "../../examples/instances/record.ts";
-import { suggest } from "./suggest.ts";
+import { suggestFor } from "./suggest.ts";
 import type { IconName } from "./ui/Icon.tsx";
 
 export interface ProblemType {
@@ -35,7 +35,7 @@ export const PROBLEM_TYPES: ProblemType[] = GENERATORS.map((generator) => ({ gen
 
 /** A project without a solver, with the suggested solver as its first experiment. */
 export function withSolver(made: Generated): Project {
-  const { method, settings, budget } = suggest(made.variables);
+  const { method, settings, budget } = suggestFor(made);
   return { ...made, run: { method, settings: { ...settings }, budget, seed: 1 } };
 }
 

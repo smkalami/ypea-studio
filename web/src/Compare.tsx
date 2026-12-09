@@ -192,13 +192,13 @@ export function ComparePanel({ project, form, setForm, running, ended, kept, onS
   );
 }
 
-/** The page of one kept experiment: its summary, its charts, its tests, what ran, its downloads and its Delete button. */
-export function ComparisonPage({ stored, project, help, onShare, onDelete }: { stored: StoredComparison & { number: number }; project: Project; help: Help; onShare: () => void; onDelete: () => void }) {
+/** The page of one kept experiment: its summary, its charts, its tests, what ran, its downloads and its Delete button (not offered without `onDelete`, while another tab edits the project). */
+export function ComparisonPage({ stored, project, help, onShare, onDelete }: { stored: StoredComparison & { number: number }; project: Project; help: Help; onShare: () => void; onDelete?: () => void }) {
   return (
     <>
       <div className="section-head">
         <h3 id="panel-heading" tabIndex={-1}><Icon name="chart-column" />Experiment {stored.number}</h3>
-        <button type="button" className="btn btn-quiet btn-compact" onClick={onDelete}><Icon name="trash" />Delete This Experiment</button>
+        {onDelete && <button type="button" className="btn btn-quiet btn-compact" onClick={onDelete}><Icon name="trash" />Delete This Experiment</button>}
       </div>
       <Summary stored={stored} project={project} changed={comparisonChanged(stored, project)} help={help} onShare={onShare} />
     </>

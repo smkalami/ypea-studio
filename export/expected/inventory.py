@@ -1,4 +1,4 @@
-# Exported from YPEA Studio 0.2.0. Tested with ypea 1.1.0, which needs Python 3.10 or newer.
+# Exported from YPEA Studio 0.3.0. Tested with ypea 1.1.0, which needs Python 3.10 or newer.
 # Install it with: pip install ypea==1.1.0
 #
 # Inventory control
@@ -14,6 +14,9 @@
 #   restarts came at the same evaluations as in the app in all 40 measured runs.
 # - With FA (ypea.FA) the two runs agree to the last digits, not exactly: about 3e-14 of the
 #   best value after 3000 evaluations, because its attraction uses exp.
+# - With Ant System, ACS and MMAS (ypea.AntSystem, ypea.AntColonySystem and
+#   ypea.MaxMinAntSystem) the two runs can drift in a late digit, because they raise numbers to
+#   powers such as beta = 5.
 # - With NSGA-II, NSGA-III, SPEA2 and MOEA/D (ypea.NSGAII, ypea.NSGAIII, ypea.SPEA2 and
 #   ypea.MOEAD) the same solutions enter and leave the front at the same evaluations, and their
 #   values agree to the last digits, not exactly, because SBX and polynomial mutation raise
