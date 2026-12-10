@@ -2349,7 +2349,11 @@ async function check(browser, prefix) {
   const text = async (download) => readFile(await download.path(), "utf8");
   const save = async (name, within = page) => {
     try {
-      return (await Promise.all([page.waitForEvent("download"), within.getByRole("button", { name, exact: true }).click()]))[0];
+      const started = Date.now();
+      // a PNG of 300 dpi takes long to encode on a slow machine without a GPU (CI), so the wait is long and a slow one is said
+      const [download] = await Promise.all([page.waitForEvent("download", { timeout: 120000 }), within.getByRole("button", { name, exact: true }).click()]);
+      if (Date.now() - started > 5000) say(`${name}: the download took ${((Date.now() - started) / 1000).toFixed(1)} s`);
+      return download;
     } catch (error) {
       // say what the page said instead of a download, for a failure on a machine that cannot be watched (CI)
       const said = await page.locator('[role=alert], [role=status], .error').allTextContents().catch(() => []);
