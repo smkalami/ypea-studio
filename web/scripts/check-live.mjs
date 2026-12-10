@@ -27,6 +27,8 @@ try {
   const setup = (await page.locator(".runbar .setup strong").innerText()).trim();
   await page.locator(".sidebar").getByRole("treeitem", { name: new RegExp(`^${setup}`) }).first().click();
   await page.getByRole("button", { name: "Run", exact: true }).click();
+  // the page stays on the solver after a run (decision 78): its summary line opens the new run
+  await page.locator(".latest-run").getByRole("button").click({ timeout: 120000 });
   const result = page.locator(".result");
   await result.waitFor();
   const text = await result.innerText();
