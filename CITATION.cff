@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+message: "If you use YPEA Studio in your research, please cite it as below."
+title: "YPEA Studio"
+abstract: "A free browser app for describing an optimization problem visually and solving it with the metaheuristics of the ypea library, with the same results as the library and an export of every run as a Python script."
+type: software
+authors:
+  - family-names: "Kalami Heris"
+    given-names: "Mostapha"
+    orcid: "https://orcid.org/0000-0002-2425-3796"
+    affiliation: "Sheffield Hallam University"
+version: 0.4.0
+date-released: 2026-12-10
+license: MIT
+url: "https://ypea.yarpiz.com/"
+repository-code: "https://github.com/smkalami/ypea-studio"
+keywords:
+  - optimization
+  - metaheuristics
+  - evolutionary algorithms
+  - swarm intelligence
+  - browser app
+references:
+  - type: software
+    title: "YPEA: Yarpiz Evolutionary Algorithms for Python"
+    authors:
+      - family-names: "Kalami Heris"
+        given-names: "Mostapha"
+    version: 1.1.0
+    doi: "10.5281/zenodo.24744973"
+    repository-code: "https://github.com/smkalami/ypea-python"

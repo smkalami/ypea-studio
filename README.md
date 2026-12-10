@@ -69,6 +69,16 @@ The seven application examples are those of the ypea documentation. `examples/ma
 - **Antenna array.** The best published value is from Goudos and Sahalos (2016).
 - **PID tuning and inventory control** use no outside data. The random demand of the inventory example is drawn by `examples/make_demand.py`, with the seed of ypea's example.
 
+## Cite
+
+If YPEA Studio helps your research, please cite it (see `CITATION.cff`):
+
+```
+Mostapha Kalami Heris, YPEA Studio, version 0.4.0, 2026. https://ypea.yarpiz.com/
+```
+
+If your numbers come from an exported Python script, also cite the release of `ypea` that ran it.
+
 ## Author
 
 YPEA was created and is maintained by Mostapha Kalami Heris ([ORCID](https://orcid.org/0000-0002-2425-3796), [Yarpiz](https://yarpiz.com/author/mostapha-kalami-heris)). Follow him on [GitHub](https://github.com/smkalami), [LinkedIn](https://linkedin.com/in/smkalami), [X](https://x.com/smkalami).
