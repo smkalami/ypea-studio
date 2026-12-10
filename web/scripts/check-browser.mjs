@@ -2385,6 +2385,19 @@ async function check(browser, prefix) {
         await step("toBlob of 1528 by 5000", () => new Promise((yes) => canvas.toBlob((b) => yes(b ? b.size : "null"), "image/png")));
         return out;
       }).catch((e) => [`the steps failed: ${e.message}`]);
+      // a download that starts 2 s after the click, outside its user activation, as the PNG does after its work
+      const late = await Promise.all([
+        page.waitForEvent("download", { timeout: 15000 }).then(() => "came", () => "never came"),
+        page.evaluate(async () => {
+          await new Promise((yes) => setTimeout(yes, 2000));
+          const link = document.createElement("a");
+          link.href = URL.createObjectURL(new Blob(["x"], { type: "text/plain" }));
+          link.download = "late.txt";
+          link.click();
+          return navigator.userActivation?.isActive;
+        }),
+      ]);
+      steps.push(`a late download of a small file ${late[0]} (user activation ${late[1]})`);
       throw new Error(`${name}: no download. The page said: ${JSON.stringify(said.filter(Boolean))}. Steps: ${steps.join("; ")}`, { cause: error });
     }
   };
