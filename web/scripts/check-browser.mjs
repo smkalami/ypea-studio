@@ -89,7 +89,8 @@ async function check(browser, prefix) {
   // runs and checks use two worker files, so that the runs can be counted
   let runWorkers = 0, helpWorkers = 0;
   page.on("worker", (worker) => (/\/worker-[^/]*\.js$/.test(worker.url()) ? runWorkers++ : /\/helper-[^/]*\.js$/.test(worker.url()) ? helpWorkers++ : problems.push(`unknown worker: ${worker.url()}`)));
-  page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
+  // WebKit reports a ResizeObserver that settles in a later frame as an error. It is a notice of the browser, not a fault of the page.
+  page.on("pageerror", (error) => /^ResizeObserver loop/.test(error.message) || problems.push(`page error: ${error.message}`));
   page.on("console", (message) => appError(message) && problems.push(`console error: ${message.text()}`));
   page.on("requestfailed", (request) => problems.push(`request failed (${request.failure()?.errorText}, on ${page.url()}): ${request.url()}`));
   page.on("response", (response) => response.status() >= 400 && problems.push(`status ${response.status()}: ${response.url()}`));
@@ -463,7 +464,7 @@ async function check(browser, prefix) {
     const own = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
     const [a, b] = [await own.newPage(), await own.newPage()];
     for (const [p, label] of [[a, "tab A"], [b, "tab B"]]) {
-      p.on("pageerror", (error) => problems.push(`${label} page error: ${error.message}`));
+      p.on("pageerror", (error) => /^ResizeObserver loop/.test(error.message) || problems.push(`${label} page error: ${error.message}`));
       p.on("console", (message) => appError(message) && problems.push(`${label} console error: ${message.text()}`));
     }
     const named = (p, name) => p.getByRole("heading", { name, exact: true });
@@ -554,7 +555,7 @@ async function check(browser, prefix) {
     await bare.addInitScript(() => Object.defineProperty(Navigator.prototype, "locks", { get: () => undefined }));
     const [c, d] = [await bare.newPage(), await bare.newPage()];
     for (const [p, label] of [[c, "tab C"], [d, "tab D"]]) {
-      p.on("pageerror", (error) => problems.push(`${label} page error: ${error.message}`));
+      p.on("pageerror", (error) => /^ResizeObserver loop/.test(error.message) || problems.push(`${label} page error: ${error.message}`));
       p.on("console", (message) => appError(message) && problems.push(`${label} console error: ${message.text()}`));
     }
     await c.goto(site.url);
@@ -2346,7 +2347,15 @@ async function check(browser, prefix) {
 
   // Share: every download of the result and of the comparison.
   const text = async (download) => readFile(await download.path(), "utf8");
-  const save = async (name, within = page) => (await Promise.all([page.waitForEvent("download"), within.getByRole("button", { name, exact: true }).click()]))[0];
+  const save = async (name, within = page) => {
+    try {
+      return (await Promise.all([page.waitForEvent("download"), within.getByRole("button", { name, exact: true }).click()]))[0];
+    } catch (error) {
+      // say what the page said instead of a download, for a failure on a machine that cannot be watched (CI)
+      const said = await page.locator('[role=alert], [role=status], .error').allTextContents().catch(() => []);
+      throw new Error(`${name}: no download. The page said: ${JSON.stringify(said.filter(Boolean))}`, { cause: error });
+    }
+  };
   // the two most used files are next to the result
   await side("First setup").click();
   await openResult();

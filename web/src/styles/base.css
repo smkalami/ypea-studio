@@ -99,7 +99,7 @@ a:focus-visible { border-radius: var(--radius-sm); }
 .btn-danger { background: var(--danger-ink); color: var(--on-danger); }
 .btn-primary:focus-visible, .btn-danger:focus-visible { border-color: transparent; box-shadow: var(--focus-halo-on-fill); }
 .btn-compact { min-block-size: var(--control-h-compact); padding-inline: var(--space-row); }
-.btn-icon { inline-size: var(--control-h); padding-inline: 0; }
+.btn-icon { inline-size: var(--control-h); padding-inline: 0; flex-shrink: 0; }  /* a long heading beside it must not squeeze it under 24px */
 .btn-icon.btn-compact { inline-size: var(--control-h-compact); }
 /* a button that is only its words, where a box would break the line it sits in: a heading of a table that sorts, the name of a row that opens */
 .btn-plain { min-block-size: 0; padding: 0; color: inherit; font-weight: inherit; white-space: nowrap; }

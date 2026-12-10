@@ -191,7 +191,7 @@
   --card-min: 17rem;       /* the narrowest card in a grid of cards */
   --figure: 27.5rem;       /* a drawing at its natural size, where its text is at full size */
   --figure-max: 34rem;
-  --run-width: 7.5rem;     /* the Run button, the same width as Cancel */
+  --run-width: 8.5rem;     /* the Run button, the same width as Cancel, also in the wider sans-serif fonts of Linux */
   --progress-width: 12rem;
   --duration-spin: 900ms;  /* one turn of the loading mark */
 

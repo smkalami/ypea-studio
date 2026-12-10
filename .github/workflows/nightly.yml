@@ -36,11 +36,16 @@ jobs:
         run: node --test "engine/lang/*.test.ts"
       - name: Engine and export tests, with the scripts run in Python
         run: node --test
-      - name: The parity cases and the language cases, written again from ypea and Python
+      # The stored cases are written on Windows. Linear algebra (CMA-ES, IPOP-CMA-ES) and exp, log
+      # and ** in Linux's libm round some last digits otherwise, so the cases are written again
+      # here and the engine must agree with them, within the bounds its tests already allow.
+      - name: The parity cases and the language cases, written again from ypea and Python on Linux
         run: |
           .venv/bin/python spec/parity/make_cases.py
           .venv/bin/python spec/language/make_cases.py
-          git diff --stat --exit-code -- spec
+          git diff --stat -- spec
+      - name: The engine against the cases written on Linux
+        run: node --test
 
   browser:
     if: github.repository == 'smkalami/ypea-studio'
