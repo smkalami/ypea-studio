@@ -15,9 +15,14 @@ permissions:
 
 # Only the public repository runs it, where Actions minutes are free.
 jobs:
+  # Windows, where the stored cases are written: NumPy on Linux rounds some last digits otherwise,
+  # and by how much depends on the runner's processor (measured on 2026-12-10).
   python:
     if: github.repository == 'smkalami/ypea-studio'
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,27 +30,23 @@ jobs:
           node-version: 26
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.14"
       # The pinned release is YPEA_TESTED in engine/run.ts.
       - name: Install the pinned ypea into .venv
         run: |
           version=$(sed -n 's/.*YPEA_TESTED = "\(.*\)".*/\1/p' engine/run.ts)
           python -m venv .venv
-          .venv/bin/python -m pip install --no-cache-dir "ypea==$version"
+          .venv/Scripts/python -m pip install --no-cache-dir "ypea==$version"
       - name: Translator tests
         run: node --test "engine/lang/*.test.ts"
       - name: Engine and export tests, with the scripts run in Python
         run: node --test
-      # The stored cases are written on Windows. Linear algebra (CMA-ES, IPOP-CMA-ES) and exp, log
-      # and ** in Linux's libm round some last digits otherwise, so the cases are written again
-      # here and the engine must agree with them, within the bounds its tests already allow.
-      - name: The parity cases and the language cases, written again from ypea and Python on Linux
+      # The cases written again must be the stored ones.
+      - name: The parity cases and the language cases, written again from ypea and Python
         run: |
-          .venv/bin/python spec/parity/make_cases.py
-          .venv/bin/python spec/language/make_cases.py
-          git diff --stat -- spec
-      - name: The engine against the cases written on Linux
-        run: node --test
+          .venv/Scripts/python spec/parity/make_cases.py
+          .venv/Scripts/python spec/language/make_cases.py
+          git diff --stat --exit-code -- spec
 
   browser:
     if: github.repository == 'smkalami/ypea-studio'

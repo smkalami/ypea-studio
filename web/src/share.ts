@@ -51,7 +51,8 @@ export function saveFile(name: string, content: string | Blob, type: string): vo
   link.href = url;
   link.download = name;
   link.click();
-  URL.revokeObjectURL(url);
+  // the browser reads the file after the click returns, so the address must outlive it, or a slow machine saves nothing
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 const projectFileName = (name: string) => String(name).replace(/[\\/:*?"<>|\s]+/g, "-");
