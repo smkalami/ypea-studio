@@ -100,9 +100,11 @@ export function assertCloseFront(name: string, method: Method, bound: number): n
   assert.equal(result.evaluations.used, trace.nfe, "evaluations used");
   assert.deepEqual(result.trace.nfe, trace.traceNfe, `${name}: the evaluations at which solutions entered the front`);
   assert.deepEqual(result.trace.removed, trace.traceRemoved, `${name}: the evaluations at which they left it`);
+  // relative to the largest magnitude of each objective in the run (owner decision 60), so that a value near 0 is not held to more
+  const scale = result.trace.objectives[0]?.map((_, k) => Math.max(...result.trace.objectives.map((row, i) => Math.max(Math.abs(row[k]), Math.abs(number(trace.traceF[i][k]))))));
   let worst = 0;
   result.trace.objectives.forEach((row, i) => row.forEach((f, k) => {
-    const g = number(trace.traceF[i][k]), d = f === g ? 0 : Math.abs(f - g) / Math.max(Math.abs(f), Math.abs(g));
+    const g = number(trace.traceF[i][k]), d = f === g ? 0 : Math.abs(f - g) / scale[k];
     worst = Math.max(worst, d);
     assert.ok(d <= bound, `${name}: entry ${i}, objective ${k}: ypea ${g}, Studio ${f}, relative difference ${d}`);
   }));

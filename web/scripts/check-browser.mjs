@@ -2357,7 +2357,35 @@ async function check(browser, prefix) {
     } catch (error) {
       // say what the page said instead of a download, for a failure on a machine that cannot be watched (CI)
       const said = await page.locator('[role=alert], [role=status], .error').allTextContents().catch(() => []);
-      throw new Error(`${name}: no download. The page said: ${JSON.stringify(said.filter(Boolean))}`, { cause: error });
+      // each step of a PNG made from an SVG, timed, to find the one that never ends
+      const steps = await page.evaluate(async () => {
+        const out = [];
+        const step = async (what, work) => {
+          const started = performance.now();
+          try { out.push(`${what}: ${await Promise.race([work(), new Promise((_, no) => setTimeout(() => no(new Error("no answer in 15 s")), 15000))])} in ${Math.round(performance.now() - started)} ms`); }
+          catch (e) { out.push(`${what}: ${e.message}`); }
+        };
+        const font = performance.getEntriesByType("resource").map((r) => r.name).find((n) => /dejavu.*\.woff/.test(n));
+        let data = "";
+        await step(`fetch of the font ${font}`, async () => {
+          const blob = await (await fetch(font)).blob();
+          data = await new Promise((yes, no) => { const r = new FileReader(); r.onload = () => yes(r.result); r.onerror = () => no(r.error); r.readAsDataURL(blob); });
+          return blob.size;
+        });
+        await step("decode of an SVG with the font inside", async () => {
+          const withFont = `<svg xmlns="http://www.w3.org/2000/svg" width="440" height="300"><style>@font-face{font-family:"DejaVu Sans";src:url(${data}) format("woff")}</style><text x="10" y="20" font-family="DejaVu Sans">x</text></svg>`;
+          const i = new Image(); i.src = URL.createObjectURL(new Blob([withFont], { type: "image/svg+xml" })); await i.decode(); return i.naturalWidth;
+        });
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="440" height="300"><rect width="440" height="300" fill="#fff"/><text x="10" y="20">x</text></svg>';
+        const image = new Image();
+        await step("decode of a plain SVG", async () => { image.src = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })); await image.decode(); return image.naturalWidth; });
+        const canvas = document.createElement("canvas");
+        canvas.width = 1528; canvas.height = 5000;
+        await step("drawImage", async () => { canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height); return "drawn"; });
+        await step("toBlob of 1528 by 5000", () => new Promise((yes) => canvas.toBlob((b) => yes(b ? b.size : "null"), "image/png")));
+        return out;
+      }).catch((e) => [`the steps failed: ${e.message}`]);
+      throw new Error(`${name}: no download. The page said: ${JSON.stringify(said.filter(Boolean))}. Steps: ${steps.join("; ")}`, { cause: error });
     }
   };
   // the two most used files are next to the result

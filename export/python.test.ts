@@ -686,14 +686,16 @@ function assertCloseRun(run: PythonRun, result: RunResult, diagnostic: (text: st
 /**
  * A run with several objectives: the same solutions entered and left the front at the same evaluations, and the
  * final front is the same. Exact with both distribution indexes of NSGA-II at 0, and otherwise each value within
- * the relative 1e-15 of engine/methods/nsga2.test.ts.
+ * 1e-15 of engine/methods/nsga2.test.ts, relative to the largest magnitude of each objective (owner decision 60).
  */
 function assertSameFrontRun(run: any, result: FrontResult) {
   const exact = result.settings.crossover_eta === 0 && result.settings.mutation_eta === 0;
   const same = (a: number[][], b: number[][], what: string) => {
     if (exact) return assert.deepEqual(a, b, what);
+    // relative to the largest magnitude of each objective (owner decision 60), not to each value
+    const scale = a[0]?.map((_, k) => Math.max(...a.map((row, i) => Math.max(Math.abs(row[k]), Math.abs(b[i][k])))));
     a.forEach((row, i) => row.forEach((x, k) => {
-      const y = b[i][k], d = x === y ? 0 : Math.abs(x - y) / Math.max(Math.abs(x), Math.abs(y));
+      const y = b[i][k], d = x === y ? 0 : Math.abs(x - y) / scale[k];
       assert.ok(d <= 1e-15, `${what}: row ${i}, objective ${k}: Python ${x}, the app ${y}`);
     }));
   };
