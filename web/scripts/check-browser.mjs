@@ -2398,6 +2398,36 @@ async function check(browser, prefix) {
         }),
       ]);
       steps.push(`a late download of a small file ${late[0]} (user activation ${late[1]})`);
+      // the same steps as pngOf (web/src/share.ts) on the real SVG of this button, when it has one
+      const svgName = name.replace("(PNG)", "(SVG)");
+      if (svgName !== name && await within.getByRole("button", { name: svgName, exact: true }).count()) {
+        const [svgDownload] = await Promise.all([page.waitForEvent("download"), within.getByRole("button", { name: svgName, exact: true }).click()]);
+        const source = await readFile(await svgDownload.path(), "utf8");
+        steps.push(...await page.evaluate(async ({ source, font }) => {
+          const out = [];
+          const step = async (what, work) => {
+            const started = performance.now();
+            try { out.push(`${what}: ${await Promise.race([work(), new Promise((_, no) => setTimeout(() => no(new Error("no answer in 20 s")), 20000))])} in ${Math.round(performance.now() - started)} ms`); }
+            catch (e) { out.push(`${what}: ${e.message}`); }
+          };
+          const [, width, height] = source.match(/ width="([\d.]+)" height="([\d.]+)"/);
+          const scale = 300 / 72 / 1.2;
+          let data = "";
+          await step("the font as data", async () => {
+            const blob = await (await fetch(font)).blob();
+            data = await new Promise((yes) => { const r = new FileReader(); r.onload = () => yes(r.result); r.readAsDataURL(blob); });
+            return data.length;
+          });
+          const svg = source.replace(/^(<svg[^>]*>)/, `$1<style>@font-face{font-family:"DejaVu Sans";src:url(${data}) format("woff")}</style>`);
+          const image = new Image();
+          await step(`decode of the real SVG, ${width} by ${height}, ${svg.length} characters`, async () => { image.src = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })); await image.decode(); return image.naturalWidth; });
+          const canvas = document.createElement("canvas");
+          canvas.width = Number(width) * scale; canvas.height = Number(height) * scale;
+          await step(`drawImage on ${canvas.width} by ${canvas.height}`, async () => { canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height); return "drawn"; });
+          await step("toBlob", () => new Promise((yes) => canvas.toBlob((b) => yes(b ? b.size : "null"), "image/png")));
+          return out;
+        }, { source, font: performance === undefined ? "" : await page.evaluate(() => performance.getEntriesByType("resource").map((r) => r.name).find((n) => /dejavu.*\.woff/.test(n))) }).catch((e) => [`the real steps failed: ${e.message}`]));
+      }
       throw new Error(`${name}: no download. The page said: ${JSON.stringify(said.filter(Boolean))}. Steps: ${steps.join("; ")}`, { cause: error });
     }
   };
