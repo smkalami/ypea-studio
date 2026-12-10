@@ -1,5 +1,7 @@
 # YPEA Studio
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25031349.svg)](https://doi.org/10.5281/zenodo.25031349)
+
 YPEA Studio, by Yarpiz, is a free browser app in which a researcher or practitioner describes an optimization problem visually, gets a usable answer from one quick run with any of 30+ metaheuristics, and can then compare methods, share the project, or continue in Python with the [`ypea`](https://pypi.org/project/ypea/) package.
 
 - **The app:** https://ypea.yarpiz.com/
@@ -74,7 +76,7 @@ The seven application examples are those of the ypea documentation. `examples/ma
 If YPEA Studio helps your research, please cite it (see `CITATION.cff`):
 
 ```
-Mostapha Kalami Heris, YPEA Studio, version 0.4.0, 2026. https://ypea.yarpiz.com/
+Mostapha Kalami Heris, YPEA Studio, version 0.4.0, 2026. https://doi.org/10.5281/zenodo.25031349
 ```
 
 If your numbers come from an exported Python script, also cite the release of `ypea` that ran it.

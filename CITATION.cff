@@ -11,6 +11,7 @@ authors:
 version: 0.4.0
 date-released: 2026-12-10
 license: MIT
+doi: "10.5281/zenodo.25031349"
 url: "https://ypea.yarpiz.com/"
 repository-code: "https://github.com/smkalami/ypea-studio"
 keywords:

@@ -1,0 +1,95 @@
+# The full set of checks, every night and on demand. Each push already runs the fast
+# ones (Deploy: engine tests, app tests, type check and build). This adds:
+# - the translator's tests and the export tests that run the scripts in real Python,
+# - the parity cases written again from the pinned ypea, which must not change,
+# - the browser check in Chrome, Firefox and WebKit, and the design check.
+name: Nightly
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Only the public repository runs it, where Actions minutes are free.
+jobs:
+  python:
+    if: github.repository == 'smkalami/ypea-studio'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # The pinned release is YPEA_TESTED in engine/run.ts.
+      - name: Install the pinned ypea into .venv
+        run: |
+          version=$(sed -n 's/.*YPEA_TESTED = "\(.*\)".*/\1/p' engine/run.ts)
+          python -m venv .venv
+          .venv/bin/python -m pip install --no-cache-dir "ypea==$version"
+      - name: Translator tests
+        run: node --test "engine/lang/*.test.ts"
+      - name: Engine and export tests, with the scripts run in Python
+        run: node --test
+      - name: The parity cases and the language cases, written again from ypea and Python
+        run: |
+          .venv/bin/python spec/parity/make_cases.py
+          .venv/bin/python spec/language/make_cases.py
+          git diff --stat --exit-code -- spec
+
+  browser:
+    if: github.repository == 'smkalami/ypea-studio'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the pinned ypea into .venv
+        run: |
+          version=$(sed -n 's/.*YPEA_TESTED = "\(.*\)".*/\1/p' engine/run.ts)
+          python -m venv .venv
+          .venv/bin/python -m pip install --no-cache-dir "ypea==$version"
+      - name: Install the app's dependencies
+        run: npm ci
+        working-directory: web
+      - name: Install the browser
+        if: matrix.browser != 'chrome'
+        run: npx playwright-core install --with-deps ${{ matrix.browser }}
+        working-directory: web
+      - name: Browser check
+        run: npm run check:browser
+        working-directory: web
+        env:
+          BROWSER: ${{ matrix.browser }}
+
+  design:
+    if: github.repository == 'smkalami/ypea-studio'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install the app's dependencies
+        run: npm ci
+        working-directory: web
+      - name: Design check
+        run: npm run check:design
+        working-directory: web
