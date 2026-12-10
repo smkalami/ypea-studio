@@ -89,7 +89,7 @@ export const spea2: Method = {
     const { crossover, mutate } = variation(ctx);
     const select = (union: Population): [Population, Float64Array] => {
       const u = union.n, dom = new Uint8Array(u * u), Fm = new Float64Array(u * m);
-      for (let i = 0; i < u; i++) for (let j = 0; j < u; j++) dom[i * u + j] = +dominates(signs, union.F, union.V, i, union.F, union.V, j);
+      for (let i = 0; i < u; i++) for (let j = 0; j < u; j++) dom[i * u + j] = +dominates(signs, union.F, union.V, i, union.F, union.V, j, ev.problem.penalty);
       for (let i = 0; i < u; i++) for (let k = 0; k < m; k++) Fm[i * m + k] = signs[k] * union.F[i * m + k];
       const fit = spea2Fitness(dom, Fm, u, m);
       const nondom = [...fit.keys()].filter((i) => fit[i] < 1);

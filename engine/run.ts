@@ -5,14 +5,14 @@ import { measure, scaleOf, type Op } from "./constraints.ts";
 import { type ConstructionOptions, resolveHeuristic } from "./construction.ts";
 import { Evaluator, type Population } from "./evaluator.ts";
 import { derivedRefPoint, type FrontIndicators, frontIndicators, hypervolume as hypervolumeOf, igd as igdOf, indicatorBasis, type IndicatorBasis } from "./indicators.ts";
-import { type Context, type Method, ranks, type Settings } from "./methods/common.ts";
+import { type Context, type Method, ranks, type Settings, type SolverValue, type StageLog } from "./methods/common.ts";
 import { isSolverValue, memetic } from "./methods/sequence.ts";
-import { METHODS, resolveSettings } from "./methods/index.ts";
+import { METHODS, objectiveKind, resolveSettings } from "./methods/index.ts";
 import { frontMask, nondominatedSort } from "./pareto.ts";
 import { buildProblem, objectivesOf, type PlainSolution, type Problem, type Project, type Solution } from "./project.ts";
 import { deriveSeed, philox, Rng } from "./rng.ts";
 
-export const APP_VERSION = "0.3.0";
+export const APP_VERSION = "0.4.0";
 /** The ypea release that exports are tested with. Rerun the parity cases against a new release before moving it. */
 export const YPEA_TESTED = "1.1.0";
 
@@ -166,12 +166,20 @@ function contextOf(project: Project, rng: Rng, evaluator: Evaluator, method: Met
   return ctx;
 }
 
-/** Refuses a solver that does not solve the project's number of objectives, as ypea's Algorithm._check does. */
-export function checkObjectives(method: Method, nObj: number): void {
-  if (nObj > 1 && method.objectives !== "multi" && method.objectives !== "both") {
+/**
+ * Refuses a solver that does not solve the project's number of objectives, as ypea's Algorithm._check does. A
+ * Sequence is checked by its stages (`settings`). A local search needs one objective: ypea compares its solutions
+ * by one objective value, so it refuses one on a problem of several, also inside a stage.
+ */
+export function checkObjectives(method: Method, nObj: number, settings: Settings = {}): void {
+  const kind = objectiveKind(method, settings);
+  if (kind === "none") throw new Error(`${method.name}: the stages must all solve problems of one objective, or all problems of several objectives.`);
+  if (nObj > 1 && kind === "single") {
     throw new Error(`${method.name} solves problems with one objective, and this project has ${nObj}. Choose a solver for multiple objectives, such as NSGA-II.`);
   }
-  if (nObj === 1 && method.objectives === "multi") throw new Error(`${method.name} solves problems with several objectives, and this project has one.`);
+  if (nObj === 1 && kind === "multi") throw new Error(`${method.name} solves problems with several objectives, and this project has one.`);
+  const searches = [settings, ...(Array.isArray(settings.stages) ? (settings.stages as SolverValue[]).map((s) => s.settings) : [])];
+  if (nObj > 1 && searches.some((s) => isSolverValue(s.local_search))) throw new Error(`A local search needs a problem of one objective, and this project has ${nObj}.`);
 }
 
 export function runProject(project: Project, options: RunOptions = {}): RunResult {
@@ -180,7 +188,7 @@ export function runProject(project: Project, options: RunOptions = {}): RunResul
   if (!method) throw new Error(`Unknown method "${project.run.method}". Available: ${Object.keys(METHODS).join(", ")}`);
   const settings = resolveSettings(method, project.run.settings);
   const problem = buildProblem(project);
-  checkObjectives(method, problem.nObj);
+  checkObjectives(method, problem.nObj, settings);
   const { budget } = project.run;
   const seed = deriveSeed(project.run.seed, runIndex);
   const started = performance.now();
@@ -230,7 +238,10 @@ export function runProject(project: Project, options: RunOptions = {}): RunResul
     timeMs: 0,
     ...(options.population && ctx.population ? { population: membersOf(problem, evaluator, ctx.population()) } : {}),
   };
-  const result = evaluator.archive ? { ...frontResult(project, problem, evaluator, nfe), ...made } : singleResult(project, problem, evaluator, nfe, made, ctx);
+  const result = evaluator.archive
+    // a Sequence: where each stage began and ended, for the run's page and the marks on its chart
+    ? { ...frontResult(project, problem, evaluator, nfe), ...made, ...(ctx.stages ? { stages: ctx.stages() } : {}) }
+    : singleResult(project, problem, evaluator, nfe, made, ctx);
   result.timeMs = performance.now() - started;
   return result;
 }
@@ -246,12 +257,23 @@ interface Made {
   timeMs: number;
   /** What the method kept at the end of the run, when it was asked for. */
   population?: Member[];
+  /** A Sequence: its stages as they ran. */
+  stages?: StageLog[];
 }
 
 /** The result of a run with one objective: the best solution and its trace. */
 function singleResult(project: Project, problem: Problem, evaluator: Evaluator, nfe: number[], made: Made, ctx: Context) {
   const bestSolution = problem.decode(evaluator.bestX!, 0);
   const best = inspect(problem, bestSolution);
+  const shown = (x: Float64Array, objective: number, violation: number, seen: Inspection) => ({
+    objective, violation, feasible: seen.feasible, constraints: seen.constraints, checks: seen.checks, solution: problem.named(problem.decode(x, 0)), codes: Array.from(x),
+  });
+  // under the rule "penalty" the best may break a constraint: ypea's best_feasible, the best feasible solution by its
+  // objective alone, with its own history and trace, and null when no solution was feasible
+  const penalty = problem.penalty !== null && {
+    bestFeasible: evaluator.feasibleX ? shown(evaluator.feasibleX, evaluator.feasibleF, 0, inspect(problem, problem.decode(evaluator.feasibleX, 0))) : null,
+    feasibleTrace: { nfe: evaluator.feasibleTraceNfe, objective: evaluator.feasibleTraceF },
+  };
   // a baseline or reference solution, and how far the result is from it in objective units
   const compare = (other: { label?: string; solution?: PlainSolution; objective?: number } | undefined) => {
     if (!other) return undefined;
@@ -262,27 +284,33 @@ function singleResult(project: Project, problem: Problem, evaluator: Evaluator, 
   return {
     // feasible means every constraint that is on holds in its own unit, which is what the user is shown.
     // A feasible best whose objective is not finite is no result: no feasible candidate gave a finite value (owner decision 6).
-    status: !best.feasible ? "No feasible solution found" : Number.isFinite(evaluator.bestF) ? "Best feasible solution found" : "No finite objective value was found",
-    best: {
-      objective: evaluator.bestF,
-      violation: evaluator.bestV,
-      feasible: best.feasible,
-      constraints: best.constraints,
-      checks: best.checks,
-      solution: problem.named(bestSolution),
-      codes: Array.from(evaluator.bestX!),
-    },
+    // under the rule "penalty" the words are of the best feasible solution, which the numbers of a run report then
+    status: penalty && !best.feasible && penalty.bestFeasible
+      ? (Number.isFinite(evaluator.feasibleF) ? "Best feasible solution found" : "No finite objective value was found")
+      : !best.feasible ? "No feasible solution found" : Number.isFinite(evaluator.bestF) ? "Best feasible solution found" : "No finite objective value was found",
+    best: shown(evaluator.bestX!, evaluator.bestF, evaluator.bestV, best),
     baseline: compare(project.baseline),
     reference: compare(project.reference),
     evaluations: { used: evaluator.nfe, budget: project.run.budget },
-    history: { nfe, best: evaluator.bestAt(nfe) },
+    history: { nfe, best: evaluator.bestAt(nfe), ...(penalty ? { bestFeasible: valuesAt(penalty.feasibleTrace.nfe, penalty.feasibleTrace.objective, nfe) } : {}) },
     // every improvement of the best solution, with the evaluation that found it
     trace: { nfe: evaluator.traceNfe, objective: evaluator.traceF, violation: evaluator.traceV },
+    // the rule "penalty" only: the best feasible solution and every improvement of it (absent under the rule "feasibility", where it is the best)
+    ...(penalty || {}),
     // what produced this result
     ...made,
     // a Sequence: where each stage began and ended, for the run's page and the marks on its chart
     ...(ctx.stages ? { stages: ctx.stages() } : {}),
   };
+}
+
+/** The last value of a trace of improvements within each number of evaluations in `points` (ascending), null before its first. */
+function valuesAt(traceNfe: number[], values: number[], points: number[]): (number | null)[] {
+  let k = -1;
+  return points.map((p) => {
+    while (k + 1 < traceNfe.length && traceNfe[k + 1] <= p) k++;
+    return k < 0 ? null : values[k];
+  });
 }
 
 /** The basis of a project's indicators: its true front and its reference point (ypea's experiment rule), or null with neither. */
@@ -356,7 +384,7 @@ function frontResult(project: Project, problem: Problem, evaluator: Evaluator, n
 function membersOf(problem: Problem, evaluator: Evaluator, pop: Population): Member[] {
   const { dim, nObj: m } = problem, count = problem.constraints.length;
   // with several objectives the rank is the member's front, 0 for the non-dominated ones
-  const rank = m > 1 ? nondominatedSort(problem.signs, pop.F, pop.V, pop.n) : ranks(evaluator, pop);
+  const rank = m > 1 ? nondominatedSort(problem.signs, pop.F, pop.V, pop.n, problem.penalty) : ranks(evaluator, pop);
   return Array.from({ length: pop.n }, (_, i) => ({
     rank: rank[i],
     codes: Array.from(pop.X.subarray(i * dim, (i + 1) * dim)),

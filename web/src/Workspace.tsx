@@ -27,7 +27,7 @@ import { Runs } from "./Runs.tsx";
 import { TryIt } from "./TryIt.tsx";
 import { type History, record as recordStep, redo, startHistory, undo } from "./history.ts";
 import { ConstraintsPanel, DataPanel, FunctionsPanel, ObjectivePanel, OverviewPanel, Rows, StaleStored, TYPE_NAMES, VariablesPanel, ViewPanel } from "./Problem.tsx";
-import { difference, OUTCOME_WORDS, outcomeOf } from "../../export/report.ts";
+import { difference, OUTCOME_WORDS, outcomeOf, reportedBest } from "../../export/report.ts";
 import { ask, type HelpRequest, type Issue, type RunMessage, type RunRequest, runJobs, TIME_LIMIT_MS, tooLong } from "./protocol.ts";
 import { download, downloadFolder } from "./share.ts";
 import { dateText } from "../../export/report-html.ts";
@@ -345,7 +345,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
     setKept(runs.map((r) => ({
       experiment: r.experiment, number: r.number!, problem: problemOf(r.project),
       // a run of several objectives has no one best value, so it is never the best kept run
-      found: !isFrontResult(r.result) && outcomeOf(r.result.best) === "found", objective: isFrontResult(r.result) ? NaN : r.result.best.objective, unit: objectivesOf(r.project)[0]?.unit,
+      found: !isFrontResult(r.result) && outcomeOf(reportedBest(r.result)) === "found", objective: isFrontResult(r.result) ? NaN : reportedBest(r.result).objective, unit: objectivesOf(r.project)[0]?.unit,
     })));
   }, (error) => (setAll([]), setLoadFailure(`The stored results could not be read. ${messageOf(error)}`))), [record.id]);
   /** Reads the stored runs again after this tab added, deleted, pinned or moved one, and tells a tab that shows the project read only. */
@@ -532,6 +532,8 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
    * when its solver now uses another or is gone ("Run 3 · PSO 1, as GA"). The tree leaves the algorithm out, so that a name stays
    * on one line: its mark says that the solver changed.
    */
+  // pinned runs first, each group newest first (decision 77)
+  const listed = (runs: StoredResult[]) => [...runs].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
   const runLabel = (stored: StoredResult, short = false) => {
     const solver = solverOf(stored), name = solver?.name || stored.project.run.name || solverName(stored.result.method);
     return `Run ${stored.number} · ${name}${short || solver?.method === stored.result.method ? "" : `, as ${shortOf(stored.result.method)}`}`;
@@ -561,7 +563,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
     },
     {
       key: "runs", label: NAMES.runs, icon: ICONS.runs, count: all?.length ?? 0,
-      children: (all ?? []).map((r) => ({ key: `run.${r.number}`, label: runLabel(r, true), icon: "rotate-ccw-clock" as IconName, pinned: r.pinned, earlier: changeOf(r) })),
+      children: listed(all ?? []).map((r) => ({ key: `run.${r.number}`, label: runLabel(r, true), icon: "rotate-ccw-clock" as IconName, pinned: r.pinned, earlier: changeOf(r) })),
     },
     { key: "comparisons", label: NAMES.comparisons, icon: ICONS.comparisons, count: comparisons.length, children: [...comparisons].reverse().map((c) => ({ key: `comparison.${c.number}`, label: `Experiment ${c.number}`, icon: "chart-column" as IconName })) },
     { key: "share", label: NAMES.share, icon: ICONS.share },
@@ -671,17 +673,8 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
         const saved = await saveResult(stored);
         setResults((old) => ({ ...old, [experiment.id]: saved }));
         await refreshRuns();
+        // the page stays on the solver, whose summary line now shows the new run, so that it can run again at once (decision 78)
         end({ state: "done", id: experiment.id });
-        // the new run's page opens, where its result is shown in full, while its setup is still the page shown (audit J2.1)
-        if (saved.number !== undefined && now.current === EXPERIMENT + experiment.id) {
-          select(`run.${saved.number}`);
-          // after the step of `select`, which shows the new page from its top: under a tall header the result comes up under the run bar
-          setTimeout(() => setTimeout(() => {
-            underBar(".result", true);
-            // a run started with Ctrl+Enter in a field of the setup: the field went with the page, and the focus goes to the result
-            if (document.activeElement === document.body) heading()?.focus({ preventScroll: true });
-          }));
-        }
       } catch (error) {
         setResults((old) => ({ ...old, [experiment.id]: stored }));
         end({ state: "error", id: experiment.id, message: `The run finished, but its result could not be saved: ${messageOf(error)}` });
@@ -705,8 +698,9 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
     if ((project === checked || blocking === EMPTY) && blocking) return setCompareEnded({ failed: true, text: `This project cannot run yet. ${blocking.message}` });
     // a solver that does not fit the number of objectives would stop the whole experiment, so it is named first
     const nObj = objectivesOf(plan.project).length;
-    const misfit = plan.experiments.find((e) => { try { checkObjectives(METHODS[e.setup.method], nObj); return false; } catch { return true; } });
-    if (misfit) return setCompareEnded({ failed: true, text: `${misfit.name} cannot take part: its algorithm ${nObj > 1 ? "solves one objective, and this project has several" : "solves several objectives, and this project has one"}. Leave it out of the experiment.` });
+    let why = "";
+    const misfit = plan.experiments.find((e) => { try { checkObjectives(METHODS[e.setup.method], nObj, e.setup.settings); return false; } catch (error) { why = (error as Error).message; return true; } });
+    if (misfit) return setCompareEnded({ failed: true, text: `${misfit.name} cannot take part. ${why} Leave it out of the experiment.` });
     const jobs = jobsOf(plan), slots = plan.experiments.map(() => [] as ReturnType<typeof comparableRun>[]);
     let done = 0;
     const end = (ended: { failed: boolean; text: string }) => {
@@ -819,7 +813,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
       other: run.state !== "idle" && run.id !== shown.id ? experiments.find((e) => e.id === run.id)?.name : undefined,
       result: newestRun && {
         status: runStatus(newestRun.result), outcome: runOutcome(newestRun.result),
-        objective: isFrontResult(newestRun.result) ? "" : withUnit(newestRun.result.best.objective, objectivesOf(newestRun.project)[0]?.unit), stale: stale(newestRun, shown),
+        objective: isFrontResult(newestRun.result) ? "" : withUnit(reportedBest(newestRun.result).objective, objectivesOf(newestRun.project)[0]?.unit), stale: stale(newestRun, shown),
       },
       blocked,
     });
@@ -1129,10 +1123,6 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
               )}
             </div>
           </div>
-          {/* On to the newest run of the solver of the bar, from every page but that run and that solver. */}
-          {!running && !comparisonPage && newestRun && selected !== pageOfRun(newestRun) && selected !== EXPERIMENT + shown.id && (
-            <button type="button" className="btn btn-quiet" onClick={() => select(pageOfRun(newestRun))}>Show the result<Icon name="chevron-right" /></button>
-          )}
           {/* a comparison shows here from every page, for as long as it runs */}
           {comparing && (
             <div className="comparing">
@@ -1210,7 +1200,7 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
                 <Rows
                   label="The newest run of each solver, one per row" head={["Solver", "Newest run", "Objective", "Against the baseline"]} numbers={["Objective"]}
                   rows={experiments.filter((e) => results[e.id]).map((e) => {
-                    const stored = results[e.id], result = stored.result, best = isFrontResult(result) ? undefined : result.best;
+                    const stored = results[e.id], result = stored.result, best = isFrontResult(result) ? undefined : reportedBest(result);
                     const { unit, sense } = objectivesOf(stored.project)[0] ?? {};
                     return {
                       key: e.id, name: e.name || "Unnamed", label: `Open ${e.name || "Unnamed"}, ${stored.number ? `run ${stored.number}` : "its result"}`, open: () => go(pageOfRun(stored)),
@@ -1264,11 +1254,11 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
           {page === "runs" && (
             <section aria-labelledby="panel-heading">
               <h3 id="panel-heading" tabIndex={-1}><Icon name="rotate-ccw-clock" />Runs</h3>
-              <p className="lead">Every kept run, newest first. Each run keeps the definition and the solver settings it used, also after its solver was changed or deleted.</p>
+              <p className="lead">Every run, pinned runs first, then newest first. Each run keeps the definition and the solver settings it used, also after its solver was changed or deleted.</p>
               {all?.length ? (
                 <Rows
-                  label="The kept runs, newest first, one per row" head={["Run", "Algorithm", "Finished", "Objective", "Since the run"]} numbers={["Objective"]}
-                  rows={all.map((r) => ({
+                  label="The runs, pinned first, then newest first, one per row" head={["Run", "Algorithm", "Finished", "Objective", "Since the run"]} numbers={["Objective"]}
+                  rows={listed(all).map((r) => ({
                     key: String(r.number), name: runLabel(r), label: `Open ${runLabel(r)}`, open: () => go(`run.${r.number}`),
                     cells: [
                       solverName(r.result.method), dateText(r.finished) ?? "",
@@ -1338,8 +1328,8 @@ export function Workspace({ record, part, arrival, onPart, onBack, onOpen }: { r
                 <section aria-labelledby="own-runs-heading">
                   <h4 id="own-runs-heading">Runs of This Solver</h4>
                   <Rows
-                    label={`The kept runs of ${edited.name}, newest first, one per row`} head={["Run", "Algorithm", "Finished", "Objective", "Since the run"]} numbers={["Objective"]}
-                    rows={(all ?? []).filter((r) => r.experiment === edited.id).map((r) => ({
+                    label={`The runs of ${edited.name}, pinned first, then newest first, one per row`} head={["Run", "Algorithm", "Finished", "Objective", "Since the run"]} numbers={["Objective"]}
+                    rows={listed((all ?? []).filter((r) => r.experiment === edited.id)).map((r) => ({
                       key: String(r.number), name: `Run ${r.number}`, label: `Open Run ${r.number}`, open: () => go(`run.${r.number}`),
                       cells: [
                         solverName(r.result.method), dateText(r.finished) ?? "",

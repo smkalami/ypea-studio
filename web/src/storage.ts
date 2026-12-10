@@ -32,14 +32,6 @@ export interface StoredProject {
 export const RESULT_VERSION = 2;
 
 /**
- * How many runs each solver keeps. A new run drops the oldest run of its own solver that is not
- * pinned beyond this number, so a pinned run counts toward it and is never dropped. Runs whose solver
- * was deleted are never dropped by it, and a file that is opened keeps every run it carries. The owner
- * has not decided how the limit is counted (decision 43).
- */
-export const RUNS_KEPT = 10;
-
-/**
  * A population of more codes than this (members times codes per member) is kept only while its
  * run is the newest. 50,000 codes are about 1 MB as stored (measured on eil51 with 1,000 members),
  * and a population of 100 members on the largest example is about 120 kB.
@@ -80,7 +72,7 @@ export interface StoredResult {
   number?: number;
   /** The number the run had inside its own solver, before runs were numbered by project (database version 3). For old addresses only. */
   old?: number;
-  /** A pinned run is never dropped to make room for a new one. It counts toward RUNS_KEPT. */
+  /** A run the user marked as one that matters. Pinned runs are listed first (decision 77). */
   pinned?: boolean;
   /** What the solver kept at the end of the run. Only in this browser, never in a file. */
   population?: Member[];
@@ -449,11 +441,10 @@ export async function loadResults(projectId: string): Promise<StoredResult[]> {
 }
 
 /**
- * Stores a new run of a solver, with the next number of its project, and gives it back with its id. Then
- * the oldest runs of the same solver that are not pinned go, until it keeps RUNS_KEPT, the new one included.
- * `trim` false keeps them all: for the runs of a file that is opened.
+ * Stores a new run of a solver, with the next number of its project, and gives it back with its id. Every
+ * run is kept: there is no limit while runs live only in this browser (decision 76).
  */
-export async function saveResult(result: Omit<StoredResult, "v" | "experiment" | "id" | "number"> & { experiment?: string }, trim = true): Promise<StoredResult> {
+export async function saveResult(result: Omit<StoredResult, "v" | "experiment" | "id" | "number"> & { experiment?: string }): Promise<StoredResult> {
   const experiment = result.experiment ?? "";
   const tx = (await database()).transaction([RUNS, RESULTS], "readwrite"), store = tx.objectStore(RUNS), lasts = tx.objectStore(RESULTS);
   let saved: StoredResult | undefined, last = 0, kept: Last = { projectId: lastKey(result.projectId) };
@@ -471,11 +462,7 @@ export async function saveResult(result: Omit<StoredResult, "v" | "experiment" |
     saved = { ...result, v: RESULT_VERSION, experiment, number, id: runKey(result.projectId, experiment, number) };
     store.put(saved);
     lasts.put({ ...kept, run: number });
-    let extra = trim ? old.length + 1 - RUNS_KEPT : 0;
-    for (const run of old) {
-      if (extra > 0 && !run.pinned) (store.delete(run.id!), extra--);
-      else if (large(run)) store.put({ ...run, population: undefined });
-    }
+    for (const run of old) if (large(run)) store.put({ ...run, population: undefined });
   };
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve(saved!);

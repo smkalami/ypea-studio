@@ -1,0 +1,218 @@
+{
+ "runs": [
+  {
+   "name": "random_zdt1",
+   "ypea": {
+    "class": "RandomSearch",
+    "kwargs": {
+     "pop_size": 20
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "random_zdt1 parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": 0,
+      "ub": 1
+     }
+    ],
+    "objectives": [
+     {
+      "name": "f1",
+      "sense": "min",
+      "source": "x[0]"
+     },
+     {
+      "name": "f2",
+      "sense": "min",
+      "source": "zdt1_f2(x)"
+     }
+    ],
+    "run": {
+     "method": "random",
+     "settings": {
+      "pop_size": 20
+     },
+     "budget": 1000,
+     "seed": 41
+    },
+    "functions": "def zdt1_f2(x):\n    g = 1 + 9 * ops.sum(x[1:]) / (len(x) - 1)\n    return g * (1 - ops.sqrt(x[0] / g))\n"
+   }
+  },
+  {
+   "name": "random_zdt1_archive",
+   "ypea": {
+    "class": "RandomSearch",
+    "kwargs": {
+     "pop_size": 25,
+     "max_archive": 12
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "random_zdt1_archive parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": 0,
+      "ub": 1
+     }
+    ],
+    "objectives": [
+     {
+      "name": "f1",
+      "sense": "min",
+      "source": "x[0]"
+     },
+     {
+      "name": "f2",
+      "sense": "min",
+      "source": "zdt1_f2(x)"
+     }
+    ],
+    "run": {
+     "method": "random",
+     "settings": {
+      "pop_size": 25,
+      "max_archive": 12
+     },
+     "budget": 1000,
+     "seed": 42
+    },
+    "functions": "def zdt1_f2(x):\n    g = 1 + 9 * ops.sum(x[1:]) / (len(x) - 1)\n    return g * (1 - ops.sqrt(x[0] / g))\n"
+   }
+  },
+  {
+   "name": "random_bnh_constrained",
+   "ypea": {
+    "class": "RandomSearch",
+    "kwargs": {
+     "pop_size": 24
+    }
+   },
+   "scales": [
+    20.0,
+    60.0
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "random_bnh_constrained parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 5
+     },
+     {
+      "name": "y",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 3
+     }
+    ],
+    "objectives": [
+     {
+      "name": "f1",
+      "sense": "min",
+      "source": "4 * x * x + 4 * y * y",
+      "unit": "kg"
+     },
+     {
+      "name": "f2",
+      "sense": "max",
+      "source": "-((x - 5) * (x - 5) + (y - 5) * (y - 5))"
+     }
+    ],
+    "run": {
+     "method": "random",
+     "settings": {
+      "pop_size": 24
+     },
+     "budget": 1200,
+     "seed": 43
+    },
+    "constraints": [
+     {
+      "name": "c1",
+      "left": "(x - 5) * (x - 5) + y * y",
+      "op": "<=",
+      "right": "25"
+     },
+     {
+      "name": "c2",
+      "left": "(x - 8) * (x - 8) + (y + 3) * (y + 3)",
+      "op": ">=",
+      "right": "7.7"
+     }
+    ]
+   }
+  },
+  {
+   "name": "random_three",
+   "ypea": {
+    "class": "RandomSearch",
+    "kwargs": {
+     "pop_size": 30
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "random_three parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       7
+      ],
+      "lb": 0,
+      "ub": 1
+     }
+    ],
+    "objectives": [
+     {
+      "name": "f1",
+      "sense": "min",
+      "source": "(1 + g(x)) * x[0] * x[1]"
+     },
+     {
+      "name": "f2",
+      "sense": "min",
+      "source": "(1 + g(x)) * x[0] * (1 - x[1])"
+     },
+     {
+      "name": "f3",
+      "sense": "min",
+      "source": "(1 + g(x)) * (1 - x[0])"
+     }
+    ],
+    "run": {
+     "method": "random",
+     "settings": {
+      "pop_size": 30
+     },
+     "budget": 900,
+     "seed": 44
+    },
+    "functions": "def g(x):\n    total = 0\n    for i in range(2, len(x)):\n        d = x[i] - 0.5\n        total += d * d\n    return total\n"
+   }
+  }
+ ]
+}

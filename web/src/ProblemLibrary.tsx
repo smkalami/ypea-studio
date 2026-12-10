@@ -28,6 +28,11 @@ const PICTURES: Record<string, ReactNode> = {
   facility_location: <><path {...S1} d="M14 16L6 8M14 16L4 26M14 16L22 6M34 32L44 26M34 32L42 42M34 32L24 40" />{dots([[6, 8], [4, 26], [22, 6], [44, 26], [42, 42], [24, 40]])}<rect className="fig-fill-series-1" x="10" y="12" width="8" height="8" /><rect className="fig-fill-series-1" x="30" y="28" width="8" height="8" /></>,
   portfolio: <><path {...MUTED} d="M6 6v36h36" /><path {...S1} d="M14 40C14 24 22 14 42 10" />{dots([[22, 34], [28, 28], [32, 36], [36, 22]], "fig-fill-muted")}</>,
   job_shop: <><path {...MUTED} d="M6 6v36" /><rect className="fig-fill-series-1" x="8" y="10" width="14" height="6" /><rect className="fig-fill-series-2" x="24" y="10" width="10" height="6" /><rect className="fig-fill-series-2" x="8" y="21" width="10" height="6" /><rect className="fig-fill-series-1" x="22" y="21" width="16" height="6" /><rect className="fig-fill-series-3" x="12" y="32" width="12" height="6" /><rect className="fig-fill-series-1" x="26" y="32" width="14" height="6" /></>,
+  qap: <><path {...MUTED} d="M10 12C18 4 30 4 38 12" /><path {...S1} d="M10 12L38 36M24 12L10 36M38 12L24 36" />{dots([[10, 12], [24, 12], [38, 12]])}<rect className="fig-fill-series-2" x="6" y="32" width="8" height="8" /><rect className="fig-fill-series-2" x="20" y="32" width="8" height="8" /><rect className="fig-fill-series-2" x="34" y="32" width="8" height="8" /></>,
+  gap: <><rect {...MUTED} x="6" y="8" width="36" height="8" /><rect {...MUTED} x="6" y="20" width="36" height="8" /><rect {...MUTED} x="6" y="32" width="36" height="8" /><rect className="fig-fill-series-1" x="8" y="10" width="12" height="4" /><rect className="fig-fill-series-2" x="22" y="10" width="10" height="4" /><rect className="fig-fill-series-3" x="8" y="22" width="20" height="4" /><rect className="fig-fill-series-1" x="8" y="34" width="8" height="4" /><rect className="fig-fill-series-2" x="18" y="34" width="14" height="4" /></>,
+  nqueens: <><path {...MUTED} d="M6 6h36v36H6ZM15 6v36M24 6v36M33 6v36M6 15h36M6 24h36M6 33h36" />{dots([[19.5, 10.5], [37.5, 19.5], [10.5, 28.5], [28.5, 37.5]], "fig-fill-series-1")}</>,
+  hub_location: <><path {...S2} d="M16 18L32 30" /><path {...S1} d="M16 18L6 8M16 18L4 26M16 18L20 6M32 30L44 24M32 30L40 42M32 30L22 40" />{dots([[6, 8], [4, 26], [20, 6], [44, 24], [40, 42], [22, 40]])}<rect className="fig-fill-series-1" x="12" y="14" width="8" height="8" /><rect className="fig-fill-series-1" x="28" y="26" width="8" height="8" /></>,
+  transportation: <><path {...S1} d="M10 12L38 8M10 12L38 24M10 36L38 24M10 36L38 40" /><rect className="fig-fill-series-1" x="6" y="8" width="8" height="8" /><rect className="fig-fill-series-1" x="6" y="32" width="8" height="8" />{dots([[38, 8], [38, 24], [38, 40]], "fig-fill-series-2")}</>,
 };
 
 // the known instances are fetched when one is chosen, each as a file of its own
@@ -59,6 +64,7 @@ function GenerateDialog({ type, onDone }: { type: ProblemType; onDone: (project?
   const [choice, setChoice] = useState(RANDOM);
   const [size, setSize] = useState<Record<string, unknown>>(defaultSizes(generator));
   const [seed, setSeed] = useState<unknown>(1);
+  const [encoding, setEncoding] = useState(generator.encodings?.[0].value);
   const [refusal, setRefusal] = useState("");
   const [busy, setBusy] = useState(false);
   const made = useRef<Project>(undefined), form = useRef<HTMLFormElement>(null);
@@ -91,7 +97,7 @@ function GenerateDialog({ type, onDone }: { type: ProblemType; onDone: (project?
           }
           if (seedIssue.length || generator.sizes.some((f) => sizeIssue(f).length)) return event.preventDefault();
           try {
-            made.current = generatedProject(generator, size as Record<string, number>, seed as number);
+            made.current = generatedProject(generator, size as Record<string, number>, seed as number, encoding);
           } catch (error) {
             event.preventDefault();
             setRefusal((error as Error).message);
@@ -114,6 +120,11 @@ function GenerateDialog({ type, onDone }: { type: ProblemType; onDone: (project?
         )}
         {record ? <InstanceFacts record={record} /> : (
           <>
+            {generator.encodings && (
+              <Field label="Encoding">
+                {(tie) => <Select {...tie} value={encoding!} onChange={setEncoding} options={generator.encodings!} />}
+              </Field>
+            )}
             {generator.sizes.map((f) => (
               <Field key={f.key} label={f.label} issues={sizeIssue(f)}>
                 {(tie) => <Num {...tie} value={size[f.key]} onChange={(value) => setSize({ ...size, [f.key]: value })} />}
@@ -147,7 +158,7 @@ export function ProblemLibrary({ onOpen }: { onOpen: (project: Project) => void 
   return (
     <section className="gallery problem-types" aria-labelledby="problems-heading">
       <h2 id="problems-heading" tabIndex={-1}>New Problem</h2>
-      <p>Ten classic problem types. A card builds a random instance from a size and a seed, or opens a known instance from the literature with its best known value, as a new project ready to run.</p>
+      <p>Fifteen classic problem types. A card builds a random instance from a size and a seed, or opens a known instance from the literature with its best known value, as a new project ready to run.</p>
       {/* the grid of the example cards, which mends a short last row */}
       <ul className="cards examples">
         {PROBLEM_TYPES.map((p) => (

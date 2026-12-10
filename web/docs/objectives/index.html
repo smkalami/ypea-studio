@@ -55,8 +55,10 @@
 
         <h3 id="solvers">The Five Solvers</h3>
         <p>
-          NSGA-II, NSGA-III, SPEA2, MOEA/D and MOPSO take such a project, and only such a project. NSGA-II is the usual first choice
-          for two or three objectives, and NSGA-III for more. <a href="./docs/solvers/#multiple-objectives">Chapter 13</a> describes
+          NSGA-II, NSGA-III, SPEA2, MOEA/D and MOPSO take such a project, and only such a project. Random Search takes either kind:
+          with several objectives it keeps the front of all the points it draws, a baseline for the others. A Sequence takes such a
+          project when all its stages do, and each stage starts from the best solutions of the stage before, taken front by front.
+          A local search needs one objective. NSGA-II is the usual first choice for two or three objectives, and NSGA-III for more. <a href="./docs/solvers/#multiple-objectives">Chapter 13</a> describes
           each of them and their settings. They agree with ypea to the last digits: the same solutions enter and leave the front at
           the same evaluations, and a value may differ in its last digit, because their operators raise numbers to real powers.
         </p>
@@ -154,7 +156,7 @@
         <ul>
           <li>With several objectives there is no single best value. A solver returns a front of solutions that no other solution dominates.</li>
           <li>"Add Objective" makes a project with several objectives, and the gallery holds 22 benchmarks with their true fronts.</li>
-          <li>Five solvers find fronts: NSGA-II, NSGA-III, SPEA2, MOEA/D and MOPSO.</li>
+          <li>Five solvers find fronts: NSGA-II, NSGA-III, SPEA2, MOEA/D and MOPSO. Random Search and a Sequence of such solvers take such a project too.</li>
           <li>GD, IGD, GD+ and IGD+ measure the distance to the true front, spacing the evenness, and the hypervolume both, against a reference point.</li>
         </ul>
         <p>Next, <a href="./docs/export/">chapter 17</a> takes the work out of the browser: as files, as a report, and as a Python script.</p>

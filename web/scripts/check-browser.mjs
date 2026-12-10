@@ -324,6 +324,7 @@ async function check(browser, prefix) {
     await saved();
     await run();
     await finished();
+    await openResult(); // the page stays on the solver after a run (decision 78)
     await saved();
     await unwritten(name);
     const record = await recordOf(), shownResult = await result.innerText();
@@ -581,7 +582,7 @@ async function check(browser, prefix) {
 
   // 1. The description and the Python link are in the HTML itself, before any script runs.
   const html = await (await fetch(site.url)).text();
-  assert.match(html, /<meta name="description" content="A free browser app, by Yarpiz, for describing and solving optimization problems\." \/>/);
+  assert.match(html, /<meta name="description" content="A free browser app, by Yarpiz, for describing optimization problems and solving them with 30\+ metaheuristics\." \/>/);
   // the documentation and the ecosystem are reached through the Help menu, whose bar the app puts in this place
   assert.match(html, /<div id="bar-menu"><\/div>/);
   // the header leads to the public repository, never to the private one
@@ -715,6 +716,7 @@ async function check(browser, prefix) {
   await heading("Benchmark functions").waitFor();
   await run();
   await status.filter({ hasText: "Run finished. Best feasible solution found." }).waitFor();
+  await openResult(); // the page stays on the solver after a run (decision 78)
   const first = await result.innerText();
   // a run is named after its number in the project and its solver (owner decision 54)
   assert.match(first, /^Run 1 · PSO 1$/m);
@@ -769,6 +771,7 @@ async function check(browser, prefix) {
   await heading("Calibration line fit").waitFor();
   await run();
   await finished();
+  await openResult(); // the page stays on the solver after a run (decision 78)
   const fit = await result.innerText();
   assert.match(fit, /Best feasible solution found/);
   assert.match(fit, /Baseline: Current settings/);
@@ -850,6 +853,7 @@ async function check(browser, prefix) {
   await heading("Traveling salesman").waitFor();
   await run();
   await finished();
+  await openResult(); // the page stays on the solver after a run (decision 78)
   await result.getByRole("img", { name: /^Round trip through 30 points, in this order: (\d+, ){30}and back to \d+\.$/ }).waitFor();
   assert.match(await result.innerText(), /Baseline: Nearest-neighbor tour\s+[\d.]+ km/);
   await toList();
@@ -870,6 +874,7 @@ async function check(browser, prefix) {
   await heading("Vehicle routing").waitFor();
   await run();
   await finished();
+  await openResult(); // the page stays on the solver after a run (decision 78)
   const routed = await result.innerText();
   const expected = runProject(parseProject(vrp));
   assert.match(routed, /Best feasible solution found\./);
@@ -1180,6 +1185,7 @@ async function check(browser, prefix) {
 
   await run();
   await finished();
+  await openResult(); // the page stays on the solver after a run (decision 78)
   const mine = await result.innerText();
   assert.match(mine, /Baseline: Current settings\s+[\d.]+ kPa\^2\s+Difference from the baseline\s+-[\d.]+ kPa\^2 \([\d.]+% lower\), which is better/);
   assert.ok(mine.includes(`Baseline: Current settings\n${byHand} kPa^2`));
@@ -1305,6 +1311,7 @@ async function check(browser, prefix) {
   await side("PSO quick run").click();
   await run();
   await finished();
+  await openResult(); // the page stays on the solver after a run (decision 78)
   const pso = await result.innerText();
   assert.match(pso, /^Run \d+ · PSO quick run$/m);
   assert.match(pso, /Total weight\s+\d+ kg\s+at most 50 kg\s+(Yes|No, broken)/);
@@ -1313,6 +1320,7 @@ async function check(browser, prefix) {
   await side("GA run").click();
   await run();
   await status.filter({ hasText: "Run finished. Best feasible solution found." }).waitFor();
+  await openResult(); // the page stays on the solver after a run (decision 78)
   const ga = await result.innerText();
   assert.match(ga, /^Run \d+ · GA run$/m);
   assert.match(ga, /randomized solver \(Genetic Algorithm\) with a recorded seed \(base seed 1\)\./);
@@ -1331,6 +1339,7 @@ async function check(browser, prefix) {
   await openResult();
   await button("Run again with a new seed").click();
   await status.filter({ hasText: "Run finished." }).waitFor();
+  await openResult(); // the page stays on the solver after a run (decision 78)
   const again2 = await result.innerText();
   assert.match(again2, /randomized solver \(Genetic Algorithm\) with a recorded seed \(base seed 2\)\./);
   assert.equal((await result.innerText()).includes(EARLIER), false);
@@ -1427,8 +1436,9 @@ async function check(browser, prefix) {
   await side(`Run ${olderRun} ·`).click();
   assert.equal(await result.innerText(), pinnedResult, "the same run, with its number, its pin and its result");
   await side("GA run").click();
-  assert.match(await ownRuns.nth(1).innerText(), /pinned/);
-  await ownRuns.nth(1).locator("th > .btn").click();
+  // a pinned run is listed first (decision 77)
+  assert.match(await ownRuns.nth(0).innerText(), new RegExp(`^Run ${olderRun}[\\s\\S]*pinned`));
+  await ownRuns.nth(0).locator("th > .btn").click();
   await button("Unpin").waitFor();
   // deleted again, it waits under Recently Deleted of the Runs page until the project is left, and Restore puts it back (decision 73)
   await button("Delete this run").click();
@@ -1525,6 +1535,7 @@ async function check(browser, prefix) {
   await status.filter({ hasText: "The baseline was removed." }).waitFor();
   await run();
   await finished();
+  await openResult(); // the page stays on the solver after a run (decision 78)
   assert.match(await result.innerText(), /x\s+\[0\.1\d*, 0\.2\d*, 0\.3\d*\]/);
   say("limits in pairs: a grid with a row for each value, a paste names the rows it filled, a reversed pair is named by its place, and a baseline of an earlier shape is named, refuses the run and can be removed");
 
@@ -1552,6 +1563,7 @@ async function check(browser, prefix) {
   await page.locator(".ok").filter({ hasText: "Checked: this gives one number." }).waitFor();
   await run();
   await finished();
+  await openResult(); // the page stays on the solver after a run (decision 78)
   assert.match(await result.innerText(), /Objective \(minimized\)\s+5(\.0+\d*)?\s/);
   say("tensor: c of 2 by 2 by 3 values, c[1, 1, 2] = 5 typed in the table c[1], and x * x + c[1, 1, 2] + c[0, 1, 2] ran to about 5");
 
@@ -1567,6 +1579,7 @@ async function check(browser, prefix) {
   await page.locator(".ok").filter({ hasText: "Checked: this gives one number." }).waitFor();
   await run();
   await finished();
+  await openResult(); // the page stays on the solver after a run (decision 78)
   assert.match(await result.innerText(), /x2\s+2 by 3 by 4 values, shown below one table at a time/);
   await result.getByRole("heading", { name: "Values of x2" }).waitFor();
   await field("Position on axis 0", result).fill("1");
@@ -1602,6 +1615,7 @@ async function check(browser, prefix) {
   await page.locator(".ok").filter({ hasText: "Checked: this gives one number." }).waitFor();
   await run();
   await finished();
+  await openResult(); // the page stays on the solver after a run (decision 78)
   assert.match(await result.innerText(), /Objective \(minimized\)\s+7(\.0+\d*)?\s/);
   say("vector and number: w = [3, 4] and r = 2 were made on their own pages, and r * x * x + sum(w) ran to about 7");
 
@@ -1747,6 +1761,7 @@ async function check(browser, prefix) {
   // the solver suggested for a blank project with ordered groups, with the same definition as the example, gives the same routes as the engine
   await run();
   await finished();
+  await openResult(); // the page stays on the solver after a run (decision 78)
   const mineRouted = await result.innerText();
   const forGroups = suggest(vrp.variables);
   assert.equal(forGroups.method, "sa");
@@ -1924,39 +1939,28 @@ async function check(browser, prefix) {
   assert.equal(await suggestion.innerText(), `${solverOf("ga")} is suggested for this project because it holds yes or no values or whole numbers. You can change it.`);
   assert.deepEqual([await field("Mutation step size").inputValue(), await field("Step size damping").inputValue(), await chosen(field("Work on"))], ["0.3", "1", "auto"]);
 
-  // In a narrow window the settings make the form long, and the result starts far below. A run moves the page to it, under the run bar.
+  // In a narrow window the settings make the form long, and the live view starts far below. A run moves the page to it, under the run bar.
   await page.setViewportSize({ width: 390, height: 900 });
-  assert.ok(await page.evaluate(() => document.querySelector(".output").getBoundingClientRect().top > window.innerHeight), "the result starts below the window");
+  assert.ok(await page.evaluate(() => document.querySelector(".output").getBoundingClientRect().top > window.innerHeight), "the live view starts below the window");
+  const latestBefore = await latest.count() ? await latest.innerText() : "";
   await run();
   await finished();
-  await result.waitFor();
-  // the page moves smoothly, so the end of the movement is waited for: no step for 300 ms
-  const settled = () => page.evaluate(() => new Promise((resolve) => {
-    let last = window.scrollY, still = 0;
-    const timer = setInterval(() => {
-      still = window.scrollY === last ? still + 1 : 0;
-      last = window.scrollY;
-      if (still === 3) (clearInterval(timer), resolve());
-    }, 100);
-  }));
-  await settled();
-  // the run's own page has opened, with the result under the run bar
-  const narrowLanding = await page.evaluate(() => [document.querySelector(".result").getBoundingClientRect().top, document.querySelector(".runbar").getBoundingClientRect().bottom, window.innerHeight, document.activeElement.textContent.trim()]);
-  assert.ok(narrowLanding[0] >= narrowLanding[1] - 1 && narrowLanding[0] < narrowLanding[2] / 3, `the result is in view after Run in a narrow window: ${narrowLanding}`);
-  // Run is not on a run's page (decision 54), so the focus goes to the heading of the run, not to the page's body
-  assert.match(narrowLanding[3], /^Run \d+ · /);
+  // the page stays on the solver (decision 78): its summary line names the new run, and Run is offered again at once
+  await latest.waitFor();
+  assert.notEqual(await latest.innerText(), latestBefore, "the summary line shows the new run");
+  assert.equal(await result.count(), 0, "the run's own page did not open");
+  await button("Run").waitFor();
   await page.setViewportSize({ width: 1440, height: 900 });
-  // Run belongs to the page of a solver (F53): a constraint's page has none, so no way back is needed, and the bar leads on to the newest run
+  // Run belongs to the page of a solver (F53): a constraint's page has none, no way back, and no button to a result (decision 78)
   await side("Constraints").click();
   await openItem(2);
   assert.equal(await button("Run").count(), 0);
   assert.equal(await page.getByRole("button", { name: /^Back to / }).count(), 0);
-  await button("Show the result").click();
-  await result.waitFor();
+  assert.equal(await button("Show the result").count(), 0);
   await side("First setup").click();
   await openResult();
   const kept = await result.innerText();
-  say("Run is on the page of a solver only: a constraint's page has none and offers no way back, and its run bar leads on to the newest run");
+  say("A run keeps the page on its solver, with the new run in its summary line and Run offered again, and a constraint's page has no Run, no way back and no button to a result");
 
   // Remove a column that is used: a dialog names each place, and Cancel has the focus.
   await side("Data").click();
@@ -2140,6 +2144,7 @@ async function check(browser, prefix) {
   await heading("0/1 knapsack").waitFor();
   await run();
   await finished();
+  await openResult(); // the page stays on the solver after a run (decision 78)
   const quick = await result.innerText();
   // a second experiment with another solver and another budget of its own
   await side("Add a solver").click();
@@ -2550,6 +2555,7 @@ async function check(browser, prefix) {
   await heading("Overloaded routes").waitFor();
   await run();
   await page.waitForFunction(() => document.querySelector("[role=status]").textContent.includes("Run finished"));
+  await openResult(); // the page stays on the solver after a run (decision 78)
   const overloaded = await result.innerText();
   assert.match(overloaded, /No feasible solution found\./);
   assert.match(overloaded, /Difference from the baseline\s+-?[\d.]+ km \([\d.]+% (lower|higher)\)\n/);
@@ -2675,6 +2681,7 @@ async function check(browser, prefix) {
   // and so does the result of a run, in the words of the report
   await run();
   await page.waitForFunction(() => document.querySelector("[role=status]").textContent.includes("Run finished"));
+  await openResult(); // the page stays on the solver after a run (decision 78)
   await result.filter({ hasText: "Not checked:" }).waitFor();
   const partly = runProject(parseProject({ ...structuredClone(overloadedProject), constraints: [overloadedProject.constraints[0], { ...loose, enabled: false }] })).best.checks;
   assert.deepEqual(partly.map((check) => check.applied), [true, false]);
@@ -2973,6 +2980,7 @@ async function check(browser, prefix) {
   await saved();
   await run();
   await finished();
+  await openResult(); // the page stays on the solver after a run (decision 78)
   assert.match(await result.innerText(), /solution found/);
   await toList();
   say("code editor: an example function was inserted, a function typed with automatic indentation, Tab indented and Escape then Tab left the editor, Ctrl+Z undid the typing inside and the project step outside, completion gave twice and every name of ops, a problem marked its line, and the project ran");
@@ -2989,7 +2997,7 @@ async function check(browser, prefix) {
   // Run is on the page of a solver
   await plain.locator(".sidebar .tree > li").nth(8).locator(":scope > ul .nav-item").first().click();
   await plain.getByRole("button", { name: "Run", exact: true }).click();
-  await plain.locator(".result").filter({ hasText: /solution found/ }).waitFor();
+  await plain.locator(".latest-run").filter({ hasText: /Run \d+,/ }).waitFor(); // the page stays on the solver (decision 78)
   await plain.close();
   say("with the script of the editor blocked, the objective was typed in the plain text area and the project ran");
   // The seven application examples open from their own group of the start page and run to the end.
@@ -2998,6 +3006,7 @@ async function check(browser, prefix) {
     await heading(name).waitFor();
     await run();
     await finished(180_000);
+    await openResult(); // the page stays on the solver after a run (decision 78)
     assert.match(await result.innerText(), /Best feasible solution found/, name);
     await toList();
   }

@@ -3,14 +3,26 @@
 // Objective values are flat: row i of m objectives is F[i * m] to F[i * m + m - 1].
 
 /**
- * Constrained domination (ypea's rule "feasibility", Deb et al. 2002): does row i of (F1, V1) dominate
- * row j of (F2, V2)? The smaller violation wins, and equal violations are decided by Pareto dominance
- * of the objectives turned into minimization by `signs`.
+ * Does row i of (F1, V1) dominate row j of (F2, V2)? ypea's Comparator.dominates, with the objectives turned into
+ * minimization by `signs`. With `penalty` null, constrained domination (ypea's rule "feasibility", Deb et al. 2002):
+ * the smaller violation wins, and equal violations are decided by Pareto dominance of the objectives. With a
+ * penalty (ypea's rule "penalty"): Pareto dominance of the penalized objectives f + penalty * v, NaN counting as
+ * infinity, and equal penalized objectives are decided by the smaller violation.
  */
-export function dominates(signs: number[], F1: ArrayLike<number>, V1: ArrayLike<number>, i: number, F2: ArrayLike<number>, V2: ArrayLike<number>, j: number): boolean {
+export function dominates(signs: number[], F1: ArrayLike<number>, V1: ArrayLike<number>, i: number, F2: ArrayLike<number>, V2: ArrayLike<number>, j: number, penalty: number | null = null): boolean {
+  const m = signs.length;
+  if (penalty !== null) {
+    let le = true, lt = false, eq = true;
+    for (let k = 0; k < m; k++) {
+      const a = penalized(signs[k] * F1[i * m + k], V1[i], penalty), b = penalized(signs[k] * F2[j * m + k], V2[j], penalty);
+      le &&= a <= b;
+      lt ||= a < b;
+      eq &&= a === b;
+    }
+    return (le && lt) || (eq && V1[i] < V2[j]);
+  }
   if (V1[i] < V2[j]) return true;
   if (!(V1[i] === V2[j])) return false;
-  const m = signs.length;
   let le = true, lt = false;
   for (let k = 0; k < m; k++) {
     const a = signs[k] * F1[i * m + k], b = signs[k] * F2[j * m + k];
@@ -18,6 +30,23 @@ export function dominates(signs: number[], F1: ArrayLike<number>, V1: ArrayLike<
     lt ||= a < b;
   }
   return le && lt;
+}
+
+/** ypea's penalized key: an objective value already "smaller is better" plus penalty times the violation, with NaN as infinity. */
+export function penalized(f: number, v: number, penalty: number): number {
+  const p = f + penalty * v;
+  return Number.isNaN(p) ? Infinity : p;
+}
+
+/**
+ * ypea's Comparator.better on keys: is solution 1 strictly better than solution 2? `f1` and `f2` are objective values
+ * already "smaller is better". With `penalty` null the rule "feasibility" (the violation first, then the value), with a
+ * penalty the rule "penalty" (the penalized value first, then the violation).
+ */
+export function betterKeys(f1: number, v1: number, f2: number, v2: number, penalty: number | null): boolean {
+  if (penalty === null) return v1 < v2 || (v1 === v2 && f1 < f2);
+  const p1 = penalized(f1, v1, penalty), p2 = penalized(f2, v2, penalty);
+  return p1 < p2 || (p1 === p2 && v1 < v2);
 }
 
 /** Are row i of F1 and row j of F2 equal in every objective? */
@@ -28,13 +57,13 @@ function equal(m: number, F1: ArrayLike<number>, i: number, F2: ArrayLike<number
 
 /**
  * ypea's nondominated_sort (fast non-dominated sorting): the front of each of n rows, 0 for the rows that no
- * other row dominates, 1 for those dominated only by rows of front 0, and so on.
+ * other row dominates, 1 for those dominated only by rows of front 0, and so on, by `dominates` with `penalty`.
  */
-export function nondominatedSort(signs: number[], F: ArrayLike<number>, V: ArrayLike<number>, n: number): Int32Array {
+export function nondominatedSort(signs: number[], F: ArrayLike<number>, V: ArrayLike<number>, n: number, penalty: number | null = null): Int32Array {
   const dom = new Uint8Array(n * n), count = new Int32Array(n);
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < n; j++) {
-      if (dominates(signs, F, V, i, F, V, j)) {
+      if (dominates(signs, F, V, i, F, V, j, penalty)) {
         dom[i * n + j] = 1;
         count[j]++;
       }

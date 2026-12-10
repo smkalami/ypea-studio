@@ -106,7 +106,7 @@ export const nsga2: Method = {
     const { signs } = ev.problem, m = signs.length, n = ctx.settings.pop_size as number;
     const { crossover, mutate } = variation(ctx);
     const rankAndCrowd = (p: Population) => {
-      const rank = nondominatedSort(signs, p.F, p.V, p.n);
+      const rank = nondominatedSort(signs, p.F, p.V, p.n, ev.problem.penalty);
       return { rank, crowd: crowdingDistance(m, p.F, p.n, rank) };
     };
     let pop = initialPopulation(ctx, n);

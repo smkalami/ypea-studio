@@ -349,9 +349,9 @@ test("a saved picture stands on its own, the report writes its colors out, and t
 // ---------------------------------------------------------------- the drawings of the problem library
 
 const run = { method: "ga", settings: {}, budget: 100, seed: 1 };
-const generated = (id: string, size?: Record<string, number>) => {
+const generated = (id: string, size?: Record<string, number>, encoding?: string) => {
   const g = GENERATORS.find((x) => x.id === id)!;
-  return parseProject({ ...g.make(size ?? defaultSizes(g), 1), run });
+  return parseProject({ ...g.make(size ?? defaultSizes(g), 1, encoding), run });
 };
 const largest = (id: string) => Object.fromEntries(GENERATORS.find((x) => x.id === id)!.sizes.map((f) => [f.key, f.max]));
 const instance = (id: string) => parseProject({ ...JSON.parse(readFileSync(new URL(`../../examples/instances/${id}.json`, import.meta.url), "utf8")), run });
@@ -359,7 +359,7 @@ const legendTexts = (figure: Figure) => texts(figure).map((t) => t.text);
 const captionText = (figure: Figure) => figure.caption.map((part) => (typeof part === "string" ? part : part.code)).join("");
 
 test("the drawings of the problem library: each type, each known instance and the coloring application has one, and it fits its data", () => {
-  const kinds: Record<string, string> = { job_shop: "gantt", bin_packing: "bins", coloring: "graph", portfolio: "weights", assignment: "assignment", facility_location: "facility" };
+  const kinds: Record<string, string> = { job_shop: "gantt", bin_packing: "bins", coloring: "graph", portfolio: "weights", assignment: "assignment", facility_location: "facility", qap: "assignment", nqueens: "assignment" };
   for (const [id, kind] of Object.entries(kinds)) {
     const project = generated(id);
     assert.equal(project.view?.kind, kind, id);
@@ -410,8 +410,22 @@ test("Gantt chart: the schedule it draws ends at the makespan the objective give
   assert.deepEqual(solutionFigure(big, { order: [0, 1, 2] }), { misfit: true });
 });
 
+test("bins of an order: first fit packs it as the objective does, and never over the capacity", () => {
+  for (const size of [{ items: 5 }, undefined, largest("bin_packing")]) {
+    const project = generated("bin_packing", size);
+    const n = (project.variables[0] as { n: number }).n;
+    for (const order of [project.baseline!.solution.order as number[], Array.from({ length: n }, (_, i) => i), Array.from({ length: n }, (_, i) => n - 1 - i)]) {
+      const figure = figureOf(project, { order });
+      const used = Number(figure.words.match(/items in (\d+) of (\d+)/)![1]);
+      assert.equal(used, testCandidate(project, { order }).objective, `${n} items`);
+      assert.equal(figure.shapes.filter((s) => s.kind === "rect" && s.dash).length, 0, "first fit keeps the capacity");
+    }
+  }
+  assert.deepEqual(solutionFigure(generated("bin_packing"), { order: [0, 1, 2] }), { misfit: true });
+});
+
 test("bins: each group's total is the sum of its items, the groups in use are the objective, and a group over the capacity is outlined", () => {
-  for (const project of [generated("bin_packing"), instance("t60_00"), instance("u120_00")]) {
+  for (const project of [generated("bin_packing", undefined, "groups"), instance("t60_00"), instance("u120_00")]) {
     const bins = project.baseline!.solution.bins as number[][];
     const figure = figureOf(project, { bins });
     const used = Number(figure.words.match(/items in (\d+) of/)![1]);
@@ -419,7 +433,7 @@ test("bins: each group's total is the sum of its items, the groups in use are th
     assert.ok(legendTexts(figure).some((t) => /^Capacity, \d+$/.test(t)));
     assert.equal(figure.shapes.filter((s) => s.kind === "rect" && s.dash).length, 0, "first fit decreasing keeps the capacity");
   }
-  const project = generated("bin_packing");
+  const project = generated("bin_packing", undefined, "groups");
   const size = (project.data![0] as { columns: { values: number[] }[] }).columns[0].values;
   const all = [Array.from({ length: size.length }, (_, i) => i), ...Array.from({ length: 21 }, () => [])];
   const over = figureOf(project, { bins: all });
@@ -427,16 +441,16 @@ test("bins: each group's total is the sum of its items, the groups in use are th
   assert.equal(over.shapes.filter((s) => s.kind === "rect" && s.dash).length, 2, "the outline of the group, and its swatch in the legend");
   assert.ok(legendTexts(over).includes("Group over the capacity"));
   // groups without an order give a row of 0 or 1 for each group
-  const g = GENERATORS.find((x) => x.id === "bin_packing")!, raw = g.make({ items: 5 }, 1);
+  const g = GENERATORS.find((x) => x.id === "bin_packing")!, raw = g.make({ items: 5 }, 1, "groups");
   const unordered = parseProject({ ...raw, baseline: undefined, variables: [{ ...raw.variables[0], type: "binary_partition" }], run });
   const k = (raw.variables[0] as { k: number }).k, table = Array.from({ length: k }, (_, j) => [0, 1, 2, 3, 4].map((i) => (i % k === j ? 1 : 0)));
   assert.match(figureOf(unordered, { bins: table }).words, /^5 items in \d+ of \d+ groups[^.]*\. Group 0: items 0, /);
   // every item is numbered or none is
-  const few = generated("bin_packing", { items: 5 });
+  const few = generated("bin_packing", { items: 5 }, "groups");
   const numbers = texts(figureOf(few, few.baseline!.solution)).filter((t) => /^\d$/.test(t.text) && t.anchor === "middle" && !t.tick).length;
   assert.ok(numbers === 0 || numbers === 5, `${numbers} items numbered`);
   // the largest generator draws all its groups, a bar for each, too narrow for an outline when one goes over
-  const big = generated("bin_packing", largest("bin_packing"));
+  const big = generated("bin_packing", largest("bin_packing"), "groups");
   assert.ok("figure" in solutionFigure(big, big.baseline!.solution)!);
   const crowded = (big.baseline!.solution.bins as number[][]).map((g, i, all) => (i === 0 ? [...g, ...all[1]] : i === 1 ? [] : g));
   const narrow = figureOf(big, { bins: crowded });

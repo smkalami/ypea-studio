@@ -210,6 +210,14 @@ async function walk(browser, size, theme) {
     if (out) await page.screenshot({ path: `${out}/${size.name}-${theme}/${id}.png`, fullPage: true });
   };
   const button = (name) => page.getByRole("button", { name, exact: true });
+  /** Starts a run, waits until the summary line of the solver names the new run (the page stays on the solver, decision 78), and opens it. */
+  const runAndOpen = async (start) => {
+    const latest = page.locator(".latest-run"), before = (await latest.count()) ? await latest.innerText() : "";
+    await start();
+    await page.waitForFunction((text) => { const line = document.querySelector(".latest-run"); return line && line.innerText !== text; }, before, { timeout: 300000 });
+    await latest.getByRole("button").click();
+    await page.locator(".result").waitFor();
+  };
   /** The page that is shown. Every node of the tree has a page of its own. */
   const panel = page.locator(".panel");
   /** Opens item `n` of the list that the page shows (a variable, a table, a constraint) by its row, and waits for its own page. */
@@ -314,8 +322,7 @@ async function walk(browser, size, theme) {
   await page.waitForTimeout(250);
   measured[`${theme}: halo of the filled Run button`] = await page.evaluate(() => getComputedStyle(document.activeElement).boxShadow);
   await audit("focus-on-run");
-  await page.keyboard.press("Enter");
-  await page.locator(".result").waitFor();
+  await runAndOpen(() => page.keyboard.press("Enter"));
   await audit("result");
   // Going back up with the keyboard: nothing that takes the focus may end under the run bar that stays in view.
   /**
@@ -522,8 +529,7 @@ async function walk(browser, size, theme) {
   await audit("candidate-breach-rule-and-off");
   await go("Add Solver");
   await choose(field("Algorithm"), "ga");
-  await button("Run").click();
-  await page.locator(".result").waitFor();
+  await runAndOpen(() => button("Run").click());
   await audit("second-experiment-result");
   // the result is on the run's own page: Delete is on the page of its solver
   await openSetup();
@@ -568,8 +574,7 @@ async function walk(browser, size, theme) {
   await toList();
   await button("Vehicle routing").click();
   await openSetup();
-  await button("Run").click();
-  await page.locator(".result").waitFor();
+  await runAndOpen(() => button("Run").click());
   await audit("routes-result");
   await go("Variables");
   await openItem(0);
@@ -594,8 +599,7 @@ async function walk(browser, size, theme) {
     if (name === "Benchmark functions") await leave(`${url}#/example/benchmark`);
     else await button(name).click();
     await openSetup();
-    await button("Run").click();
-    await page.locator(".result").waitFor();
+    await runAndOpen(() => button("Run").click());
   };
   await runExample("Benchmark functions");
   // Planted faults: a text on top of a tick label, a text outside the figure, a value axis with two ticks, and a series with no name. Each must be reported, or the silence of the checks means nothing.
@@ -784,15 +788,11 @@ async function walk(browser, size, theme) {
   await page.locator('.sidebar [role=treeitem][data-key^="experiment."]').first().click();
   if (narrow) await page.locator("dialog.drawer[open]").waitFor({ state: "detached" });
   await button("Run").click();
-  await page.locator(".result").waitFor();
+  // the page stays on the solver after a run (decision 78), and its summary line opens the run's own page
+  await page.locator(".latest-run").waitFor();
   await audit("run-of-a-solver");
-  // Run belongs to the page of a solver (F53), so a part has no Run and no way back to it: its run bar leads on to the newest run
-  await go("Constraints");
-  await page.getByRole("heading", { name: "Constraints", exact: true }).waitFor();
-  await button("Show the result").waitFor();
-  await audit("result-offered-on-a-part");
-  await haloOf("Show the result", "the Show the result button of the run bar");
-  await button("Show the result").click();
+  await haloOfControl(page.locator(".latest-run").getByRole("button"), "the Open Run button of the summary line");
+  await page.locator(".latest-run").getByRole("button").click();
   await page.locator(".result").waitFor();
 
   // the documentation: pages of static text in the frame and the styles of the app. The cover, a chapter with formulas and a chapter with pictures of the app.

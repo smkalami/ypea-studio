@@ -622,15 +622,31 @@ function ganttFigure(project: Project, view: AnyView, solution: PlainSolution): 
 }
 
 /** The items of each group stacked as one bar, with the capacity as a dashed line. */
+/** The bins of first fit: each item of the order in turn goes into the first bin with room, as the bin packing projects pack. */
+function firstFit(order: readonly number[], sizes: readonly number[], capacity: number): number[][] {
+  const bins: number[][] = [], load: number[] = [];
+  for (const i of order) {
+    let b = 0;
+    while (b < load.length && load[b] + sizes[i] > capacity) b++;
+    if (b === load.length) (bins.push([]), load.push(0));
+    bins[b].push(i);
+    load[b] += sizes[i];
+  }
+  return bins;
+}
+
 function binsFigure(project: Project, view: AnyView, solution: PlainSolution, column: ColumnOf): Drawn {
   const value = solution[view.variable!], sizeColumn = column(view.size), sizes = numbers(sizeColumn?.values);
-  const table = project.variables.find((v) => v.name === view.variable)?.type === "binary_partition";
-  // ordered groups give the items of each group, and groups without an order (binary_partition) a row of 0 or 1 for each group, over the items
-  const rows = Array.isArray(value) && value.every((g) => numbers(g)) ? (value as number[][]) : undefined;
-  const groups = table ? rows?.map((row) => range(row.length).filter((i) => row[i] === 1)) : rows;
-  if (!groups || !sizes || groups.flat().some((i) => sizes[i] === undefined)) return MISFIT;
+  const type = project.variables.find((v) => v.name === view.variable)?.type;
   const held = (project.data ?? []).find((t) => t.kind === "number" && t.name === view.capacity);
   const capacity = held?.kind === "number" && finite(held.value) ? held.value : undefined;
+  // ordered groups give the items of each group, groups without an order (binary_partition) a row of 0 or 1 for each group,
+  // over the items, and an order (permutation) the items packed in turn into the first bin with room (first fit)
+  const rows = Array.isArray(value) && value.every((g) => numbers(g)) ? (value as number[][]) : undefined;
+  const groups = type === "binary_partition" ? rows?.map((row) => range(row.length).filter((i) => row[i] === 1))
+    : type === "permutation" ? (numbers(value) && sizes && capacity !== undefined && (value as number[]).length === sizes.length ? firstFit(value as number[], sizes, capacity) : undefined)
+    : rows;
+  if (!groups || !sizes || groups.flat().some((i) => sizes[i] === undefined)) return MISFIT;
   const used = groups.flatMap((items, g) => (items.length ? [{ g, items, fill: sumOf(items.map((i) => sizes[i])) }] : []));
   if (used.length === 0) return MISFIT;
   const n = used.length, unit = sizeColumn?.unit ?? (held?.kind === "number" ? held.unit : undefined), suffix = unit ? ` ${unit}` : "";
@@ -672,7 +688,7 @@ function binsFigure(project: Project, view: AnyView, solution: PlainSolution, co
     figure: {
       width: W, height: key.bottom, title: "Items in each group", words,
       caption: [
-        `${plural(items, "item")} in ${count(n)} of ${plural(groups.length, "group")}. Each bar is one group of `, { code: view.variable! }, " that holds items, with its items stacked from the bottom in their order. The height of an item is its ",
+        `${plural(items, "item")} in ${count(n)} of ${plural(groups.length, "group")}. `, ...(type === "permutation" ? ["The items of ", { code: view.variable! }, " are packed in turn into the first group with room for them (first fit), and each bar is one group"] : ["Each bar is one group of ", { code: view.variable! }, " that holds items"]), ", with its items stacked from the bottom in their order. The height of an item is its ",
         { code: view.size! }, `${unitOf(unit)}${numbered ? ", and the number in it is its position" : ""}.`,
         ...(capacity !== undefined ? [" The dashed line is the capacity, ", { code: view.capacity! }, !over.length ? ", and no group goes over it." : outlined ? `, and a dashed outline marks each of the ${count(over.length)} ${over.length === 1 ? "group" : "groups"} that go over it.` : `. ${plural(over.length, "group goes", "groups go")} over it, each a bar that crosses the line, too narrow for an outline.`] : []),
         empty ? ` ${plural(empty, "group is", "groups are")} empty and not drawn.` : "",

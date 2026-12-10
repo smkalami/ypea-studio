@@ -2,6 +2,7 @@
 // vectors are ypea's das_dennis (benchmarks/multi.py), which NSGA-III shares for its reference points.
 
 import { npSum } from "../numpy.ts";
+import { betterKeys } from "../pareto.ts";
 import { type Context, initialPopulation, type Method, popSize } from "./common.ts";
 import { nsgaParams, variation } from "./nsga2.ts";
 
@@ -109,8 +110,8 @@ export const moead: Method = {
       const gNew = Array.from(js, (j) => aggregate(child, weights[j], ideal, method, theta));
       const gOld = Array.from(js, (j) => aggregate(minimized(pop.F, j), weights[j], ideal, method, theta));
       js.forEach((j, q) => {
-        // the child replaces the solution unless the solution is strictly better (Deb's rule on the subproblem values)
-        const old = pop.V[j] < V[row] || (pop.V[j] === V[row] && gOld[q] < gNew[q]);
+        // the child replaces the solution unless the solution is strictly better (the project's rule on the subproblem values)
+        const old = betterKeys(gOld[q], pop.V[j], gNew[q], V[row], ev.problem.penalty);
         if (old) return;
         pop.X.set(X.subarray(row * dim, (row + 1) * dim), j * dim);
         pop.F.set(F.subarray(row * m, (row + 1) * m), j * m);

@@ -10,7 +10,7 @@ import { parseProject } from "../../engine/project.ts";
 import { runProject } from "../../engine/run.ts";
 import {
   bundleProjects, ChangedElsewhere, copyProject, deleteProject, deleteRun, holdEditing, listProjects, loadAllRuns, loadProject, loadResult, OPEN_ELSEWHERE, pinRun, projectsFromFile, projectWithResults, readProjectFile,
-  recoverable, restoreRun, RUNS_KEPT, saveProject, saveResult, unlessEdited,
+  recoverable, restoreRun, saveProject, saveResult, unlessEdited,
 } from "./storage.ts";
 
 const project = parseProject(benchmark);
@@ -172,9 +172,9 @@ test("a deleted run comes back with Undo as it was, pinned, and run numbers are 
 test("pins go into a project with results and come back, and a file keeps every run it carries (M4)", async () => {
   const { id } = await saveProject(project);
   const result = runProject(project);
-  for (let k = 1; k <= RUNS_KEPT + 2; k++) await saveResult({ projectId: id, finished: k, project, result }, false);
+  for (let k = 1; k <= 12; k++) await saveResult({ projectId: id, finished: k, project, result });
   const runs = await loadAllRuns(id);
-  assert.equal(runs.length, RUNS_KEPT + 2, "saved without trimming");
+  assert.equal(runs.length, 12, "every run is kept (decision 76)");
   await pinRun(runs.at(-1)!, true);
   const all = (await loadAllRuns(id)).reverse();
   const { file, leftOut } = projectWithResults(project, all);
@@ -186,15 +186,13 @@ test("pins go into a project with results and come back, and a file keeps every 
   assert.throws(() => readProjectFile(JSON.stringify({ ...file, results: [{ ...file.results[0], pinned: "yes" }] })), /cannot be read/);
   // the runs of the file are stored as they are, all of them
   const opened = await saveProject(read.project);
-  for (const r of read.results) await saveResult({ ...r, projectId: opened.id }, false);
+  for (const r of read.results) await saveResult({ ...r, projectId: opened.id });
   const back = await loadAllRuns(opened.id);
-  assert.equal(back.length, RUNS_KEPT + 2);
+  assert.equal(back.length, 12);
   assert.equal(back.at(-1)!.pinned, true);
-  // a new run made here keeps the limit, and never drops the pinned one
+  // a new run made here drops none
   await saveResult({ projectId: opened.id, finished: 99, project, result });
-  const trimmed = await loadAllRuns(opened.id);
-  assert.equal(trimmed.length, RUNS_KEPT);
-  assert.equal(trimmed.at(-1)!.pinned, true);
+  assert.equal((await loadAllRuns(opened.id)).length, 13);
   await deleteProject(id);
   await deleteProject(opened.id);
 });

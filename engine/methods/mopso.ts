@@ -79,7 +79,7 @@ export const mopso: Method = {
     let repository: Population | null = null;
     const updateRepository = (fresh: Population): Population => {
       let rep = repository === null ? fresh : concatRows(repository, fresh);
-      const rank = nondominatedSort(signs, rep.F, rep.V, rep.n);
+      const rank = nondominatedSort(signs, rep.F, rep.V, rep.n, ev.problem.penalty);
       rep = takeRows(rep, [...rank.keys()].filter((i) => rank[i] === 0), dim, m);
       // equal objective values and violation: the first copy only
       const seen = new Set<string>(), first: number[] = [];
@@ -140,8 +140,8 @@ export const mopso: Method = {
       velocity = V;
       pop = ev.evaluate(X);
       repository = updateRepository(pop);
-      const better = Array.from({ length: n }, (_, i) => dominates(signs, pop.F, pop.V, i, pbest.F, pbest.V, i));
-      const worse = Array.from({ length: n }, (_, i) => dominates(signs, pbest.F, pbest.V, i, pop.F, pop.V, i));
+      const better = Array.from({ length: n }, (_, i) => dominates(signs, pop.F, pop.V, i, pbest.F, pbest.V, i, ev.problem.penalty));
+      const worse = Array.from({ length: n }, (_, i) => dominates(signs, pbest.F, pbest.V, i, pop.F, pop.V, i, ev.problem.penalty));
       const coin = Array.from({ length: n }, () => rng.random() < 0.5);
       for (let i = 0; i < n; i++) {
         if (!(better[i] || (!worse[i] && coin[i]))) continue;

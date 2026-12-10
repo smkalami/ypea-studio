@@ -5,12 +5,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { numberText, parseNumber } from "./number.ts";
 
-test("a number field reads digits with or without thousands separators, and never a comma as a decimal point", () => {
-  for (const [text, value] of [["20000", 20000], ["20,000", 20000], ["-1,234,567.25", -1234567.25], ["1,000e3", 1e6], ["1e-6", 1e-6], ["0.5", 0.5], ["  7 ", 7], ["", undefined]] as const) {
+test("a number field ignores the commas of a whole part, wherever they are, and never reads a comma as a decimal point", () => {
+  for (const [text, value] of [["20000", 20000], ["20,000", 20000], ["-1,234,567.25", -1234567.25], ["1,000e3", 1e6], ["1e-6", 1e-6], ["0.5", 0.5], ["  7 ", 7], ["", undefined],
+    // a comma deleted or typed in the wrong place does not break the field (decision 78)
+    ["1000,000", 1e6], ["20,00", 2000], ["1,0000", 10000], ["100,", 100], ["1,,000", 1000], ["0,5", 5]] as const) {
     assert.equal(parseNumber(text), value, text);
   }
-  // what is refused stays text, as before: a comma that is not between groups of three, or a decimal comma
-  for (const text of ["20,00", "0,5", "1,0000", ",100", "100,", "1,,000", "abc", "1.5.2"]) assert.equal(parseNumber(text), text, text);
+  // what is refused stays text: a comma before the first digit or after the decimal point, and what is not a number
+  for (const text of [",100", "1.000,5", "abc", "1.5.2", "-,5"]) assert.equal(parseNumber(text), text, text);
   // in a list the comma separates values
   assert.deepEqual(parseNumber("1,000", true), [1, 0]);
   assert.deepEqual(parseNumber("1, 2.5, -3", true), [1, 2.5, -3]);

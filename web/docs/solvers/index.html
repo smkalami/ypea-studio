@@ -19,8 +19,8 @@
         <h3 id="setup">The Setup of a Solver</h3>
         <p>
           Each entry under "Solvers" in the Project Explorer is one solver: one algorithm with its settings, a budget and a seed.
-          You can change it at any time, its algorithm included, because each run keeps a copy of the settings it used. A solver keeps
-          its last 10 runs. A run you pin is never dropped, and it counts toward the 10. Its page lists its runs as links.
+          You can change it at any time, its algorithm included, because each run keeps a copy of the settings it used. Every run is
+          kept, and a run you pin is listed first. Its page lists its runs as links.
         </p>
         <figure class="drawing">
           <img src="./docs-img/solver.png" alt="The page of the solver GA 1 of the knapsack project. Name of the solver: GA 1. Algorithm: GA, Genetic Algorithm, with the button Browse Algorithms. Budget (evaluations): 20,000. Seed: 1. The box Start from the baseline. Under Settings of Genetic Algorithm, with the button Reset to Defaults, a table of eleven settings, each with its readable name, its key in ypea, its value and a description: Population size pop_size 100, Share made by crossover crossover_prob 0.7, Blend range crossover_inflation 0.1 marked Changed: the default is 0.5, and so on down to Work on space, Auto, from the variables." />
@@ -92,7 +92,7 @@
         <h3 id="browse">The Solvers at a Glance</h3>
         <figure class="drawing">
           <img src="./docs-img/choose-solver.png" alt="The top of the dialog Choose an Algorithm. Evolutionary: Genetic Algorithm, marked Common first choice, Biogeography-based Optimization, Invasive Weed Optimization and Cultural Algorithm. Differential evolution: Differential Evolution, marked Common first choice, JADE, SHADE and L-SHADE. Swarm intelligence starts with Particle Swarm Optimization, marked Common first choice, and the Firefly Algorithm. Each card has one or two sentences, the name of the class in ypea, and for some the note Not designed for yes or no values." />
-          <figcaption>"Browse Algorithms" in the knapsack project. The families go on below: swarm intelligence, model-based, inspired by people and music, local search, direct search, multiple objectives, the reference, and Solvers in Turn, which holds Sequence (<a href="#sequence">below</a>). A card says "Not designed for" when the solver was made for other kinds of values than the project has.</figcaption>
+          <figcaption>"Browse Algorithms" in the knapsack project. The families go on below: swarm intelligence, model-based, inspired by people and music, local search, multiple objectives, the reference methods, and Solvers in Turn, which holds Sequence (<a href="#sequence">below</a>). A card says "Not designed for" when the solver was made for other kinds of values than the project has.</figcaption>
         </figure>
         <div class="table-box">
           <table class="table">
@@ -146,7 +146,8 @@
         <h3 id="families">Families</h3>
         <p>
           The solvers are grouped in families, named as the literature names them. The ant colony solvers for discrete values stand
-          with swarm intelligence, and the five of several objectives form a family of their own. Genetic Algorithm, Particle Swarm Optimization,
+          with swarm intelligence, and the five of several objectives form a family of their own. Random Search, Hill Climbing and
+          Nelder-Mead are reference methods, not metaheuristics, and stand together at the end. Genetic Algorithm, Particle Swarm Optimization,
           Differential Evolution and CMA-ES carry the mark "Common first choice" on their cards: they are well studied, and each is a
           sound start in its family.
         </p>
@@ -335,8 +336,8 @@
 
         <h3 id="single">Local Search, One Solution at a Time</h3>
         <p>
-          A candidate is changed step by step. Hill Climbing, Tabu Search, Variable Neighborhood Search, Iterated Local Search and GRASP
-          always work on the values themselves, with moves made for each type: an ordering swaps two items, moves one item or
+          A candidate is changed step by step. Tabu Search, Variable Neighborhood Search, Iterated Local Search and GRASP, like Hill
+          Climbing (<a href="#reference">below</a>), always work on the values themselves, with moves made for each type: an ordering swaps two items, moves one item or
           reverses a part, a yes or no value flips, a whole number goes up or down by 1 or takes another value, and a decimal number
           moves by a step.
         </p>
@@ -349,13 +350,6 @@
             between candidates of your problem. The defaults are 1000 and 1, and the worked examples with routes use 10 and 0.01. In
             Studio it anneals <code>pop_size</code> solutions side by side, 10 by default. With "Work on" set to "The values themselves"
             it is the suggestion for orderings, selections and groups.
-          </li>
-          <li>
-            <strong>Hill Climbing.</strong> It accepts only improvements. With <code>improvement</code> "first" it takes the first better
-            neighbor it finds, and with "best" it looks at all neighbors and takes the best. At a local optimum, where no neighbor is
-            better, it halves the step of decimal numbers, and when that no longer helps it starts again from a random solution
-            (<code>restart</code>, on by default). It is fast, and it makes a useful second reference beside Random Search: a solver that cannot
-            beat Hill Climbing with restarts has not earned its settings.
           </li>
           <li>
             <strong>Tabu Search.</strong> In every step it moves to the best neighbor, also when that is worse than the current solution,
@@ -384,9 +378,26 @@
           </li>
         </ul>
 
-        <h3 id="direct">Direct Search</h3>
-        <p>A few points move by fixed geometric rules.</p>
+        <h3 id="reference">Reference Methods</h3>
+        <p>
+          Random Search, Hill Climbing and Nelder-Mead are reference methods, not metaheuristics. They are simple and well
+          understood, and a metaheuristic is worth its settings only when it beats them with the same budget.
+        </p>
         <ul>
+          <li>
+            <strong>Random Search.</strong> It draws candidates at random and remembers the best. It learns nothing, and that is its use: it is what every
+            other solver should beat with the same budget. If a solver is no better than Random Search on your problem, either the
+            problem gives the search nothing to learn from or the settings are wrong. An experiment (<a href="./docs/compare/">chapter 15</a>) can add
+            it with one check box. It also takes a project of several objectives, where it keeps the front of every point it drew,
+            at most <code>max_archive</code> of them when that is set.
+          </li>
+          <li>
+            <strong>Hill Climbing.</strong> It accepts only improvements. With <code>improvement</code> "first" it takes the first better
+            neighbor it finds, and with "best" it looks at all neighbors and takes the best. At a local optimum, where no neighbor is
+            better, it halves the step of decimal numbers, and when that no longer helps it starts again from a random solution
+            (<code>restart</code>, on by default). It is fast, and it makes a useful second reference beside Random Search: a solver that cannot
+            beat Hill Climbing with restarts has not earned its settings.
+          </li>
           <li>
             <strong>Nelder-Mead Simplex.</strong> It needs no random moves after its start. For n codes it keeps n + 1 points, a
             simplex, and replaces the worst point by reflecting it through the others, stretching or shrinking the simplex as it
@@ -395,19 +406,12 @@
           </li>
         </ul>
 
-        <h3 id="reference">The Reference: Random Search</h3>
-        <p>
-          Random Search draws candidates at random and remembers the best. It learns nothing, and that is its use: it is what every
-          other solver should beat with the same budget. If a solver is no better than Random Search on your problem, either the
-          problem gives the search nothing to learn from or the settings are wrong. An experiment (<a href="./docs/compare/">chapter 15</a>) can add
-          it with one check box.
-        </p>
-
         <h3 id="multiple-objectives">Several Objectives</h3>
         <p>
           A project with two or more objectives has no single best value. Its result is a front: the solutions that no other solution
           beats in every objective. Every solution that was not dominated during the run is kept in the result, whichever solver ran.
-          Five solvers take such a project, and they refuse a project of one objective:
+          Five solvers take such a project, and they refuse a project of one objective (Random Search, and a Sequence whose stages
+          all take several objectives, take it too):
         </p>
         <ul>
           <li><strong>NSGA-II</strong> (<code>ypea.NSGAII</code>) sorts the population into fronts and keeps the least crowded solutions of each. It is the usual first choice for two or three objectives.</li>
@@ -483,7 +487,7 @@
         <ul>
           <li>A solver is one algorithm with a budget, a seed and its settings, which carry the names and defaults of ypea.</li>
           <li>The app suggests a solver from the kinds of your variables and stops suggesting once you change it.</li>
-          <li>The twenty-nine solvers of one objective form eight families: evolutionary, differential evolution, swarm intelligence, model-based, inspired by people and music, local search, direct search, and Random Search as the reference.</li>
+          <li>The twenty-nine solvers of one objective form seven families: evolutionary, differential evolution, swarm intelligence, model-based, inspired by people and music, local search, and the reference methods (Random Search, Hill Climbing and Nelder-Mead), which are not metaheuristics.</li>
           <li>Of the twenty-nine, seven are designed for every kind of variable and eighteen for decimal numbers, and all of these run on every project through the codes. GRASP and the three ant colony solvers build discrete solutions only.</li>
           <li>NSGA-II, NSGA-III, SPEA2, MOEA/D and MOPSO solve problems with several objectives, and their result is a front.</li>
           <li>A population solver can take a local search, and a Sequence runs several solvers in turn on one budget. Neither is a solver of its own.</li>

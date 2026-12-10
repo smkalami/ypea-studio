@@ -1,6 +1,6 @@
 # YPEA Studio
 
-YPEA Studio, by Yarpiz, is a free browser app in which a researcher or practitioner describes an optimization problem visually, gets a usable answer from one quick run, and can then compare methods, share the project, or continue in Python with the [`ypea`](https://pypi.org/project/ypea/) package.
+YPEA Studio, by Yarpiz, is a free browser app in which a researcher or practitioner describes an optimization problem visually, gets a usable answer from one quick run with any of 30+ metaheuristics, and can then compare methods, share the project, or continue in Python with the [`ypea`](https://pypi.org/project/ypea/) package.
 
 - **The app:** https://ypea.yarpiz.com/
 - **The documentation:** https://ypea.yarpiz.com/docs/
@@ -11,7 +11,7 @@ Everything runs in your browser. Nothing you type, import or compute is sent any
 
 - A workspace for one problem, with a project explorer and a menu bar: data typed in a grid or imported from CSV files, variables, one objective or several, constraints, helper functions with snippets and a Try It box, a drawing of the solution, named details of a solution, and a test of a candidate by hand before any run.
 - Twelve worked examples. Five starter examples: calibration line fit, 0/1 knapsack, traveling salesman, vehicle routing and assignment. Seven application examples of the ypea documentation, with the same data except the traveling salesman: economic dispatch, a traveling salesman tour of 51 generated cities (ypea uses TSPLIB's eil51, which can be imported), graph coloring, PID tuning, inventory control, an antenna array and vehicle routing with time windows.
-- A problem library: generators for ten classic problem types, known instances from the literature, and the import of TSPLIB and CVRPLIB files.
+- A problem library: generators for fifteen classic problem types, known instances from the literature, and the import of TSPLIB and CVRPLIB files.
 - A gallery of every benchmark of `ypea`: 26 functions of one objective, with shift and rotation, 22 of several objectives (ZDT, DTLZ and WFG) with their true fronts, and seven engineering design problems.
 - Eleven kinds of variables, from decimal numbers to orderings and ordered groups.
 - Twenty-nine solvers: Random Search, Particle Swarm Optimization, Differential Evolution, JADE, SHADE, L-SHADE, Genetic Algorithm, Simulated Annealing, CMA-ES, Nelder-Mead, the Imperialist Competitive Algorithm, Teaching-Learning-Based Optimization, Ant Colony Optimization for Continuous Domains, Biogeography-based Optimization, the Firefly Algorithm, Harmony Search, Invasive Weed Optimization, the Cultural Algorithm, Artificial Bee Colony, the Bees Algorithm, IPOP-CMA-ES, Hill Climbing, Tabu Search, Variable Neighborhood Search, Iterated Local Search, GRASP, and the ant colony solvers Ant System, Ant Colony System and MAX-MIN Ant System. Sequence runs solvers in turn, and a local search can improve the new solutions of a population solver.

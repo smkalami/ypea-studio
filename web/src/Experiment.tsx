@@ -9,12 +9,12 @@ import { cecBoundsWarning, objectivesOf, type PlainSolution, type Project } from
 import { type FrontResult, isFrontResult, type RunResult, type SingleResult } from "../../engine/run.ts";
 import { FrontRun } from "./FrontRun.tsx";
 import { dateText } from "../../export/report-html.ts";
-import { difference, type Outcome, OUTCOME_WORDS, outcomeOf } from "../../export/report.ts";
+import { difference, type Outcome, OUTCOME_WORDS, outcomeOf, reportedBest } from "../../export/report.ts";
 import { ConstraintTable, OffNote, Value } from "./Candidate.tsx";
 import { checksOf, count, type Experiment, KIND_OF, KIND_WORDS, SETTING_WORDS, show, unsuited, withUnit } from "./draft.ts";
 import { DetailsView, Drawing, HistoryChart } from "./Drawing.tsx";
 import type { Issue } from "./protocol.ts";
-import { RUNS_KEPT, type StoredResult } from "./storage.ts";
+import { type StoredResult } from "./storage.ts";
 import { DEFAULTS_SOURCE, SOLVER_PRESETS } from "./presets.ts";
 import { Alert, Checkbox, Select } from "./ui/controls.tsx";
 import { PickerDialog } from "./ui/Dialog.tsx";
@@ -35,7 +35,7 @@ export const solverName = (id: string) => methodOf(id)?.name ?? id;
 /** "a", "a and b", "a, b and c". */
 const listed = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
 
-/** The solvers by family, as the literature names them (owner decision 57), each with one sentence on how it searches. */
+/** The solvers by family, as the literature names them (owner decisions 57 and 75), each with one sentence on how it searches. */
 const FAMILIES: [string, string, [string, string][]][] = [
   ["Evolutionary", "A population is bred and selected, generation after generation.", [
     ["ga", "Parents are chosen, crossed and mutated. Works on every kind of value."],
@@ -70,14 +70,10 @@ const FAMILIES: [string, string, [string, string][]][] = [
   ]],
   ["Local search, one solution at a time", "A single candidate is changed step by step.", [
     ["sa", "Sometimes accepts a worse value early on, to leave a local optimum."],
-    ["hill_climbing", "Accepts only improvements, and starts again from a random solution at a local optimum."],
     ["tabu", "Forbids recent moves for a while, so that the search does not turn back."],
     ["vns", "Changes the size of the move when the search stops improving."],
     ["ils", "Improves, then disturbs the solution and improves again."],
     ["grasp", "Builds a new solution step by step, guided by a heuristic, and improves it, again and again. Without a heuristic each build is random."],
-  ]],
-  ["Direct search", "A few points move by fixed geometric rules.", [
-    ["nelder_mead", "A simplex that reflects and shrinks. For a few decimal numbers."],
   ]],
   ["Multiple objectives", "Several objectives at once: the result is a front of trade-offs, not one best value.", [
     ["nsga2", "Sorts the population into fronts and keeps the least crowded solutions of each. The usual first choice for two or three objectives."],
@@ -86,8 +82,10 @@ const FAMILIES: [string, string, [string, string][]][] = [
     ["moead", "Splits the problem into many single-objective subproblems, one per weight vector, solved side by side."],
     ["mopso", "A particle swarm whose leaders come from a repository of non-dominated positions, preferring sparse regions."],
   ]],
-  ["Reference", "What every other solver should beat.", [
+  ["Reference methods", "Simple methods that every metaheuristic should beat. They are not metaheuristics themselves.", [
     ["random", "Uniform sampling. A reference to compare other solvers with, not a method of its own."],
+    ["hill_climbing", "Accepts only improvements, and starts again from a random solution at a local optimum."],
+    ["nelder_mead", "A simplex that reflects and shrinks. For a few decimal numbers."],
   ]],
   // not a solver of its own, so it is not counted with them
   ["Solvers in Turn", "Several solvers run one after another on one budget. Not a solver of its own.", [
@@ -170,7 +168,7 @@ export function ExperimentForm({ project, experiment, issues, onChange, onDuplic
         </div>
       </div>
       {latest}
-      <p className="lead">A solver is one algorithm with its settings, a budget and a seed. You can change it at any time: each run keeps the settings it used. It keeps its last {RUNS_KEPT} runs, and a run you pin is kept beyond them. Duplicate copies the solver without the runs.</p>
+      <p className="lead">A solver is one algorithm with its settings, a budget and a seed. You can change it at any time: each run keeps the settings it used. Every run is kept in this browser, and a run you pin is listed first. Duplicate copies the solver without the runs.</p>
       <Problems issues={issues.filter((issue) => !fields.some((field) => names(issue, field)))} />
       <div className="row">
         <Field label="Name of the solver">
@@ -518,25 +516,27 @@ const LOOK: Record<Outcome, [string, IconName]> = {
 export const OUTCOME_AFTER: Record<Outcome, string> = { found: "", infeasible: ", not feasible", "not finite": ", not finite" };
 
 /** The outcome of a run: of its best solution, or with several objectives "found" when its front holds a feasible solution. */
-export const runOutcome = (result: RunResult): Outcome => (isFrontResult(result) ? (result.front.feasible.some(Boolean) ? "found" : "infeasible") : outcomeOf(result.best));
+export const runOutcome = (result: RunResult): Outcome => (isFrontResult(result) ? (result.front.feasible.some(Boolean) ? "found" : "infeasible") : outcomeOf(reportedBest(result)));
 /** The status of a run in words: the engine's words for a front, or those of its outcome. */
-export const runStatus = (result: RunResult): string => (isFrontResult(result) ? result.status : OUTCOME_WORDS[outcomeOf(result.best)]);
+export const runStatus = (result: RunResult): string => (isFrontResult(result) ? result.status : OUTCOME_WORDS[outcomeOf(reportedBest(result))]);
 /** What a run found, in a list: its objective with its unit and outcome, or the size of its front. */
 export const runValue = (stored: Pick<StoredResult, "result" | "project">): string => {
   const { result } = stored;
   if (isFrontResult(result)) return `Front of ${count(result.front.objectives.length)}${OUTCOME_AFTER[runOutcome(result)]}`;
-  return `${withUnit(result.best.objective, objectivesOf(stored.project)[0]?.unit)}${OUTCOME_AFTER[outcomeOf(result.best)]}`;
+  const best = reportedBest(result);
+  return `${withUnit(best.objective, objectivesOf(stored.project)[0]?.unit)}${OUTCOME_AFTER[outcomeOf(best)]}`;
 };
 
 /** The setup of a stored run: its solver, every setting with the defaults filled in, its budget and its base seed. */
 export interface Setup { method: string; settings: Record<string, unknown>; budget: unknown; seed: unknown }
 /** The types of a project's variables, which decide what the setting `space` "auto" means. */
 export const typesOf = (project: Pick<Project, "variables">): string[] => project.variables.map((v) => v.type);
-export const setupOfRun = (stored: StoredResult): Setup => ({ method: stored.result.method, settings: stored.result.settings ?? {}, budget: stored.result.evaluations.budget, seed: stored.result.seed.base });
+// a setting added to a solver after a run was stored ran at its default, which keeps ypea's earlier behavior
+export const setupOfRun = (stored: StoredResult): Setup => ({ method: stored.result.method, settings: { ...defaultsOf(stored.result.method), ...stored.result.settings }, budget: stored.result.evaluations.budget, seed: stored.result.seed.base });
+const defaultsOf = (id: string) => Object.fromEntries(Object.entries(methodOf(id)?.params ?? {}).map(([key, spec]) => [key, spec.default]));
 /** The setup of an experiment as a run would use it: the defaults of its solver, with its own settings over them. */
 export function setupOfExperiment(e: Experiment): Setup {
-  const defaults = Object.fromEntries(Object.entries(methodOf(e.method)?.params ?? {}).map(([key, spec]) => [key, spec.default]));
-  return { method: e.method, settings: { ...defaults, ...e.settings }, budget: e.budget, seed: e.seed };
+  return { method: e.method, settings: { ...defaultsOf(e.method), ...e.settings }, budget: e.budget, seed: e.seed };
 }
 /** Another solver inside a setting in words: "Hill Climbing (restart False, step 0.05)", with a stage's share and limit. */
 const solverWords = (v: SolverValue) => {
@@ -593,7 +593,7 @@ export function LatestRun({ stored, stale, setup, onOpen }: { stored: StoredResu
           <Icon name={LOOK[outcome][1]} />
           <span>
             <strong>Run {stored.number}</strong>, {dateText(stored.finished)}: {runValue(stored)},{" "}
-            {count(evaluations.used)} evaluations.{single?.baseline && <> Against the baseline: {difference(single.best.objective, single.baseline, sense, single.best.feasible, unit)}.</>}
+            {count(evaluations.used)} evaluations.{single?.baseline && <> Against the baseline: {difference(reportedBest(single).objective, single.baseline, sense, reportedBest(single).feasible, unit)}.</>}
           </span>
         </p>
         <button type="button" className="btn btn-secondary" onClick={onOpen}>Open Run {stored.number}<Icon name="chevron-right" /></button>
@@ -631,7 +631,7 @@ function rerunWords(result: RunResult) {
     <>
       This is one run of a randomized solver ({solverName(result.method)}) with a recorded seed (base
       seed {result.seed.base}{result.seed.runIndex ? `, run ${result.seed.runIndex}` : ""}). A run with another seed can give a different answer. Running again adds a new run and keeps this
-      one, up to the last {RUNS_KEPT} runs of this solver. Pin a run to keep it longer.
+      one. Pin a run to list it first.
     </>
   );
 }
@@ -685,7 +685,9 @@ function SingleRun({ stored, result, heading, changed, setup, previous, onRerun,
   const { project } = stored;
   const { sense, unit } = objectivesOf(project)[0];
   const { best, baseline, reference } = result;
-  const checks = checksOf(best), outcome = outcomeOf(best);
+  const checks = checksOf(best), outcome = outcomeOf(reportedBest(result));
+  // the rule "penalty": the best feasible solution, when the best breaks a constraint and another solution does not
+  const other = !best.feasible && result.bestFeasible ? result.bestFeasible : undefined;
   return (
     <section aria-labelledby="result-heading" className="result">
       <h3 id="result-heading" tabIndex={-1}>{heading}</h3>
@@ -694,7 +696,11 @@ function SingleRun({ stored, result, heading, changed, setup, previous, onRerun,
       {/* from the stored best, not the stored words, so that a run stored before the third status says it too */}
       <p className={LOOK[outcome][0]}><Icon name={LOOK[outcome][1]} />{OUTCOME_WORDS[outcome]}.</p>
       {!best.feasible && (
-        <Alert kind="warning">The solution below is the candidate that breaks the constraints least. It is not feasible.</Alert>
+        <Alert kind="warning">
+          {result.bestFeasible !== undefined
+            ? <>The solution below is the best by the penalized objective, and it breaks a constraint. It is not feasible.{other ? " The best feasible solution follows it." : " No solution of this run was feasible."}</>
+            : "The solution below is the candidate that breaks the constraints least. It is not feasible."}
+        </Alert>
       )}
       {outcome === "not finite" && (
         <Alert kind="danger">No feasible candidate gave a finite objective value, so the solution below is not a result. NaN and infinity count as the worst value. Test a candidate to see where the objective fails.</Alert>
@@ -763,6 +769,27 @@ function SingleRun({ stored, result, heading, changed, setup, previous, onRerun,
           <Slices name={v.name} shape={(v as { shape: number[] }).shape} values={[best.solution[v.name]].flat(Infinity) as number[]} unit={"unit" in v ? v.unit : undefined} id={`solution-${v.name}`} />
         </div>
       ))}
+      {other && (
+        <>
+          <h4>Best Feasible Solution</h4>
+          <dl className="facts">
+            <dt>Objective ({sense === "min" ? "minimized" : "maximized"})</dt>
+            <dd className="value"><Value value={other.objective} unit={unit} /></dd>
+            {baseline && (
+              <>
+                <dt>Difference from the baseline</dt>
+                <dd>{difference(other.objective, baseline, sense, true, unit)}</dd>
+              </>
+            )}
+            {project.variables.map((v) => (
+              <Fragment key={v.name}>
+                <dt><code>{v.name}</code></dt>
+                <dd>{axesOf(v) > 2 ? `${(v as { shape: number[] }).shape.join(" by ")} values` : show(other.solution[v.name])}{"unit" in v && v.unit ? ` ${v.unit}` : ""}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        </>
+      )}
       <div className="figures">
         <Drawing project={project} solution={best.solution} curve={stored.curve} />
         <HistoryChart result={result} unit={unit} />

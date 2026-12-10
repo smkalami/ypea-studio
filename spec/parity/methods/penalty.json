@@ -1,0 +1,1046 @@
+{
+ "runs": [
+  {
+   "name": "penalty_ga",
+   "ypea": {
+    "class": "GA",
+    "kwargs": {
+     "pop_size": 20
+    }
+   },
+   "scales": [
+    30.0,
+    5.0
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "penalty_ga parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       4
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x)"
+    },
+    "constraints": [
+     {
+      "name": "ball",
+      "left": "sum(x * x)",
+      "op": "<=",
+      "right": "20"
+     },
+     {
+      "name": "order",
+      "left": "x[0] - x[1]",
+      "op": ">=",
+      "right": "1"
+     }
+    ],
+    "constraint_handling": "penalty",
+    "penalty": 0.3,
+    "run": {
+     "method": "ga",
+     "settings": {
+      "pop_size": 20
+     },
+     "budget": 2000,
+     "seed": 701
+    }
+   }
+  },
+  {
+   "name": "penalty_de",
+   "ypea": {
+    "class": "DE",
+    "kwargs": {
+     "pop_size": 20
+    }
+   },
+   "scales": [
+    30.0,
+    5.0
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "penalty_de parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       4
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x)"
+    },
+    "constraints": [
+     {
+      "name": "ball",
+      "left": "sum(x * x)",
+      "op": "<=",
+      "right": "20"
+     },
+     {
+      "name": "order",
+      "left": "x[0] - x[1]",
+      "op": ">=",
+      "right": "1"
+     }
+    ],
+    "constraint_handling": "penalty",
+    "penalty": 0.3,
+    "run": {
+     "method": "de",
+     "settings": {
+      "pop_size": 20
+     },
+     "budget": 2000,
+     "seed": 702
+    }
+   }
+  },
+  {
+   "name": "penalty_de_max",
+   "ypea": {
+    "class": "DE",
+    "kwargs": {
+     "pop_size": 20
+    }
+   },
+   "scales": [
+    30.0,
+    5.0
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "penalty_de_max parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       4
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "max",
+     "source": "-sum(x)"
+    },
+    "constraints": [
+     {
+      "name": "ball",
+      "left": "sum(x * x)",
+      "op": "<=",
+      "right": "20"
+     },
+     {
+      "name": "order",
+      "left": "x[0] - x[1]",
+      "op": ">=",
+      "right": "1"
+     }
+    ],
+    "constraint_handling": "penalty",
+    "penalty": 0.3,
+    "run": {
+     "method": "de",
+     "settings": {
+      "pop_size": 20
+     },
+     "budget": 2000,
+     "seed": 703
+    }
+   }
+  },
+  {
+   "name": "penalty_pso",
+   "ypea": {
+    "class": "PSO",
+    "kwargs": {
+     "pop_size": 20
+    }
+   },
+   "scales": [
+    30.0,
+    5.0
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "penalty_pso parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       4
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x)"
+    },
+    "constraints": [
+     {
+      "name": "ball",
+      "left": "sum(x * x)",
+      "op": "<=",
+      "right": "20"
+     },
+     {
+      "name": "order",
+      "left": "x[0] - x[1]",
+      "op": ">=",
+      "right": "1"
+     }
+    ],
+    "constraint_handling": "penalty",
+    "penalty": 0.3,
+    "run": {
+     "method": "pso",
+     "settings": {
+      "pop_size": 20
+     },
+     "budget": 2000,
+     "seed": 704
+    }
+   }
+  },
+  {
+   "name": "penalty_sa",
+   "ypea": {
+    "class": "SA",
+    "kwargs": {}
+   },
+   "scales": [
+    30.0,
+    5.0
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "penalty_sa parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       4
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x)"
+    },
+    "constraints": [
+     {
+      "name": "ball",
+      "left": "sum(x * x)",
+      "op": "<=",
+      "right": "20"
+     },
+     {
+      "name": "order",
+      "left": "x[0] - x[1]",
+      "op": ">=",
+      "right": "1"
+     }
+    ],
+    "constraint_handling": "penalty",
+    "penalty": 0.3,
+    "run": {
+     "method": "sa",
+     "settings": {},
+     "budget": 2000,
+     "seed": 705
+    }
+   }
+  },
+  {
+   "name": "penalty_hill_climbing",
+   "ypea": {
+    "class": "HillClimbing",
+    "kwargs": {}
+   },
+   "scales": [
+    30.0,
+    5.0
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "penalty_hill_climbing parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       4
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x)"
+    },
+    "constraints": [
+     {
+      "name": "ball",
+      "left": "sum(x * x)",
+      "op": "<=",
+      "right": "20"
+     },
+     {
+      "name": "order",
+      "left": "x[0] - x[1]",
+      "op": ">=",
+      "right": "1"
+     }
+    ],
+    "constraint_handling": "penalty",
+    "penalty": 0.3,
+    "run": {
+     "method": "hill_climbing",
+     "settings": {},
+     "budget": 1500,
+     "seed": 706
+    }
+   }
+  },
+  {
+   "name": "penalty_tabu",
+   "ypea": {
+    "class": "TabuSearch",
+    "kwargs": {}
+   },
+   "scales": [
+    30.0,
+    5.0
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "penalty_tabu parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       4
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x)"
+    },
+    "constraints": [
+     {
+      "name": "ball",
+      "left": "sum(x * x)",
+      "op": "<=",
+      "right": "20"
+     },
+     {
+      "name": "order",
+      "left": "x[0] - x[1]",
+      "op": ">=",
+      "right": "1"
+     }
+    ],
+    "constraint_handling": "penalty",
+    "penalty": 0.3,
+    "run": {
+     "method": "tabu",
+     "settings": {},
+     "budget": 1500,
+     "seed": 707
+    }
+   }
+  },
+  {
+   "name": "penalty_ga_default_coefficient",
+   "ypea": {
+    "class": "GA",
+    "kwargs": {
+     "pop_size": 20
+    }
+   },
+   "scales": [
+    30.0,
+    5.0
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "penalty_ga_default_coefficient parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       4
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x)"
+    },
+    "constraints": [
+     {
+      "name": "ball",
+      "left": "sum(x * x)",
+      "op": "<=",
+      "right": "20"
+     },
+     {
+      "name": "order",
+      "left": "x[0] - x[1]",
+      "op": ">=",
+      "right": "1"
+     }
+    ],
+    "constraint_handling": "penalty",
+    "run": {
+     "method": "ga",
+     "settings": {
+      "pop_size": 20
+     },
+     "budget": 2000,
+     "seed": 708
+    }
+   }
+  },
+  {
+   "name": "penalty_sa_tight",
+   "ypea": {
+    "class": "SA",
+    "kwargs": {}
+   },
+   "scales": [
+    30.0,
+    5.0
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "penalty_sa_tight parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       4
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x)"
+    },
+    "constraints": [
+     {
+      "name": "ball",
+      "left": "sum(x * x)",
+      "op": "<=",
+      "right": "20"
+     },
+     {
+      "name": "order",
+      "left": "x[0] - x[1]",
+      "op": ">=",
+      "right": "1"
+     }
+    ],
+    "constraint_handling": "penalty",
+    "penalty": 5,
+    "run": {
+     "method": "sa",
+     "settings": {},
+     "budget": 2000,
+     "seed": 712
+    }
+   }
+  },
+  {
+   "name": "penalty_de_tight",
+   "ypea": {
+    "class": "DE",
+    "kwargs": {
+     "pop_size": 20
+    }
+   },
+   "scales": [
+    30.0,
+    5.0
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "penalty_de_tight parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       4
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x)"
+    },
+    "constraints": [
+     {
+      "name": "ball",
+      "left": "sum(x * x)",
+      "op": "<=",
+      "right": "20"
+     },
+     {
+      "name": "order",
+      "left": "x[0] - x[1]",
+      "op": ">=",
+      "right": "1"
+     }
+    ],
+    "constraint_handling": "penalty",
+    "penalty": 5,
+    "run": {
+     "method": "de",
+     "settings": {
+      "pop_size": 20
+     },
+     "budget": 2000,
+     "seed": 711
+    }
+   }
+  },
+  {
+   "name": "penalty_memetic_ga_hill_climbing",
+   "ypea": {
+    "class": "GA",
+    "kwargs": {
+     "pop_size": 20,
+     "local_search": {
+      "class": "HillClimbing",
+      "kwargs": {}
+     },
+     "local_search_prob": 0.2,
+     "local_search_nfe": 40
+    }
+   },
+   "scales": [
+    30.0,
+    5.0
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "penalty_memetic_ga_hill_climbing parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       4
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x)"
+    },
+    "constraints": [
+     {
+      "name": "ball",
+      "left": "sum(x * x)",
+      "op": "<=",
+      "right": "20"
+     },
+     {
+      "name": "order",
+      "left": "x[0] - x[1]",
+      "op": ">=",
+      "right": "1"
+     }
+    ],
+    "constraint_handling": "penalty",
+    "penalty": 0.3,
+    "run": {
+     "method": "ga",
+     "settings": {
+      "pop_size": 20,
+      "local_search": {
+       "method": "hill_climbing",
+       "settings": {}
+      },
+      "local_search_prob": 0.2,
+      "local_search_nfe": 40
+     },
+     "budget": 2001,
+     "seed": 709
+    }
+   }
+  },
+  {
+   "name": "penalty_sequence_de_nelder_mead",
+   "ypea": {
+    "class": "Sequence",
+    "kwargs": {
+     "stages": [
+      {
+       "class": "DE",
+       "kwargs": {
+        "pop_size": 20
+       }
+      },
+      {
+       "class": "NelderMead",
+       "kwargs": {}
+      }
+     ],
+     "shares": [
+      0.6,
+      0.4
+     ]
+    }
+   },
+   "scales": [
+    30.0,
+    5.0
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "penalty_sequence_de_nelder_mead parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       4
+      ],
+      "lb": -5,
+      "ub": 5
+     }
+    ],
+    "objective": {
+     "sense": "min",
+     "source": "sum(x)"
+    },
+    "constraints": [
+     {
+      "name": "ball",
+      "left": "sum(x * x)",
+      "op": "<=",
+      "right": "20"
+     },
+     {
+      "name": "order",
+      "left": "x[0] - x[1]",
+      "op": ">=",
+      "right": "1"
+     }
+    ],
+    "constraint_handling": "penalty",
+    "penalty": 0.3,
+    "run": {
+     "method": "sequence",
+     "settings": {
+      "stages": [
+       {
+        "method": "de",
+        "settings": {
+         "pop_size": 20
+        },
+        "share": 0.6
+       },
+       {
+        "method": "nelder_mead",
+        "settings": {},
+        "share": 0.4
+       }
+      ]
+     },
+     "budget": 2000,
+     "seed": 710
+    }
+   }
+  },
+  {
+   "name": "penalty_nsga2_bnh",
+   "ypea": {
+    "class": "NSGAII",
+    "kwargs": {
+     "pop_size": 24,
+     "crossover": {
+      "class": "operators.SBX",
+      "kwargs": {
+       "eta": 0.0,
+       "prob": 0.9
+      }
+     },
+     "mutation": {
+      "class": "operators.PolynomialMutation",
+      "kwargs": {
+       "eta": 0.0
+      }
+     }
+    }
+   },
+   "scales": [
+    20.0,
+    60.0
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "penalty_nsga2_bnh parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 5
+     },
+     {
+      "name": "y",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 3
+     }
+    ],
+    "objectives": [
+     {
+      "name": "f1",
+      "sense": "min",
+      "source": "4 * x * x + 4 * y * y",
+      "unit": "kg"
+     },
+     {
+      "name": "f2",
+      "sense": "max",
+      "source": "-((x - 5) * (x - 5) + (y - 5) * (y - 5))"
+     }
+    ],
+    "run": {
+     "method": "nsga2",
+     "settings": {
+      "pop_size": 24,
+      "crossover_eta": 0,
+      "mutation_eta": 0
+     },
+     "budget": 2400,
+     "seed": 117
+    },
+    "constraints": [
+     {
+      "name": "c1",
+      "left": "(x - 5) * (x - 5) + y * y",
+      "op": "<=",
+      "right": "25"
+     },
+     {
+      "name": "c2",
+      "left": "(x - 8) * (x - 8) + (y + 3) * (y + 3)",
+      "op": ">=",
+      "right": "7.7"
+     }
+    ],
+    "constraint_handling": "penalty",
+    "penalty": 0.5
+   }
+  },
+  {
+   "name": "penalty_spea2_bnh",
+   "ypea": {
+    "class": "SPEA2",
+    "kwargs": {
+     "pop_size": 24,
+     "crossover": {
+      "class": "operators.SBX",
+      "kwargs": {
+       "eta": 0.0,
+       "prob": 0.9
+      }
+     },
+     "mutation": {
+      "class": "operators.PolynomialMutation",
+      "kwargs": {
+       "eta": 0.0,
+       "prob": null
+      }
+     }
+    }
+   },
+   "scales": [
+    20.0,
+    60.0
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "penalty_spea2_bnh parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 5
+     },
+     {
+      "name": "y",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 3
+     }
+    ],
+    "objectives": [
+     {
+      "name": "f1",
+      "sense": "min",
+      "source": "4 * x * x + 4 * y * y",
+      "unit": "kg"
+     },
+     {
+      "name": "f2",
+      "sense": "max",
+      "source": "-((x - 5) * (x - 5) + (y - 5) * (y - 5))"
+     }
+    ],
+    "run": {
+     "method": "spea2",
+     "settings": {
+      "pop_size": 24,
+      "crossover_eta": 0,
+      "mutation_eta": 0
+     },
+     "budget": 2400,
+     "seed": 117
+    },
+    "constraints": [
+     {
+      "name": "c1",
+      "left": "(x - 5) * (x - 5) + y * y",
+      "op": "<=",
+      "right": "25"
+     },
+     {
+      "name": "c2",
+      "left": "(x - 8) * (x - 8) + (y + 3) * (y + 3)",
+      "op": ">=",
+      "right": "7.7"
+     }
+    ],
+    "constraint_handling": "penalty",
+    "penalty": 0.5
+   }
+  },
+  {
+   "name": "penalty_moead_bnh",
+   "ypea": {
+    "class": "MOEAD",
+    "kwargs": {
+     "pop_size": 24,
+     "decomposition": "weighted_sum",
+     "crossover": {
+      "class": "operators.SBX",
+      "kwargs": {
+       "eta": 0.0,
+       "prob": 1.0
+      }
+     },
+     "mutation": {
+      "class": "operators.PolynomialMutation",
+      "kwargs": {
+       "eta": 0.0,
+       "prob": null
+      }
+     }
+    }
+   },
+   "scales": [
+    20.0,
+    60.0
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "penalty_moead_bnh parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 5
+     },
+     {
+      "name": "y",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 3
+     }
+    ],
+    "objectives": [
+     {
+      "name": "f1",
+      "sense": "min",
+      "source": "4 * x * x + 4 * y * y",
+      "unit": "kg"
+     },
+     {
+      "name": "f2",
+      "sense": "max",
+      "source": "-((x - 5) * (x - 5) + (y - 5) * (y - 5))"
+     }
+    ],
+    "run": {
+     "method": "moead",
+     "settings": {
+      "pop_size": 24,
+      "decomposition": "weighted_sum",
+      "crossover_eta": 0,
+      "mutation_eta": 0
+     },
+     "budget": 2400,
+     "seed": 117
+    },
+    "constraints": [
+     {
+      "name": "c1",
+      "left": "(x - 5) * (x - 5) + y * y",
+      "op": "<=",
+      "right": "25"
+     },
+     {
+      "name": "c2",
+      "left": "(x - 8) * (x - 8) + (y + 3) * (y + 3)",
+      "op": ">=",
+      "right": "7.7"
+     }
+    ],
+    "constraint_handling": "penalty",
+    "penalty": 0.5
+   }
+  },
+  {
+   "name": "penalty_mopso_bnh",
+   "ypea": {
+    "class": "MOPSO",
+    "kwargs": {
+     "pop_size": 24,
+     "mutation_decay": 5
+    }
+   },
+   "scales": [
+    20.0,
+    60.0
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "penalty_mopso_bnh parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 5
+     },
+     {
+      "name": "y",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 3
+     }
+    ],
+    "objectives": [
+     {
+      "name": "f1",
+      "sense": "min",
+      "source": "4 * x * x + 4 * y * y",
+      "unit": "kg"
+     },
+     {
+      "name": "f2",
+      "sense": "max",
+      "source": "-((x - 5) * (x - 5) + (y - 5) * (y - 5))"
+     }
+    ],
+    "run": {
+     "method": "mopso",
+     "settings": {
+      "pop_size": 24,
+      "mutation_decay": 5
+     },
+     "budget": 2400,
+     "seed": 117
+    },
+    "constraints": [
+     {
+      "name": "c1",
+      "left": "(x - 5) * (x - 5) + y * y",
+      "op": "<=",
+      "right": "25"
+     },
+     {
+      "name": "c2",
+      "left": "(x - 8) * (x - 8) + (y + 3) * (y + 3)",
+      "op": ">=",
+      "right": "7.7"
+     }
+    ],
+    "constraint_handling": "penalty",
+    "penalty": 0.5
+   }
+  }
+ ]
+}

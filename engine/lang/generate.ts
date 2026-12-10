@@ -176,10 +176,11 @@ function arith(op: string, A: number, B: number): { d: number; sem: string } | s
 
 /** Kinds of the result of a NumPy function that picks or mixes its arguments (minimum, where, clip, dot). */
 function promote(kinds: number[]): number {
-  let levels = 0;
+  // start from truth values, the lowest level, so that whole inputs give a whole result as in NumPy
+  let levels = 1;
   for (const d of kinds) {
     let next = 0;
-    for (const bit of BITS) if (d & bit) for (let l = 0; l < 3; l++) if (levels === 0 || levels & (1 << l)) next |= 1 << Math.max(l, level(bit));
+    for (const bit of BITS) if (d & bit) for (let l = 0; l < 3; l++) if (levels & (1 << l)) next |= 1 << Math.max(l, level(bit));
     levels = next;
   }
   return (levels & 1 ? NB : 0) | (levels & 2 ? NI : 0) | (levels & 4 ? NF : 0);

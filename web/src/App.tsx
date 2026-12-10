@@ -61,7 +61,7 @@ function About({ onClose }: { onClose: () => void }) {
         {/* the YPEA logo of the app, never edited (owner decision 35); the heading names the app, so it is decorative */}
         <img className="ypea-logo" src="./favicon.svg" alt="" width="64" height="64" />
         <p>
-          YPEA Studio is a free app in the browser for describing an optimization problem once and solving it with many
+          YPEA Studio is a free app in the browser for describing an optimization problem once and solving it with 30+
           metaheuristics, with nothing to install. It is the visual member of YPEA, the Yarpiz Evolutionary Algorithms.
         </p>
         <dl className="facts">
@@ -224,8 +224,7 @@ export function App() {
           const record = await saveProject(project);
           saved.push(record);
           // the results that the file carries go to the store of results, never into the project
-          // every run the file carries, pinned or not: the limit of kept runs applies to the runs made here (M4)
-          for (const result of results) await saveResult({ ...result, projectId: record.id }, false);
+          for (const result of results) await saveResult({ ...result, projectId: record.id });
           if (comparison) await saveComparison({ ...comparison, projectId: record.id });
         }
       }
@@ -343,7 +342,7 @@ export function App() {
         <div className="main" tabIndex={-1}>
         <div className="page">
           <p className="lead">
-            Define an optimization problem once and solve it with many metaheuristics, right in your browser.
+            Define an optimization problem once and solve it with 30+ metaheuristics, right in your browser.
           </p>
           {notice && <Alert kind="danger" role="alert">{notice}</Alert>}
           {!projects && !notice && <Loading>Loading your projects.</Loading>}

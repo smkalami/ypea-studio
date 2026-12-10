@@ -15,17 +15,18 @@ for (const g of GENERATORS) {
   test(`${g.name}: the same sizes and seed give the same project, another seed another`, () => {
     const size = defaultSizes(g);
     assert.deepEqual(g.make(size, 7), g.make(size, 7));
-    assert.notDeepEqual(g.make(size, 7).data, g.make(size, 8).data);
+    // n-queens has no random data, so its seed changes nothing but the words
+    if (g.id !== "nqueens") assert.notDeepEqual(g.make(size, 7).data, g.make(size, 8).data);
   });
 
   test(`${g.name}: the project passes the check at the smallest, default and largest sizes, and its baseline and reference hold`, () => {
     const sizes = [Object.fromEntries(g.sizes.map((f) => [f.key, f.min])), defaultSizes(g)];
     // the largest of every size at once could be refused as a whole (a fleet too small), so the largest are tried one at a time
     for (const f of g.sizes) sizes.push({ ...defaultSizes(g), [f.key]: f.max });
-    for (const size of sizes) {
+    for (const size of sizes) for (const encoding of g.encodings?.map((e) => e.value) ?? [undefined]) {
       let made;
       try {
-        made = g.make(size, 1);
+        made = g.make(size, 1, encoding);
       } catch (error) {
         // a refusal is a message for the user, never a crash
         assert.ok(g.id === "vrp", `${g.id} ${JSON.stringify(size)}: ${(error as Error).message}`);
@@ -50,6 +51,30 @@ test("the sizes and the seed are checked, with a message for the user", () => {
   assert.throws(() => tsp.make({ cities: 10 }, -1), /seed must be a whole number/);
   const vrp = GENERATORS.find((g) => g.id === "vrp")!;
   assert.throws(() => vrp.make({ customers: 50, vehicles: 2, capacity: 10 }, 1), /The fleet is too small/);
+  const hub = GENERATORS.find((g) => g.id === "hub_location")!;
+  assert.throws(() => hub.make({ nodes: 5, hubs: 6 }, 1), /must not be larger than the number of nodes/);
+});
+
+test("n-queens: the explicit board has no pair on a diagonal for every size of the dialog", () => {
+  const g = GENERATORS.find((x) => x.id === "nqueens")!;
+  for (let n = g.sizes[0].min; n <= g.sizes[0].max; n++) {
+    const project = asProject(g.make({ queens: n }, 1));
+    assert.equal(testCandidate(project, project.reference!.solution!).objective, 0, `${n} queens`);
+  }
+});
+
+test("generalized assignment and transportation keep the rules of their kind", () => {
+  const get = (id: string) => GENERATORS.find((g) => g.id === id)!;
+  const table = (made: { data?: unknown[] }, name: string) => (made.data as { name: string; values: number[] & number[][] }[]).find((t) => t.name === name)!.values;
+  // GAP, type D: each cost is 111 minus its resource, give or take 10, and each capacity at least 80 percent of the machine's share
+  const gap = get("gap").make({ jobs: 30, machines: 6 }, 3), resource = table(gap, "resource"), cost = table(gap, "cost"), capacity = table(gap, "capacity");
+  resource.forEach((row: number[], i: number) => row.forEach((r, j) => assert.ok(r >= 1 && r <= 100 && Math.abs(cost[i][j] - (111 - r)) <= 10)));
+  capacity.forEach((c: number, i: number) => assert.ok(c >= Math.floor((0.8 * resource[i].reduce((a: number, b: number) => a + b, 0)) / 6)));
+  // transportation: more supply than demand, and the baseline ships every source's supply
+  const shipping = get("transportation").make({ sources: 5, destinations: 8 }, 3), supply = table(shipping, "supply"), demand = table(shipping, "demand");
+  const sum = (a: number[]) => a.reduce((s, v) => s + v, 0);
+  assert.ok(sum(supply) > 1.15 * sum(demand));
+  (shipping.baseline!.solution.x as number[][]).forEach((row, i) => assert.equal(sum(row), supply[i]));
 });
 
 test("the instances keep the rules of their kind", () => {
@@ -90,7 +115,7 @@ test("details of every application, every library type and every known instance 
   const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
   const projects: [string, Project][] = [
     ...APPLICATIONS.map((a) => [a.id, parseProject(read(`../examples/${a.id}.json`))] as [string, Project]),
-    ...GENERATORS.map((g) => [g.id, asProject(g.make(defaultSizes(g), 3))] as [string, Project]),
+    ...GENERATORS.flatMap((g) => (g.encodings?.map((e) => e.value) ?? [undefined]).map((e) => [`${g.id} ${e ?? ""}`, asProject(g.make(defaultSizes(g), 3, e))] as [string, Project])),
     ...readdirSync(new URL("../examples/instances/", import.meta.url)).filter((f) => f.endsWith(".json")).map((f) => [f, asProject(read(`../examples/instances/${f}`))] as [string, Project]),
   ];
   for (const [id, project] of projects) {

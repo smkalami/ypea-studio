@@ -23,7 +23,8 @@
         <p>
           The run bar stays at the top of every page of a project. On the page of a solver it holds the "Run" button, and beside it
           names what will run: the solver, its algorithm, its budget and its seed. Project, Run Solver (<kbd>Ctrl+Enter</kbd>) runs
-          the solver of the page too. When the run ends, the app opens the page of the new run.
+          the solver of the page too. When the run ends, the page stays on the solver, so that you can change a setting and run
+          again. A line above its settings names the new run, and "Open Run" there shows its full result.
         </p>
         <ul>
           <li>The run happens inside your browser, on your computer. The page stays usable while it goes on.</li>
@@ -39,8 +40,8 @@
           <figcaption>A run of the example "Traveling salesman" with Simulated Annealing and seed 1. <a href="./#/example/tsp">Open this example in Studio</a>, choose "SA 1" and press "Run" to get the same.</figcaption>
         </figure>
         <p>
-          Every run has a page of its own, listed under "Runs" in the Project Explorer. At its top, "Pin" keeps the run when newer
-          runs of its solver come: a pinned run is never dropped, and it counts toward the last 10 that its solver keeps. "Delete this run"
+          Every run has a page of its own, listed under "Runs" in the Project Explorer. At its top, "Pin" marks a run that matters:
+          pinned runs are listed first, under "Runs" and on the page of their solver. "Delete this run"
           removes it at once, and the message line of the run bar offers "Undo", which puts it back with its number, its pin and its
           result. Until you leave the project or close the page, the run also waits under "Recently Deleted" at the foot of the Runs
           page, where "Restore" puts it back the same way. Then come:
@@ -115,12 +116,12 @@
 
         <h3 id="seed">One Run, and the Next Seed</h3>
         <figure class="drawing">
-          <img src="./docs-img/result-note.png" alt="The note on the page of a run: This is one run of a randomized solver (Genetic Algorithm) with a recorded seed (base seed 1). A run with another seed can give a different answer. Running again adds a new run and keeps this one, up to the last 10 runs of this solver. Pin a run to keep it longer. The button Run again with a new seed follows." />
+          <img src="./docs-img/result-note.png" alt="The note on the page of a run: This is one run of a randomized solver (Genetic Algorithm) with a recorded seed (base seed 1). A run with another seed can give a different answer. Running again adds a new run and keeps this one. Pin a run to list it first. The button Run again with a new seed follows." />
           <figcaption>The note on the page of every run.</figcaption>
         </figure>
         <p>
-          "Run again with a new seed" writes the next seed into the solver and runs it. The earlier run stays: a solver keeps its last
-          10 runs, in this browser only. A pinned run is never dropped, and it counts toward the 10. For more than two or three seeds, use an experiment
+          "Run again with a new seed" writes the next seed into the solver and runs it. The earlier run stays: every run is kept, in
+          this browser only. For more than two or three seeds, use an experiment
           (<a href="./docs/compare/">chapter 15</a>).
         </p>
 
@@ -170,7 +171,7 @@
         <ul>
           <li>"Run" is on the page of each solver and names what it will run. A run counts evaluations, can be canceled, and stops when you leave the project.</li>
           <li>The page of a run gives the status, the objective, the comparison values, every constraint, the solution, the drawing, the details, the history, the settings it used and the population at the end.</li>
-          <li>A solver keeps its last 10 runs, a pinned run is never dropped and counts toward them, and every run keeps the settings that produced it.</li>
+          <li>Every run is kept in this browser, pinned runs are listed first, and every run keeps the settings that produced it.</li>
           <li>"Runs" lists every kept run of the project and says which of them belong to an earlier definition.</li>
         </ul>
         <p>Next, <a href="./docs/compare/">chapter 15</a> repeats the runs, so that solvers can be compared fairly.</p>

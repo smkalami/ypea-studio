@@ -1,4 +1,4 @@
-# Exported from YPEA Studio 0.3.0. Tested with ypea 1.1.0, which needs Python 3.10 or newer.
+# Exported from YPEA Studio 0.4.0. Tested with ypea 1.1.0, which needs Python 3.10 or newer.
 # Install it with: pip install ypea==1.1.0
 #
 # Graph coloring

@@ -1940,6 +1940,414 @@
      "seed": 608
     }
    }
+  },
+  {
+   "name": "sequence_nsga2_random_zdt1",
+   "ypea": {
+    "class": "Sequence",
+    "kwargs": {
+     "stages": [
+      {
+       "class": "NSGAII",
+       "kwargs": {
+        "pop_size": 20,
+        "crossover": {
+         "class": "operators.SBX",
+         "kwargs": {
+          "eta": 0.0,
+          "prob": 0.9
+         }
+        },
+        "mutation": {
+         "class": "operators.PolynomialMutation",
+         "kwargs": {
+          "eta": 0.0
+         }
+        }
+       }
+      },
+      {
+       "class": "RandomSearch",
+       "kwargs": {
+        "pop_size": 20
+       }
+      }
+     ],
+     "shares": [
+      0.6,
+      0.4
+     ]
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "sequence_nsga2_random_zdt1 parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": 0,
+      "ub": 1
+     }
+    ],
+    "objectives": [
+     {
+      "name": "f1",
+      "sense": "min",
+      "source": "x[0]"
+     },
+     {
+      "name": "f2",
+      "sense": "min",
+      "source": "zdt1_f2(x)"
+     }
+    ],
+    "run": {
+     "method": "sequence",
+     "settings": {
+      "stages": [
+       {
+        "method": "nsga2",
+        "settings": {
+         "pop_size": 20,
+         "crossover_eta": 0,
+         "mutation_eta": 0
+        },
+        "share": 0.6
+       },
+       {
+        "method": "random",
+        "settings": {
+         "pop_size": 20
+        },
+        "share": 0.4
+       }
+      ]
+     },
+     "budget": 2000,
+     "seed": 611
+    },
+    "functions": "def zdt1_f2(x):\n    g = 1 + 9 * ops.sum(x[1:]) / (len(x) - 1)\n    return g * (1 - ops.sqrt(x[0] / g))\n"
+   }
+  },
+  {
+   "name": "sequence_spea2_nsga2_bnh",
+   "ypea": {
+    "class": "Sequence",
+    "kwargs": {
+     "stages": [
+      {
+       "class": "SPEA2",
+       "kwargs": {
+        "pop_size": 24,
+        "crossover": {
+         "class": "operators.SBX",
+         "kwargs": {
+          "eta": 0.0,
+          "prob": 0.9
+         }
+        },
+        "mutation": {
+         "class": "operators.PolynomialMutation",
+         "kwargs": {
+          "eta": 0.0,
+          "prob": null
+         }
+        }
+       }
+      },
+      {
+       "class": "NSGAII",
+       "kwargs": {
+        "pop_size": 24,
+        "crossover": {
+         "class": "operators.SBX",
+         "kwargs": {
+          "eta": 0.0,
+          "prob": 0.9
+         }
+        },
+        "mutation": {
+         "class": "operators.PolynomialMutation",
+         "kwargs": {
+          "eta": 0.0
+         }
+        }
+       }
+      }
+     ],
+     "shares": [
+      0.5,
+      0.5
+     ]
+    }
+   },
+   "scales": [
+    20.0,
+    60.0
+   ],
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "sequence_spea2_nsga2_bnh parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 5
+     },
+     {
+      "name": "y",
+      "type": "real",
+      "shape": [],
+      "lb": 0,
+      "ub": 3
+     }
+    ],
+    "objectives": [
+     {
+      "name": "f1",
+      "sense": "min",
+      "source": "4 * x * x + 4 * y * y",
+      "unit": "kg"
+     },
+     {
+      "name": "f2",
+      "sense": "max",
+      "source": "-((x - 5) * (x - 5) + (y - 5) * (y - 5))"
+     }
+    ],
+    "run": {
+     "method": "sequence",
+     "settings": {
+      "stages": [
+       {
+        "method": "spea2",
+        "settings": {
+         "pop_size": 24,
+         "crossover_eta": 0,
+         "mutation_eta": 0
+        },
+        "share": 0.5
+       },
+       {
+        "method": "nsga2",
+        "settings": {
+         "pop_size": 24,
+         "crossover_eta": 0,
+         "mutation_eta": 0
+        },
+        "share": 0.5
+       }
+      ]
+     },
+     "budget": 2400,
+     "seed": 612
+    },
+    "constraints": [
+     {
+      "name": "c1",
+      "left": "(x - 5) * (x - 5) + y * y",
+      "op": "<=",
+      "right": "25"
+     },
+     {
+      "name": "c2",
+      "left": "(x - 8) * (x - 8) + (y + 3) * (y + 3)",
+      "op": ">=",
+      "right": "7.7"
+     }
+    ]
+   }
+  },
+  {
+   "name": "sequence_mopso_spea2_zdt1",
+   "ypea": {
+    "class": "Sequence",
+    "kwargs": {
+     "stages": [
+      {
+       "class": "MOPSO",
+       "kwargs": {
+        "pop_size": 20,
+        "mutation_decay": 5
+       }
+      },
+      {
+       "class": "SPEA2",
+       "kwargs": {
+        "pop_size": 20,
+        "crossover": {
+         "class": "operators.SBX",
+         "kwargs": {
+          "eta": 0.0,
+          "prob": 0.9
+         }
+        },
+        "mutation": {
+         "class": "operators.PolynomialMutation",
+         "kwargs": {
+          "eta": 0.0,
+          "prob": null
+         }
+        }
+       }
+      }
+     ],
+     "shares": [
+      0.5,
+      0.5
+     ]
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "sequence_mopso_spea2_zdt1 parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": 0,
+      "ub": 1
+     }
+    ],
+    "objectives": [
+     {
+      "name": "f1",
+      "sense": "min",
+      "source": "x[0]"
+     },
+     {
+      "name": "f2",
+      "sense": "min",
+      "source": "zdt1_f2(x)"
+     }
+    ],
+    "run": {
+     "method": "sequence",
+     "settings": {
+      "stages": [
+       {
+        "method": "mopso",
+        "settings": {
+         "pop_size": 20,
+         "mutation_decay": 5
+        },
+        "share": 0.5
+       },
+       {
+        "method": "spea2",
+        "settings": {
+         "pop_size": 20,
+         "crossover_eta": 0,
+         "mutation_eta": 0
+        },
+        "share": 0.5
+       }
+      ]
+     },
+     "budget": 2000,
+     "seed": 613
+    },
+    "functions": "def zdt1_f2(x):\n    g = 1 + 9 * ops.sum(x[1:]) / (len(x) - 1)\n    return g * (1 - ops.sqrt(x[0] / g))\n"
+   }
+  },
+  {
+   "name": "sequence_random_nsga2_default_iterations",
+   "ypea": {
+    "class": "Sequence",
+    "kwargs": {
+     "stages": [
+      {
+       "class": "RandomSearch",
+       "kwargs": {
+        "pop_size": 20
+       }
+      },
+      {
+       "class": "NSGAII",
+       "kwargs": {
+        "pop_size": 20,
+        "crossover": {
+         "class": "operators.SBX",
+         "kwargs": {
+          "eta": 0.0,
+          "prob": 0.9
+         }
+        },
+        "mutation": {
+         "class": "operators.PolynomialMutation",
+         "kwargs": {
+          "eta": 0.0
+         }
+        }
+       }
+      }
+     ]
+    }
+   },
+   "project": {
+    "format": "ypea-studio-project",
+    "version": 1,
+    "name": "sequence_random_nsga2_default_iterations parity",
+    "variables": [
+     {
+      "name": "x",
+      "type": "real",
+      "shape": [
+       10
+      ],
+      "lb": 0,
+      "ub": 1
+     }
+    ],
+    "objectives": [
+     {
+      "name": "f1",
+      "sense": "min",
+      "source": "x[0]"
+     },
+     {
+      "name": "f2",
+      "sense": "min",
+      "source": "zdt1_f2(x)"
+     }
+    ],
+    "run": {
+     "method": "sequence",
+     "settings": {
+      "stages": [
+       {
+        "method": "random",
+        "settings": {
+         "pop_size": 20
+        }
+       },
+       {
+        "method": "nsga2",
+        "settings": {
+         "pop_size": 20,
+         "crossover_eta": 0,
+         "mutation_eta": 0
+        }
+       }
+      ]
+     },
+     "budget": 4000,
+     "seed": 614
+    },
+    "functions": "def zdt1_f2(x):\n    g = 1 + 9 * ops.sum(x[1:]) / (len(x) - 1)\n    return g * (1 - ops.sqrt(x[0] / g))\n"
+   }
   }
  ]
 }

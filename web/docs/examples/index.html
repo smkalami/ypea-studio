@@ -247,7 +247,7 @@
 
         <h3 id="generators">New Problems From a Generator</h3>
         <p>
-          Under New Problem, the start page holds ten classic problem types. A card asks for the size of the instance and a seed,
+          Under New Problem, the start page holds fifteen classic problem types. A card asks for the size of the instance and a seed,
           and builds a random instance as a new project with its data, variables and objective, its constraints and a baseline where the
           problem has them, and the suggested solver. The same size and seed always give the same project, in every browser, and the project's description
           says how it was made. Edit it like any other project.
@@ -259,10 +259,15 @@
           <li><strong>Assignment:</strong> workers and tasks with random costs, and an ordering that gives each worker one task.</li>
           <li><strong>Graph Coloring:</strong> a graph that hides a coloring without conflicts, which is stored as the reference. Its suggested solver is Iterated Local Search, as measured (<a href="./docs/solvers/#suggestion">chapter 13</a>).</li>
           <li><strong>Curve Fitting:</strong> noisy readings of Newton's law of cooling, and the three parameters to fit.</li>
-          <li><strong>Bin Packing:</strong> items of Falkenauer's uniform class as ordered groups, one group for each bin, with first fit decreasing as the baseline. Its suggested solver starts from that baseline, as measured (<a href="./docs/solvers/#suggestion">chapter 13</a>).</li>
+          <li><strong>Bin Packing:</strong> items of Falkenauer's uniform class, with first fit decreasing as the baseline. The dialog asks for the encoding. The default is an ordering of the items, each put in turn into the first bin with room (first fit), so every plan keeps the capacity. The other is ordered groups, one group for each bin, with the capacity as a constraint. With groups, the suggested solver starts from the baseline, as measured (<a href="./docs/solvers/#suggestion">chapter 13</a>).</li>
           <li><strong>Facility Location:</strong> a yes or no for each candidate site, and each customer served by its nearest open site.</li>
           <li><strong>Portfolio:</strong> weights that add up to 1, the least risk for a target return, and a covariance from a factor model.</li>
           <li><strong>Job Shop Scheduling:</strong> jobs that visit every machine once, as in Taillard (1993), and an ordering of the operations that a function turns into a schedule and its makespan.</li>
+          <li><strong>Quadratic Assignment:</strong> facilities and locations with symmetric flows and distances in the manner of Taillard (1991), an ordering that places each facility, and the busiest facility at the most central location as the baseline.</li>
+          <li><strong>Generalized Assignment:</strong> jobs and machines of type D of Martello and Toth (1981), the machine of each job as a whole number, and one capacity constraint for each machine.</li>
+          <li><strong>N-Queens:</strong> an ordering that gives the column of the queen of each row, the pairs of queens on a common diagonal as the objective, and a known board without such a pair as the reference. It has no random data, so the seed does not change it.</li>
+          <li><strong>Hub Location:</strong> nodes on a 100 km square with flows between them, a selection of hubs and the hub of each node, with cheaper transport between hubs, as in O'Kelly (1987).</li>
+          <li><strong>Transportation:</strong> sources with supplies and destinations with demands, shipments whose rows add up to each supply, one demand constraint for each destination, and the northwest corner rule as the baseline.</li>
         </ul>
         <figure class="drawing">
           <img src="./docs-img/new-problem.png" alt="The dialog New Traveling Salesman Problem: The order in which to visit cities on one round trip. The same sizes and seed always give the same instance. The fields Number of cities, 30, and Seed, 1, the button Import a TSPLIB File with the formats it reads, and the buttons Cancel and Create Project." />
@@ -361,7 +366,7 @@
         <ul>
           <li>Twelve examples cover every kind of variable in use: decimal numbers, whole numbers, yes or no values, orderings and ordered groups.</li>
           <li>Five teach the tool on small synthetic data, and seven show the application examples of the documentation of ypea.</li>
-          <li>"New Problem" builds ten classic types from a size and a seed, and "Benchmark Functions" opens every benchmark of ypea, with one objective or several, the CEC 2017 and CEC 2022 suites, and its engineering design problems.</li>
+          <li>"New Problem" builds fifteen classic types from a size and a seed, and "Benchmark Functions" opens every benchmark of ypea, with one objective or several, the CEC 2017 and CEC 2022 suites, and its engineering design problems.</li>
           <li>Each one is a starting point: run it, read it, change one thing, or replace its data with your own.</li>
         </ul>
         <p>Next, <a href="./docs/instances/">chapter 19</a> lists the known instances from the literature that the app ships, and the files of TSPLIB and CVRPLIB that it imports.</p>

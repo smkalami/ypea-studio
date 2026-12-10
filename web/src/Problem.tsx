@@ -1366,11 +1366,40 @@ export function ConstraintsPanel({ project, set, issues, go, index }: PanelProps
         />
       )}
       <p><button type="button" className="btn btn-secondary" onClick={() => add({ name: `Constraint ${constraints.length}`, left: "", op: "<=", right: "" })}><Icon name="plus" />Add Constraint</button></p>
+      {constraints.length > 0 && <Handling project={project} set={set} issues={issues} />}
       <PresetForm
         heading="Add a constraint from a preset" presets={CONSTRAINT_PRESETS} project={project} action="Add the constraint"
         onUse={(preset, names, functions, note) => add(presetConstraint(preset, names, project), functions, note)}
       />
     </section>
+  );
+}
+
+/**
+ * How solutions are compared when constraints are on, ypea's Problem(constraints=..., penalty=...). The rule
+ * "feasibility" is the default and is written as no field at all, so that a project without the choice keeps its
+ * definition, and runs made before stay current.
+ */
+function Handling({ project, set, issues }: Pick<PanelProps, "project" | "set" | "issues">) {
+  const { constraint_handling: rule, penalty, ...rest } = project;
+  const on = rule === "penalty";
+  return (
+    <div className="row">
+      <Field label="Constraint handling" hint={on ? "Solutions are compared by the objective plus the penalty times the scaled violation, so the best may break a constraint. Each run also keeps its best feasible solution." : "A smaller total violation always wins, and the objective decides between equal violations."}>
+        {(tie) => (
+          <Select
+            {...tie} value={on ? "penalty" : "feasibility"}
+            options={[{ value: "feasibility", label: "Feasibility first" }, { value: "penalty", label: "Penalty" }]}
+            onChange={(value) => set(value === "penalty" ? { ...rest, constraint_handling: "penalty" } : rest)}
+          />
+        )}
+      </Field>
+      {on && (
+        <Field label="Penalty coefficient" className="narrow" issues={issuesAt(issues, "penalty")}>
+          {(tie) => <Num {...tie} value={penalty ?? 1e6} onChange={(value) => set({ ...rest, constraint_handling: "penalty", ...(value === undefined || value === 1e6 ? {} : { penalty: value as number }) })} />}
+        </Field>
+      )}
+    </div>
   );
 }
 

@@ -3,6 +3,7 @@
 
 import "fake-indexeddb/auto";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import knapsackJson from "../../examples/knapsack.json" with { type: "json" };
 import linefitJson from "../../examples/linefit.json" with { type: "json" };
@@ -401,4 +402,18 @@ test("a run with several objectives has a report, its front and its indicators a
   assert.equal(rows[0], ["solution", "f1", "f2", "feasible", "violation", ...Array.from({ length: 30 }, (_, i) => `x[${i}]`)].join(","));
   assert.equal(frontHistoryCsv(result).trimEnd().split(/\r?\n/).length, 1 + result.history.nfe.length);
   assert.deepEqual(frontRunFigures(project, result).map((f) => f.title), ["f1 against f2", "Hypervolume against evaluations", "IGD against evaluations"]);
+});
+
+test("Under the rule \"penalty\" a comparison counts the best feasible solution of each run, not a best that breaks a constraint", () => {
+  const { runs } = JSON.parse(readFileSync(new URL("../../spec/parity/methods/penalty.json", import.meta.url), "utf8"));
+  const project = parseProject(structuredClone(runs.find((r: { name: string }) => r.name === "penalty_ga").project));
+  const result = runProject(project, { scales: [30, 5] });
+  assert.ok(!("front" in result) && !result.best.feasible && result.bestFeasible);
+  const kept = comparableRun(result);
+  assert.deepEqual(kept.best, { objective: result.bestFeasible!.objective, feasible: true });
+  assert.equal(kept.history.best.at(-1), result.bestFeasible!.objective);
+  const [e] = summarize([{ name: "GA", project, results: [kept] }]).experiments;
+  assert.equal(e.feasibleRuns, 1);
+  assert.equal(e.objective!.best, result.bestFeasible!.objective);
+  assert.equal(e.curve.median.at(-1), result.bestFeasible!.objective);
 });

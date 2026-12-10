@@ -778,7 +778,7 @@ describe("in Python, with the pinned ypea", { concurrency: 8 }, () => {
 
   // the details of every type of the problem library, at its default size, and of every known instance, as Python prints them
   const library = [
-    ...GENERATORS.map((g) => [`library type ${g.id}`, () => g.make(defaultSizes(g), 1)] as const),
+    ...GENERATORS.flatMap((g) => (g.encodings?.map((e) => e.value) ?? [undefined]).map((e) => [`library type ${g.id}${e ? ` ${e}` : ""}`, () => g.make(defaultSizes(g), 1, e)] as const)),
     ...readdirSync(path("../examples/instances")).filter((f) => f.endsWith(".json")).map((f) => [`instance ${f}`, () => readJson(`../examples/instances/${f}`)] as const),
   ];
   for (const [name, make] of library) {

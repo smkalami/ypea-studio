@@ -573,9 +573,11 @@ def method_cases(only):
             project = run["project"]
             scales = run.get("scales", [])
             senses = [o["sense"] for o in project.get("objectives", [project.get("objective")])]
+            # the project's rule for comparing constrained solutions, given only when it is set
+            rule = {"constraints": "penalty", "penalty": project.get("penalty", 1e6)} if project.get("constraint_handling") == "penalty" else {}
             problem = ypea.Problem([to_ypea_variable(ypea, v) for v in project["variables"]],
                                    python_objective(project, scales), sense=senses if len(senses) > 1 else senses[0],
-                                   constraint_scaling=False)  # the scales of the run are Studio's
+                                   constraint_scaling=False, **rule)  # the scales of the run are Studio's
             kwargs = solver_kwargs(ypea, run["ypea"]["kwargs"], project)
             if project["run"]["settings"].get("x0") == "baseline":
                 # the baseline as decoded values, which ypea encodes itself with Problem.encode
@@ -611,6 +613,11 @@ def method_cases(only):
                 "traceF": [v if np.isfinite(v) else "inf" if v > 0 else "-inf" for v in h.trace_obj_value.tolist()],
                 "traceV": [v if np.isfinite(v) else "inf" for v in h.trace_violation.tolist()],
                 "bestCodes": result.best.position.tolist(),
+                # under the rule "penalty": the best feasible solution (null when none was), and every improvement of it
+                **({"bestFeasibleCodes": None if result.best_feasible is None else result.best_feasible.position.tolist(),
+                    "feasibleTraceNfe": h.trace_feasible_nfe.tolist(),
+                    "feasibleTraceF": [v if np.isfinite(v) else "inf" if v > 0 else "-inf" for v in h.trace_feasible_obj_value.tolist()]}
+                   if rule else {}),
             })
 
 

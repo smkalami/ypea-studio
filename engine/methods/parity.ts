@@ -20,6 +20,10 @@ export interface Trace {
   /** Violations of the improvements. An infinite one is stored as the text "inf". */
   traceV: (number | "inf")[];
   bestCodes: number[];
+  /** Under the rule "penalty" only: ypea's best_feasible (null when no solution was feasible) and its trace. */
+  bestFeasibleCodes?: number[] | null;
+  feasibleTraceNfe?: number[];
+  feasibleTraceF?: (number | "inf" | "-inf")[];
 }
 
 export function readTrace(name: string): Trace {
@@ -48,6 +52,11 @@ export function assertSameTrace(name: string, method: Method): void {
     `ypea found ${trace.traceF[first]} (violation ${trace.traceV[first]}) at evaluation ${trace.traceNfe[first]} (${trace.traceNfe.length} improvements in all)`);
   assert.equal(result.trace.nfe.length, trace.traceNfe.length, "number of improvements");
   assert.deepEqual(result.best.codes, trace.bestCodes, "best position");
+  if (trace.bestFeasibleCodes === undefined) return;
+  if (!("bestFeasible" in result) || result.bestFeasible === undefined) throw new Error(`${name}: the run kept no best feasible solution`);
+  assert.deepEqual(result.bestFeasible?.codes ?? null, trace.bestFeasibleCodes, "best feasible position");
+  assert.deepEqual(result.feasibleTrace!.nfe, trace.feasibleTraceNfe, "evaluations of the best feasible improvements");
+  assert.deepEqual(result.feasibleTrace!.objective, trace.feasibleTraceF!.map(number), "values of the best feasible improvements");
 }
 
 /** A ypea trace of a run with several objectives: the front's exact log and the final front. */

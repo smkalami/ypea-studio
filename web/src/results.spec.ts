@@ -7,7 +7,7 @@ import { test } from "node:test";
 import benchmark from "../../examples/benchmark.json" with { type: "json" };
 import { parseProject } from "../../engine/project.ts";
 import { runProject } from "../../engine/run.ts";
-import { DETACHED, deleteProject, deleteResult, deleteRun, LARGE_POPULATION, loadAllRuns, loadResult, loadResults, loadRuns, moveRuns, pinRun, readResult, RESULT_VERSION, runOfOldPage, RUNS_KEPT, saveProject, saveResult } from "./storage.ts";
+import { DETACHED, deleteProject, deleteResult, deleteRun, LARGE_POPULATION, loadAllRuns, loadResult, loadResults, loadRuns, moveRuns, pinRun, readResult, RESULT_VERSION, runOfOldPage, saveProject, saveResult } from "./storage.ts";
 
 const project = parseProject(benchmark);
 const result = runProject(project);
@@ -105,32 +105,34 @@ test("a record of the first public build, which had no version, reads as no resu
   await deleteProject(id);
 });
 
-test("an experiment keeps its last runs, numbered, and a pinned run is never dropped", async () => {
+// more runs than the limit of 10 that runs once had (decision 76)
+const MANY = 12;
+
+test("an experiment keeps every run, numbered, pinned or not", async () => {
   const { id } = await saveProject(project);
   const first = await saveResult({ projectId: id, finished: 1, project, result });
   assert.equal(first.number, 1);
   await pinRun(first, true);
-  for (let k = 2; k <= RUNS_KEPT + 2; k++) await saveResult({ projectId: id, finished: k, project, result });
+  for (let k = 2; k <= MANY; k++) await saveResult({ projectId: id, finished: k, project, result });
   const runs = await loadRuns(id);
-  assert.equal(runs.length, RUNS_KEPT);
-  // newest first, the pinned first run kept, and the oldest unpinned runs gone
-  assert.deepEqual(runs.map((r) => r.number), [RUNS_KEPT + 2, ...Array.from({ length: RUNS_KEPT - 2 }, (_, k) => RUNS_KEPT + 1 - k), 1]);
+  // newest first, none dropped
+  assert.deepEqual(runs.map((r) => r.number), Array.from({ length: MANY }, (_, k) => MANY - k));
   assert.equal(runs.at(-1)!.pinned, true);
   // the tree reads the pinned runs from the list of every run
   assert.deepEqual((await loadAllRuns(id)).filter((r) => r.pinned).map((r) => [r.experiment, r.number]), [["", 1]]);
-  assert.equal((await loadResult(id))!.number, RUNS_KEPT + 2);
+  assert.equal((await loadResult(id))!.number, MANY);
 
   // deleting the newest run makes the one before it the newest
   await deleteRun(runs[0].id!);
-  assert.equal((await loadResult(id))!.number, RUNS_KEPT + 1);
+  assert.equal((await loadResult(id))!.number, MANY - 1);
   // the next run never takes the number of the deleted one (L4): an address or a report that named it stays unique
-  assert.equal((await saveResult({ projectId: id, finished: 99, project, result })).number, RUNS_KEPT + 3);
+  assert.equal((await saveResult({ projectId: id, finished: 99, project, result })).number, MANY + 1);
 
   // the runs move with their solver, beside the runs that the other id has: numbers are unique in the project, so none is lost
   await saveResult({ projectId: id, experiment: "e2", finished: 100, project, result });
   await moveRuns(id, "", "e2");
   assert.deepEqual(await loadRuns(id, ""), []);
-  assert.equal((await loadRuns(id, "e2")).length, RUNS_KEPT + 1);
+  assert.equal((await loadRuns(id, "e2")).length, MANY + 1);
   assert.ok((await loadRuns(id, "e2")).every((r) => r.experiment === "e2" && r.id!.startsWith(`${id}/e2/`)));
   await deleteResult(id, "e2");
   assert.deepEqual(await loadResults(id), []);
@@ -157,20 +159,18 @@ test("runs are numbered across the project, and the runs of a deleted solver sta
   // one number per run in the project, whatever its solver: "Run 2" is the run of e2
   assert.deepEqual([first.number, other.number, third.number], [1, 2, 3]);
   assert.deepEqual((await loadAllRuns(id)).map((r) => [r.number, r.experiment]), [[3, ""], [2, "e2"], [1, ""]]);
-  // the limit counts the runs of each solver alone
-  for (let k = 0; k < RUNS_KEPT; k++) await saveResult({ projectId: id, experiment: "e2", finished: 10 + k, project, result });
-  assert.equal((await loadRuns(id, "e2")).length, RUNS_KEPT);
+  for (let k = 0; k < MANY; k++) await saveResult({ projectId: id, experiment: "e2", finished: 10 + k, project, result });
+  assert.equal((await loadRuns(id, "e2")).length, MANY + 1);
   assert.equal((await loadRuns(id, "")).length, 2);
   // a deleted solver whose runs are kept: they belong to no solver, and a new solver with the same id does not take them
   await moveRuns(id, "e2", DETACHED);
   assert.deepEqual(await loadRuns(id, "e2"), []);
-  assert.equal((await loadRuns(id, DETACHED)).length, RUNS_KEPT);
+  assert.equal((await loadRuns(id, DETACHED)).length, MANY + 1);
   await moveRuns(id, "e3", DETACHED); // nothing to move, and the runs kept before stay
-  assert.equal((await loadRuns(id, DETACHED)).length, RUNS_KEPT);
-  // a new run of a solver never drops a detached run
-  for (let k = 0; k < RUNS_KEPT; k++) await saveResult({ projectId: id, finished: 30 + k, project, result });
-  assert.equal((await loadRuns(id, DETACHED)).length, RUNS_KEPT);
-  assert.equal((await loadAllRuns(id)).length, 2 * RUNS_KEPT);
+  assert.equal((await loadRuns(id, DETACHED)).length, MANY + 1);
+  for (let k = 0; k < MANY; k++) await saveResult({ projectId: id, finished: 30 + k, project, result });
+  assert.equal((await loadRuns(id, DETACHED)).length, MANY + 1);
+  assert.equal((await loadAllRuns(id)).length, 2 * MANY + 3);
   // a run stored before runs were numbered by project carries its old number, which an old address still finds
   const runs = [{ ...first, experiment: "e2", old: 1 }, { ...first, experiment: "", old: 1, number: 9 }];
   assert.equal(runOfOldPage(runs, "", 1)!.number, 9);

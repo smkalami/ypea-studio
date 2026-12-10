@@ -110,6 +110,13 @@ export interface Project {
   /** Two or more objectives, solved together by a multi-objective solver. A project has this or `objective`, never both. */
   objectives?: (Objective & { name: string })[];
   constraints?: Constraint[];
+  /**
+   * How solutions are compared when constraints are on, ypea's Problem(constraints=...): "feasibility" (absent, the
+   * default) puts a smaller total violation first, "penalty" compares f + penalty * violation first.
+   */
+  constraint_handling?: "feasibility" | "penalty";
+  /** The penalty coefficient of the rule "penalty", ypea's Problem(penalty=...). 1e6 when absent. */
+  penalty?: number;
   /** The solution in use today. */
   baseline?: { label: string; solution: PlainSolution };
   /**
@@ -141,6 +148,10 @@ export interface Objective {
    */
   builtin?: { suite: Suite; function: number };
 }
+
+/** The penalty coefficient of a project under the rule "penalty" (1e6 unless it gives one), or null under the rule "feasibility". */
+export const penaltyOf = (project: Pick<Project, "constraint_handling" | "penalty">): number | null =>
+  project.constraint_handling === "penalty" ? project.penalty ?? 1e6 : null;
 
 /** Every objective of a project, in its order: the one `objective`, or the list `objectives`. */
 export const objectivesOf = (project: Pick<Project, "objective" | "objectives">): Objective[] =>
@@ -176,6 +187,8 @@ export interface Problem {
   nObj: number;
   /** 1 for min and -1 for max, one per objective. */
   signs: number[];
+  /** The penalty coefficient under ypea's rule "penalty", or null under the rule "feasibility" (the default). */
+  penalty: number | null;
   /** With several objectives: the value of each objective, in `out`. */
   objectives(solution: Solution, out: Float64Array): Float64Array;
   variables: Variable[];
@@ -351,6 +364,12 @@ export function parseProject(json: unknown): Project {
     }
     if (c.enabled !== undefined && typeof c.enabled !== "boolean") fail(`constraint "${c.name}": "enabled" must be true or false`);
   }
+  if (p.constraint_handling !== undefined && p.constraint_handling !== "feasibility" && p.constraint_handling !== "penalty") {
+    fail(`"constraint_handling" must be "feasibility" or "penalty"`);
+  }
+  if (p.penalty !== undefined && !(isFinite(p.penalty) && p.penalty >= 0 && p.constraint_handling === "penalty")) {
+    fail(`"penalty" must be a number that is not negative, and only "constraint_handling": "penalty" takes one`);
+  }
 
   const checkSolution = (owner: unknown, what: string) => {
     if (!isObject(owner) || !isObject(owner.solution)) return fail(`"${what}.solution" must give a value for every variable`);
@@ -425,9 +444,10 @@ export function parseProject(json: unknown): Project {
         fail(`"view.time" and "view.machine" must have the same size, jobs by machines, with one entry for every position of "${w.variable}"`);
       }
     } else if (w.kind === "bins") {
-      // a partition gives the items of each group, and a binary_partition a table of groups by items: neither has one dimension
-      const found = variables.find((v) => v.spec.name === w.variable && ["partition", "binary_partition"].includes(v.spec.type));
-      if (!found) fail(`"view.variable" must be the name of a partition or binary_partition variable`);
+      // a partition gives the items of each group, a binary_partition a table of groups by items, and a permutation an order packed by first fit
+      const found = variables.find((v) => v.spec.name === w.variable && ["partition", "binary_partition", "permutation"].includes(v.spec.type));
+      if (!found) fail(`"view.variable" must be the name of a partition, binary_partition or permutation variable`);
+      if (found!.spec.type === "permutation" && w.capacity === undefined) fail(`"view.capacity" is needed to pack the order of "${w.variable}" into bins`);
       const n = (found!.spec as { n: number }).n;
       if (column("size") !== n) fail(`"view.size" must have one value for every item of "${w.variable}"`);
       if (w.capacity !== undefined && !(isText(w.capacity) && scalars.has(w.capacity))) fail(`"view.capacity" must be the name of a data number`);
@@ -600,6 +620,7 @@ export function buildProblem(project: Project): Problem {
     sign: signs[0],
     nObj,
     signs,
+    penalty: penaltyOf(project),
     objectives(s, out) {
       for (let j = 0; j < nObj; j++) out[j] = +fs[j](s);
       return out;

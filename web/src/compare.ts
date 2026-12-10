@@ -116,6 +116,19 @@ export function comparableRun(r: RunResult): ComparableRun {
       front: { objectives: r.front.objectives, violations: r.front.violations, hypervolume: r.history.hypervolume, igd: r.history.igd, size: r.history.size, indicators: r.indicators },
     };
   }
+  if (r.feasibleTrace) {
+    // the rule "penalty": the best may break a constraint, so the numbers and the curve are of the best feasible
+    // solution, which is feasible from its first entry on
+    const found = r.bestFeasible;
+    return {
+      best: found ? { objective: found.objective, feasible: true } : { objective: r.best.objective, feasible: false },
+      evaluations: r.evaluations,
+      history: { nfe: r.history.nfe, best: r.history.bestFeasible ?? r.history.nfe.map(() => null) },
+      trace: { nfe: r.feasibleTrace.nfe.slice(0, 1), violation: r.feasibleTrace.nfe.slice(0, 1).map(() => 0) },
+      seed: r.seed, method: r.method, settings: r.settings,
+      ...(r.reference ? { reference: { objective: r.reference.objective } } : {}),
+    };
+  }
   const first = r.trace.violation.findIndex((v) => v === 0), end = first < 0 ? 0 : first + 1;
   return {
     best: { objective: r.best.objective, feasible: r.best.feasible },

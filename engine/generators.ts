@@ -24,8 +24,10 @@ export interface Generator {
   id: string;
   name: string;
   sizes: SizeField[];
+  /** Ways to write the variables, the first the default, when the type offers more than one. */
+  encodings?: { value: string; label: string; description: string }[];
   /** Throws an Error whose message is meant for the user when the sizes cannot give a sound instance. */
-  make(size: Record<string, number>, seed: number): Generated;
+  make(size: Record<string, number>, seed: number, encoding?: string): Generated;
 }
 
 const header = { format: "ypea-studio-project" as const, version: 1 };
@@ -416,25 +418,72 @@ const curveFit: Generator = {
 const binPacking: Generator = {
   id: "bin_packing", name: "Bin Packing",
   sizes: [field("items", "Number of items", 5, 500, 40)],
-  make(size, seed) {
+  encodings: [
+    { value: "order", label: "Ordering, Packed by First Fit", description: "An order of the items, each put into the first bin with room" },
+    { value: "groups", label: "Assignment to Bins", description: "The bin of each item, with a limit that can be broken" },
+  ],
+  make(size, seed, encoding = "order") {
+    if (encoding !== "order" && encoding !== "groups") throw new Error(`The encoding must be "order" or "groups".`);
     const { items: n } = sizesOf(this.sizes, size, seed), rng = new Rng(seed), C = 150;
     // Falkenauer's uniform class: sizes from 20 to 100, bins of 150
     const sizes = range(n).map(() => rng.integers(20, 101));
     // a quarter more bins than first fit decreasing uses: its plan keeps the limit, and a search has room to move items
     const packed = firstFitDecreasing(sizes, C), k = packed.bins + Math.ceil(packed.bins / 4), lower = Math.ceil(total(sizes) / C);
+    const intro =
+      `Pack ${n} items into as few bins of size ${C} as possible. The sizes are whole numbers from 20 to 100, as in the uniform class of ` +
+      `Falkenauer (1996), though not one of his instances.`;
+    const tail = `No plan can use fewer than ${lower} bins, the total size divided by ${C} and rounded up. ${made("Bin Packing", `${n} items`, seed)}`;
+    const data: DataTable[] = [
+      { name: "items", kind: "columns", columns: [{ name: "size", values: sizes }] },
+      { name: "capacity", kind: "number", value: C },
+    ];
+    if (encoding === "order") {
+      return {
+        ...header,
+        name: `Bin packing, ${n} items`,
+        description:
+          `${intro} The variable is an order of the items, and each item in turn goes into the first bin with room for it (first fit), ` +
+          `so every plan keeps the limit. The baseline is the order from the largest item to the smallest, which first fit decreasing uses, ` +
+          `with ${packed.bins} bins. ${tail}`,
+        data,
+        variables: [{ name: "order", type: "permutation", n }],
+        functions: [
+          "def fill(order):",
+          "    # first fit: each item in turn goes into the first bin with room for it",
+          "    load = ops.zeros(len(order))",
+          "    for i in order:",
+          "        b = 0",
+          "        while load[b] + size[i] > capacity:",
+          "            b += 1",
+          "        load[b] = load[b] + size[i]",
+          "    return load",
+          "",
+          "def used(order):",
+          "    return sum(1 for f in fill(order) if f > 0)",
+          "",
+          "def details(order):",
+          "    load = fill(order)",
+          "    return {",
+          "        \"Bins used\": used(order),",
+          "        \"Fullest bin\": max(load),",
+          "        \"Fill of each bin\": load[0:used(order)],",
+          "    }",
+          "",
+        ].join("\n"),
+        objective: { sense: "min", unit: "bins", source: "used(order)" },
+        constraints: [],
+        baseline: { label: "First fit decreasing", solution: { order: range(n).sort((a, b) => sizes[b] - sizes[a] || a - b) } },
+        view: { kind: "bins", variable: "order", size: "size", capacity: "capacity" },
+      };
+    }
     const groups = range(k).map((b) => range(n).filter((i) => packed.bin[i] === b));
     return {
       ...header,
       name: `Bin packing, ${n} items`,
       description:
-        `Pack ${n} items into as few bins of size ${C} as possible. The sizes are whole numbers from 20 to 100, as in the uniform class of ` +
-        `Falkenauer (1996), though not one of his instances. Each group of the variable is one bin, and the order inside a bin does not matter. ` +
-        `${k} bins are available, a quarter more than the ${packed.bins} that first fit decreasing uses, and no plan can use fewer than ${lower}, ` +
-        `the total size divided by ${C} and rounded up. ${made("Bin Packing", `${n} items`, seed)}`,
-      data: [
-        { name: "items", kind: "columns", columns: [{ name: "size", values: sizes }] },
-        { name: "capacity", kind: "number", value: C },
-      ],
+        `${intro} Each group of the variable is one bin, and the order inside a bin does not matter. ` +
+        `${k} bins are available, a quarter more than the ${packed.bins} that first fit decreasing uses. ${tail}`,
+      data,
       variables: [{ name: "bins", type: "partition", n, k }],
       functions: [
         "def used(bins):",
@@ -659,8 +708,307 @@ const jobShop: Generator = {
   },
 };
 
-/** The ten types of the problem library, in the order of the gallery. */
-export const GENERATORS: Generator[] = [tsp, vrp, knapsack, assignment, coloring, curveFit, binPacking, facility, portfolio, jobShop];
+/** A symmetric table of n by n whole numbers from `low` to `high`, with 0 on the diagonal. */
+function symmetric(rng: Rng, n: number, low: number, high: number): number[][] {
+  const t = range(n).map(() => new Array<number>(n).fill(0));
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) t[i][j] = t[j][i] = rng.integers(low, high + 1);
+  return t;
+}
+
+// ------------------------------------------------------------------ quadratic assignment
+
+const qap: Generator = {
+  id: "qap", name: "Quadratic Assignment",
+  sizes: [field("facilities", "Number of facilities and locations", 3, 100, 12)],
+  make(size, seed) {
+    const { facilities: n } = sizesOf(this.sizes, size, seed), rng = new Rng(seed);
+    const flow = symmetric(rng, n, 0, 99), distance = symmetric(rng, n, 1, 99);
+    // the busiest facility goes to the most central location, the next busiest to the next, and so on
+    const busy = range(n).sort((a, b) => total(flow[b]) - total(flow[a]) || a - b);
+    const central = range(n).sort((a, b) => total(distance[a]) - total(distance[b]) || a - b);
+    const p = new Array<number>(n);
+    busy.forEach((f, k) => (p[f] = central[k]));
+    return {
+      ...header,
+      name: `Quadratic assignment, ${n} facilities`,
+      description:
+        `Place ${n} facilities at ${n} locations, one at each, so that the flow between every two facilities times the distance between their ` +
+        "locations, summed over all pairs, is as small as possible: the quadratic assignment problem of Koopmans and Beckmann (1957), as in QAPLIB. " +
+        "Facility i goes to location p[i]. Both tables are symmetric, with whole numbers drawn uniformly (flows from 0 to 99, distances from 1 to 99), " +
+        `in the manner of the taiXXa instances of Taillard (1991), though not one of them. ${made("Quadratic Assignment", `${n} facilities`, seed)}`,
+      data: [
+        { name: "flow", kind: "matrix", values: flow },
+        { name: "distance", kind: "matrix", values: distance },
+      ],
+      variables: [{ name: "p", type: "permutation", n }],
+      functions: [
+        "def facility_cost(p, i):",
+        "    # the flow from facility i to every facility, times the distance between their locations",
+        "    return sum(flow[i] * distance[p[i]][p])",
+        "",
+        "def qap_cost(p):",
+        "    total = 0",
+        "    for i in range(len(p)):",
+        "        total += facility_cost(p, i)",
+        "    return total",
+        "",
+        "def details(p):",
+        "    return {",
+        "        \"Total cost\": qap_cost(p),",
+        "        \"Cost of each facility\": ops.array([facility_cost(p, i) for i in range(len(p))]),",
+        "    }",
+        "",
+      ].join("\n"),
+      objective: { sense: "min", source: "qap_cost(p)" },
+      baseline: { label: "Busiest facility to the most central location", solution: { p } },
+      view: { kind: "assignment", variable: "p" },
+    };
+  },
+};
+
+// ------------------------------------------------------------------ generalized assignment
+
+const gap: Generator = {
+  id: "gap", name: "Generalized Assignment",
+  sizes: [field("jobs", "Number of jobs", 2, 200, 15), field("machines", "Number of machines", 2, 20, 5)],
+  make(size, seed) {
+    const { jobs: n, machines: m } = sizesOf(this.sizes, size, seed), rng = new Rng(seed);
+    // type D of Martello and Toth: resources from 1 to 100, and a cost that falls as the resource grows
+    const resource = range(m).map(() => range(n).map(() => rng.integers(1, 101)));
+    const cost = resource.map((row) => row.map((r) => 111 - r + rng.integers(-10, 11)));
+    // the baseline: each job on the machine where it uses the least resource
+    const machine = range(n).map((j) => range(m).reduce((best, i) => (resource[i][j] < resource[best][j] ? i : best), 0));
+    const load = range(m).map((i) => total(range(n).filter((j) => machine[j] === i).map((j) => resource[i][j])));
+    const share = range(m).map((i) => Math.floor((0.8 * total(resource[i])) / m));
+    const capacity = range(m).map((i) => Math.max(share[i], load[i]));
+    const raised = range(m).filter((i) => capacity[i] > share[i]).length;
+    return {
+      ...header,
+      name: `Generalized assignment, ${n} jobs, ${m} machines`,
+      description:
+        `Give each of ${n} jobs to one of ${m} machines, so that the total cost is as small as possible and no machine uses more than its capacity. ` +
+        "A job uses a different amount of a machine's capacity on each machine, and costs a different amount. Row i of cost and resource is machine i, " +
+        "and column j is job j. The data follow type D of Martello and Toth (1981), as in OR-Library's gapd files, though not one of them: resources " +
+        "from 1 to 100, each cost 111 minus its resource plus a whole number from -10 to 10, and each capacity 80 percent of the machine's resources " +
+        `divided by the number of machines${raised ? `, raised on ${raised === 1 ? "one machine" : `${raised} machines`} so that the baseline fits` : ""}. ` +
+        `The variable is the machine of each job, one constraint per machine, as in ypea. ${made("Generalized Assignment", `${n} jobs and ${m} machines`, seed)}`,
+      data: [
+        { name: "cost", kind: "matrix", values: cost },
+        { name: "resource", kind: "matrix", values: resource },
+        { name: "capacity", kind: "vector", values: capacity },
+      ],
+      variables: [{ name: "machine", type: "integer", shape: [n], lb: 0, ub: m - 1 }],
+      functions: [
+        "def total_cost(machine):",
+        "    return sum(cost[machine, range(len(machine))])",
+        "",
+        "def load(machine, i):",
+        "    # the resource that the jobs on machine i use",
+        "    return sum(resource[i] * (machine == i))",
+        "",
+        "def details(machine):",
+        "    return {",
+        "        \"Total cost\": total_cost(machine),",
+        "        \"Jobs on each machine\": ops.array([sum((machine == i) * 1) for i in range(len(capacity))]),",
+        "        \"Load of each machine\": ops.array([load(machine, i) for i in range(len(capacity))]),",
+        "        \"Room left on each machine\": ops.array([capacity[i] - load(machine, i) for i in range(len(capacity))]),",
+        "    }",
+        "",
+      ].join("\n"),
+      objective: { sense: "min", source: "total_cost(machine)" },
+      constraints: range(m).map((i) => ({ name: `Capacity of machine ${i}`, left: `load(machine, ${i})`, op: "<=" as const, right: `capacity[${i}]` })),
+      baseline: { label: "Each job on the machine where it uses the least", solution: { machine } },
+    };
+  },
+};
+
+// ------------------------------------------------------------------ n-queens
+
+/** A board of n queens, n >= 4, with no two on one diagonal: the explicit solution (Hoffman, Loessi and Moore, 1969). */
+export function queensBoard(n: number): number[] {
+  const evens = range(n).map((i) => i + 1).filter((k) => k % 2 === 0), odds = range(n).map((i) => i + 1).filter((k) => k % 2 === 1);
+  let columns: number[];
+  if (n % 6 === 2) columns = [...evens, 3, 1, ...odds.filter((k) => k > 5), 5];
+  else if (n % 6 === 3) columns = [...evens.filter((k) => k > 2), 2, ...odds.filter((k) => k > 3), 1, 3];
+  else columns = [...evens, ...odds];
+  return columns.map((k) => k - 1);
+}
+
+const nqueens: Generator = {
+  id: "nqueens", name: "N-Queens",
+  sizes: [field("queens", "Number of queens", 4, 100, 8)],
+  make(size, seed) {
+    const { queens: n } = sizesOf(this.sizes, size, seed);
+    return {
+      ...header,
+      name: `${n} queens`,
+      description:
+        `Place ${n} queens on a board of ${n} by ${n} squares so that no two attack each other. The queen of row i stands in column q[i], ` +
+        "and q is a permutation, so no two queens share a row or a column. The objective counts the pairs of queens on a common diagonal, " +
+        `as in ypea, and a board without such a pair has the value 0, which exists for every number of queens from 4 on. The problem has no random data, ` +
+        `so the seed does not change it. ${made("N-Queens", `${n} queens`, seed)}`,
+      variables: [{ name: "q", type: "permutation", n }],
+      functions: [
+        "def attacks_on(q, i):",
+        "    # the queens after row i that share a diagonal with the queen of row i",
+        "    count = 0",
+        "    for j in range(i + 1, len(q)):",
+        "        if abs(q[j] - q[i]) == j - i:",
+        "            count += 1",
+        "    return count",
+        "",
+        "def diagonal_pairs(q):",
+        "    total = 0",
+        "    for i in range(len(q)):",
+        "        total += attacks_on(q, i)",
+        "    return total",
+        "",
+        "def details(q):",
+        "    return {",
+        "        \"Pairs on a diagonal\": diagonal_pairs(q),",
+        "        \"Queens after it on a diagonal, by row\": ops.array([attacks_on(q, i) for i in range(len(q))]),",
+        "    }",
+        "",
+      ].join("\n"),
+      objective: { sense: "min", unit: "pairs", source: "diagonal_pairs(q)" },
+      reference: { label: "The explicit solution of Hoffman, Loessi and Moore (1969)", objective: 0, solution: { q: queensBoard(n) } },
+      view: { kind: "assignment", variable: "q" },
+    };
+  },
+};
+
+// ------------------------------------------------------------------ hub location
+
+const hubLocation: Generator = {
+  id: "hub_location", name: "Hub Location",
+  sizes: [field("nodes", "Number of nodes", 4, 100, 20), field("hubs", "Number of hubs", 2, 10, 3)],
+  make(size, seed) {
+    const { nodes: n, hubs: p } = sizesOf(this.sizes, size, seed), rng = new Rng(seed), alpha = 0.75;
+    if (p > n) throw new Error("The number of hubs must not be larger than the number of nodes.");
+    const { x, y } = points(rng, n), distance = distances(x, y);
+    const flow = range(n).map((i) => range(n).map((j) => (i === j ? 0 : rng.integers(1, 101))));
+    // the baseline: the nodes with the most flow in and out become hubs, and every node goes to its nearest hub
+    const through = range(n).map((i) => total(flow[i]) + total(flow.map((row) => row[i])));
+    const hubs = range(n).sort((a, b) => through[b] - through[a] || a - b).slice(0, p);
+    const alloc = range(n).map((i) => range(p).reduce((best, k) => (distance[i][hubs[k]] < distance[i][hubs[best]] ? k : best), 0));
+    return {
+      ...header,
+      name: `Hub location, ${n} nodes, ${p} hubs`,
+      description:
+        `Choose ${p} of ${n} nodes as hubs and give every other node one hub, so that the cost of all the flow is as small as possible: the ` +
+        "uncapacitated single allocation p-hub median problem of O'Kelly (1987), as in ypea. The flow from node i to node j travels from i to its hub, " +
+        `between the two hubs at ${alpha} times the cost per km, and from the second hub to j. hubs holds the hub nodes, and alloc[i] is the position ` +
+        "in hubs of node i's hub. A hub serves itself, whatever its alloc says. The nodes are drawn uniformly on a 100 by 100 km square, and the flows " +
+        `from 1 to 100 t between every two nodes, unlike the CAB data of OR-Library. ${made("Hub Location", `${n} nodes and ${p} hubs`, seed)}`,
+      data: [
+        { name: "nodes", kind: "columns", columns: [{ name: "x", unit: "km", values: x }, { name: "y", unit: "km", values: y }] },
+        computed(distance),
+        { name: "flow", kind: "matrix", unit: "t", values: flow },
+        { name: "alpha", kind: "number", value: alpha },
+      ],
+      variables: [
+        { name: "hubs", type: "selection", n, k: p },
+        { name: "alloc", type: "integer", shape: [n], lb: 0, ub: p - 1 },
+      ],
+      functions: [
+        "def hub_of(hubs, alloc):",
+        "    # the hub node of every node, and a hub serves itself",
+        "    node = ops.arange(len(alloc))",
+        "    a = hubs[alloc]",
+        "    for h in hubs:",
+        "        a = ops.where(node == h, h, a)",
+        "    return a",
+        "",
+        "def node_cost(a, i):",
+        "    # all the flow from node i: to its hub, between the hubs, and from the second hub on",
+        "    return sum(flow[i] * (distance[i, a[i]] + alpha * distance[a[i]][a] + distance[a, range(len(a))]))",
+        "",
+        "def hub_cost(hubs, alloc):",
+        "    a = hub_of(hubs, alloc)",
+        "    total = 0",
+        "    for i in range(len(a)):",
+        "        total += node_cost(a, i)",
+        "    return total",
+        "",
+        "def details(hubs, alloc):",
+        "    a = hub_of(hubs, alloc)",
+        "    return {",
+        "        \"Total cost (t km)\": hub_cost(hubs, alloc),",
+        "        \"Nodes served by each hub\": ops.array([sum((a == h) * 1) for h in hubs]),",
+        "        \"Hub of each node\": a,",
+        "    }",
+        "",
+      ].join("\n"),
+      objective: { sense: "min", unit: "t km", source: "hub_cost(hubs, alloc)" },
+      baseline: { label: "Busiest nodes as hubs, each node to its nearest hub", solution: { hubs, alloc } },
+    };
+  },
+};
+
+// ------------------------------------------------------------------ transportation
+
+const transportation: Generator = {
+  id: "transportation", name: "Transportation",
+  sizes: [field("sources", "Number of sources", 2, 20, 4), field("destinations", "Number of destinations", 2, 30, 6)],
+  make(size, seed) {
+    const { sources: m, destinations: n } = sizesOf(this.sizes, size, seed), rng = new Rng(seed);
+    const cost = range(m).map(() => range(n).map(() => rng.integers(1, 21)));
+    const demand = range(n).map(() => rng.integers(10, 51)), need = total(demand);
+    // about a fifth more supply than demand, as ypea advises, so that a search does not have to meet every demand exactly
+    const weight = range(m).map(() => rng.integers(1, 11)), sumWeight = total(weight);
+    const supply = weight.map((w) => Math.floor((w * 1.2 * need) / sumWeight) + 1);
+    // the baseline: the northwest corner rule over the demands, and the supply left over goes to the last destination a source served
+    const x = range(m).map(() => new Array<number>(n).fill(0)), left = [...demand];
+    let j = 0;
+    for (let i = 0; i < m; i++) {
+      let room = supply[i];
+      while (room > 0 && j < n) {
+        const s = Math.min(room, left[j]);
+        x[i][j] += s, room -= s, left[j] -= s;
+        if (left[j] === 0) j++;
+      }
+      x[i][Math.min(j, n - 1)] += room;
+    }
+    return {
+      ...header,
+      name: `Transportation, ${m} sources, ${n} destinations`,
+      description:
+        `Ship goods from ${m} sources to ${n} destinations at the least total cost. Each source ships all of its supply, and each destination ` +
+        "receives at least its demand. Row i of the variable x is source i: its shipments to every destination, which always add up to the " +
+        "source's supply, so only the demands are constraints, one per destination, as in ypea. The unit costs are whole numbers from 1 to 20 $/t, " +
+        "the demands from 10 to 50 t, and the supplies add up to about a fifth more than the demands, because a search meets a demand " +
+        `exactly only by chance. ${made("Transportation", `${m} sources and ${n} destinations`, seed)}`,
+      data: [
+        { name: "cost", kind: "matrix", unit: "$/t", values: cost },
+        { name: "supply", kind: "vector", unit: "t", values: supply },
+        { name: "demand", kind: "vector", unit: "t", values: demand },
+      ],
+      variables: [{ name: "x", type: "fixed_row_sum", shape: [m, n], target: supply, unit: "t" }],
+      functions: [
+        "def received(x, j):",
+        "    # what destination j receives from all the sources",
+        "    total = 0",
+        "    for i in range(len(x)):",
+        "        total += x[i, j]",
+        "    return total",
+        "",
+        "def details(x):",
+        "    return {",
+        "        \"Total cost ($)\": ops.sum(x * cost),",
+        "        \"Received at each destination (t)\": sum(x),",
+        "        \"Received beyond the demand (t)\": sum(x) - demand,",
+        "    }",
+        "",
+      ].join("\n"),
+      objective: { sense: "min", unit: "$", source: "ops.sum(x * cost)" },
+      constraints: range(n).map((j) => ({ name: `Demand of destination ${j}`, left: `received(x, ${j})`, op: ">=" as const, right: `demand[${j}]`, unit: "t" })),
+      baseline: { label: "Northwest corner rule", solution: { x } },
+    };
+  },
+};
+
+/** The fifteen types of the problem library, in the order of the gallery. */
+export const GENERATORS: Generator[] = [tsp, vrp, knapsack, assignment, coloring, curveFit, binPacking, facility, portfolio, jobShop, qap, gap, nqueens, hubLocation, transportation];
 
 /** The sizes a generator starts from. */
 export const defaultSizes = (g: Generator) => Object.fromEntries(g.sizes.map((f) => [f.key, f.value]));

@@ -18,7 +18,7 @@ import { cecName, cecTitle } from "../engine/cec.ts";
 import { type ConstructionOptions, heuristicData, resolveHeuristic } from "../engine/construction.ts";
 import { METHODS, oldSettings, renameSettings, resolveSettings, searchSpace, type Method, type SettingValue, type SolverValue } from "../engine/methods/index.ts";
 import { isSolverValue } from "../engine/methods/sequence.ts";
-import { buildProblem, detailsHasPair, objectiveName, objectivesOf, parseProject, type Project } from "../engine/project.ts";
+import { buildProblem, detailsHasPair, objectiveName, objectivesOf, parseProject, penaltyOf, type Project } from "../engine/project.ts";
 import { deriveSeed } from "../engine/rng.ts";
 import { type FrontResult, type RunResult, sampleScales, type SingleResult } from "../engine/run.ts";
 import { SPREAD_NOISE } from "./data.ts";
@@ -354,6 +354,9 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
   }
   if (!whole(budget, Number.MAX_SAFE_INTEGER) || budget < 1) fail("the result has no valid budget");
   const { appVersion, ypeaVersion, ypeaScales, python } = versionsOf(versions);
+  // the rule "penalty" of the project, ypea's Problem(constraints="penalty", penalty=...), written only when it is set
+  const penalty = penaltyOf(project);
+  const ruleLines = (indent: string) => (penalty === null ? [] : [`${indent}constraints="penalty",  # compared by f + penalty * violation, then the violation`, `${indent}penalty=${num(penalty)},`]);
 
   const tables = project.data ?? [];
   const functions = code(project.functions ?? "", "the functions").replace(/^\n+/, "").trimEnd();
@@ -787,6 +790,7 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
         `                ${constraints.length ? `${N.evaluateWith}(${N.scales}[(base_seed, run_index)])` : N.objective},`,
         `                sense=[${objectives.map((o) => str(senseOf(o))).join(", ")}],`,
         ...(constraints.length && ypeaScales ? ["                constraint_scaling=False,  # the scales are the app's, so ypea must not scale again"] : []),
+        ...ruleLines("                "),
         "            )",
         "            seed = ypea.derive_seed(base_seed, run_index)",
         "            # as in the app, a candidate that divides by zero counts as the worst, without a warning",
@@ -886,6 +890,7 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
       `                ${constraints.length ? `${N.evaluateWith}(${N.scales}[(base_seed, run_index)])` : N.objective},`,
       "                sense=sense,",
       ...(constraints.length && ypeaScales ? ["                constraint_scaling=False,  # the scales are the app's, so ypea must not scale again"] : []),
+      ...ruleLines("                "),
       "            )",
       "            seed = ypea.derive_seed(base_seed, run_index)",
       "            # as in the app, a candidate that divides by zero counts as the worst, without a warning",
@@ -1088,6 +1093,7 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
     `        ${constraints.length ? N.evaluate : N.objective},`,
     `        sense=${many ? `[${objectives.map((o) => str(senseOf(o))).join(", ")}]` : str(sense)},`,
     ...(constraints.length && ypeaScales ? ["        constraint_scaling=False,  # the scales above are the app's, so ypea must not scale again"] : []),
+    ...ruleLines("        "),
     "    )",
     `    solver = ypea.${ident(method.ypea)}(`,
     ...settingLines("        ", N.baseline, N.inverse),
@@ -1184,7 +1190,13 @@ function writeScript(project: Project, mode: { result: ExportedRun; experiment?:
       "        feasible = feasible and holds",
       `        mark = "(holds)" if holds else "(does not hold): " + ${N.breach}(op, left, right, unit)`,
       `        lines.append(("  " + name + ":", left, op, right, unit, mark))`,
-      `    print("Best feasible solution found" if feasible else "No feasible solution found")`,
+      ...(penalty === null ? [`    print("Best feasible solution found" if feasible else "No feasible solution found")`] : [
+        "    # under the penalty the best may break a constraint, and ypea keeps the best feasible solution apart",
+        `    print("Best feasible solution found" if feasible or result.best_feasible is not None else "No feasible solution found")`,
+        "    if not feasible and result.best_feasible is not None:",
+        `        print("  The best solution below breaks a constraint. The best feasible solution has the objective", result.best_feasible.obj_value)`,
+        `        print("  and the values", result.best_feasible.solution)`,
+      ]),
     );
   } else {
     add(`    print("Best feasible solution found")`);

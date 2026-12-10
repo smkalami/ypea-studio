@@ -19,6 +19,7 @@ export type IconName =
   | "app-window" | "package" | "square-sigma"
   // the types of the problem library
   | "truck" | "backpack" | "users" | "palette" | "chart-spline" | "boxes" | "factory" | "chart-pie" | "chart-gantt"
+  | "network" | "server" | "chess-queen" | "waypoints" | "ship"
   // one for each type of variable and for each solver, by its id
   | "type-binary" | "type-binary_partition" | "type-binary_selection" | "type-fixed_column_sum" | "type-fixed_row_sum" | "type-fixed_sum"
   | "type-integer" | "type-partition" | "type-permutation" | "type-real" | "type-selection"

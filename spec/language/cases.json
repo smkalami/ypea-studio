@@ -3845,6 +3845,83 @@
    "value": 33.0
   },
   {
+   "name": "whole minimum and maximum as positions",
+   "env": "basic",
+   "expression": "x[ops.minimum(k, 2)] + x[ops.maximum(k - 5, 0)]",
+   "value": 4.75
+  },
+  {
+   "name": "whole clip and where as positions",
+   "env": "basic",
+   "expression": "x[ops.clip(k, 0, 3)] + x[ops.where(s > 2, 1, 0)]",
+   "value": -1.5
+  },
+  {
+   "name": "whole dot as a position",
+   "env": "basic",
+   "expression": "x[ops.dot(b, b) - 1] + x[ops.dot(m, b)[0] % 4]",
+   "value": 1.25
+  },
+  {
+   "name": "whole minimum floor divided by zero",
+   "env": "basic",
+   "expression": "ops.minimum(n, 2) // 0 + ops.maximum(k, 1) % 0",
+   "value": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "whole where floor divided by zero",
+   "env": "basic",
+   "expression": "ops.where(n > 1, n, 0) // 0 + ops.clip(n, 0, 1) // 0",
+   "value": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "whole maximum past 2^53",
+   "env": "basic",
+   "expression": "ops.maximum(n, 2 ** 52) * 4",
+   "refused": true,
+   "python": "[18014398509481984 18014398509481984 18014398509481984 18014398509481984]"
+  },
+  {
+   "name": "whole where past 2^53",
+   "env": "basic",
+   "expression": "ops.where(n > 1, 2 ** 52, n) * 4",
+   "refused": true,
+   "python": "[18014398509481984                 0 18014398509481984                 4]"
+  },
+  {
+   "name": "mixed minimum stays decimal",
+   "env": "basic",
+   "expression": "ops.minimum(n, 2.0) // 0",
+   "value": [
+    "inf",
+    "nan",
+    "inf",
+    "inf"
+   ]
+  },
+  {
+   "name": "whole maximum as a position out of range",
+   "env": "basic",
+   "expression": "x[ops.maximum(k, 4)]",
+   "error": "index"
+  },
+  {
+   "name": "whole dot as a position out of range",
+   "env": "basic",
+   "expression": "x[ops.dot(n, n)]",
+   "error": "index"
+  },
+  {
    "name": "ops cumsum of truth values",
    "env": "basic",
    "expression": "ops.cumsum(x > 0)",

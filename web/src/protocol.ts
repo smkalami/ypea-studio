@@ -188,7 +188,7 @@ export function checkProject(json: unknown): Issue[] {
         return nested.flatMap((v) => (Object.hasOwn(METHODS, v.method) ? [[METHODS[v.method], v.settings] as [typeof method, typeof setup.settings], ...inner(v.settings)] : []));
       };
       resolveSettings(method, setup.settings);
-      checkObjectives(method, (project.objectives ?? [project.objective]).length);
+      checkObjectives(method, (project.objectives ?? [project.objective]).length, setup.settings);
       for (const [m, given] of [[method, setup.settings] as [typeof method, typeof setup.settings], ...inner(setup.settings)]) {
         const settings = resolveSettings(m, given);
         if (m.discrete) checkConstruction(project.variables, m.name);

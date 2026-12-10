@@ -429,9 +429,9 @@ test("a view names real columns and variables, and a fitted line gives its curve
 });
 
 test("the views of the problem library name tables, columns and variables of the right sizes", () => {
-  const made = (id: string, size?: Record<string, number>) => {
+  const made = (id: string, size?: Record<string, number>, encoding?: string) => {
     const g = GENERATORS.find((x) => x.id === id)!;
-    return { ...g.make(size ?? defaultSizes(g), 1), run: { method: "ga", settings: {}, budget: 100, seed: 1 } } as any;
+    return { ...g.make(size ?? defaultSizes(g), 1, encoding), run: { method: "ga", settings: {}, budget: 100, seed: 1 } } as any;
   };
   const instance = (id: string) => ({ ...read(`../examples/instances/${id}.json`), run: { method: "ga", settings: {}, budget: 100, seed: 1 } });
   const bad = (p: any, change: (p: any) => void, message: RegExp) => {
@@ -448,7 +448,11 @@ test("the views of the problem library name tables, columns and variables of the
   bad(shop, (p) => ((p.variables[0].n = 20), delete p.baseline), /one entry for every position of "order"/);
   bad(shop, (p) => (p.view.variable = "time"), /"view.variable" must be the name of a permutation variable/);
   // bins: groups, a size for every item, and a data number as the capacity (optional)
-  const packing = made("bin_packing");
+  // an order is packed by first fit, which needs the capacity
+  const ordered = made("bin_packing");
+  assert.equal(parseProject(ordered).view!.kind, "bins");
+  bad(ordered, (p) => delete p.view.capacity, /"view.capacity" is needed to pack the order of "order" into bins/);
+  const packing = made("bin_packing", undefined, "groups");
   assert.equal(parseProject(packing).view!.kind, "bins");
   bad(packing, (p) => (p.view.size = "capacity"), /"view.size" must be the name of a data column/);
   bad(packing, (p) => p.data[0].columns[0].values.pop(), /"view.size" must have one value for every item of "bins"/);

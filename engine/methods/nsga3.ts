@@ -191,7 +191,7 @@ export const nsga3: Method = {
     let pop = initialPopulation(ctx, n);
     ctx.population = () => pop;
     const survive = (merged: Population) => {
-      const rank = nondominatedSort(signs, merged.F, merged.V, merged.n);
+      const rank = nondominatedSort(signs, merged.F, merged.V, merged.n, ev.problem.penalty);
       const last = Int32Array.from(rank).sort()[n - 1];
       let sel = [...rank.keys()].filter((i) => rank[i] <= last);
       const f = sel.map((i) => signs.map((sg, k) => sg * merged.F[i * m + k]));

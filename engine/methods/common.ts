@@ -6,6 +6,7 @@
 import type { Heuristic } from "../construction.ts";
 import type { Evaluator, Population } from "../evaluator.ts";
 import { npSum } from "../numpy.ts";
+import { penalized } from "../pareto.ts";
 import type { Rng } from "../rng.ts";
 
 /**
@@ -194,19 +195,32 @@ export function progress(ctx: Context): number {
   return parts.length ? Math.min(Math.max(...parts), 1) : 0;
 }
 
-/** ypea's argsort(): indices from best to worst by Deb's rule. Stable, so ties keep their order. */
+/**
+ * ypea's argsort(): indices from best to worst by the project's rule, Deb's rule by default (the violation, then
+ * the objective) or the rule "penalty" (the penalized objective, then the violation). Stable, so ties keep their order.
+ */
 export function argsort(ev: Evaluator, pop: Population): Int32Array {
-  const sign = ev.problem.sign;
-  return Int32Array.from({ length: pop.n }, (_, i) => i).sort((i, j) => pop.V[i] - pop.V[j] || sign * pop.F[i] - sign * pop.F[j] || i - j);
+  const { sign, penalty } = ev.problem, index = Int32Array.from({ length: pop.n }, (_, i) => i);
+  if (penalty === null) return index.sort((i, j) => pop.V[i] - pop.V[j] || sign * pop.F[i] - sign * pop.F[j] || i - j);
+  const p = penaltyKeys(ev, pop);
+  return index.sort((i, j) => p[i] - p[j] || pop.V[i] - pop.V[j] || i - j);
 }
 
-/** ypea's ranks(): 0 for the best solution, and tied solutions share the lowest rank. */
+/** The primary keys of ypea's rule "penalty": sign * f + penalty * v, NaN counting as infinity. */
+function penaltyKeys(ev: Evaluator, pop: Population): Float64Array {
+  const { sign, penalty } = ev.problem;
+  return Float64Array.from({ length: pop.n }, (_, i) => penalized(sign * pop.F[i], pop.V[i], penalty!));
+}
+
+/** ypea's ranks(): 0 for the best solution, and solutions with equal keys share the lowest rank. */
 export function ranks(ev: Evaluator, pop: Population): Float64Array {
   const order = argsort(ev, pop), out = new Float64Array(pop.n);
+  // the keys of the rule: (violation, objective) or (penalized objective, violation)
+  const p = ev.problem.penalty === null ? pop.F : penaltyKeys(ev, pop);
   let first = 0;
   order.forEach((i, k) => {
     const prev = order[k - 1];
-    if (k > 0 && !(pop.V[i] === pop.V[prev] && pop.F[i] === pop.F[prev])) first = k;
+    if (k > 0 && !(pop.V[i] === pop.V[prev] && p[i] === p[prev])) first = k;
     out[i] = first;
   });
   return out;

@@ -5,6 +5,7 @@
 
 import type { Evaluator, Population } from "../evaluator.ts";
 import { roundHalfEven } from "../operators.ts";
+import { nondominatedSort } from "../pareto.ts";
 import { argsort, type Context, iterLimit, type Method, type SolverValue, type StageLog, take } from "./common.ts";
 import { ALL_KINDS } from "./local_search.ts";
 
@@ -97,6 +98,8 @@ export const sequence: Method = {
   ypea: "Sequence",
   memetic: false,
   autoPopSize: true,
+  // what it really solves depends on its stages (objectiveKind in index.ts)
+  objectives: "both",
   suits: ALL_KINDS,
   params: {
     stages: {
@@ -124,12 +127,19 @@ export const sequence: Method = {
       return stageReason !== null;
     };
 
-    // the best pop_size rows of the stage that ended, or the best one for a stage that takes one solution or chooses its own size
+    // the best pop_size rows of the stage that ended, or the best one for a stage that takes one solution or chooses its
+    // own size. With several objectives the rows go by their front (a stable sort of the non-dominated ranks).
     const handoff = (done: Context, nxt: Context): Float64Array | undefined => {
       const pop = done.population?.();
       if (!pop || pop.n === 0) return ev.bestX?.slice();
       const size = nxt.settings.pop_size, n = typeof size === "number" && !nxt.method.autoPopSize ? size : 1;
-      return take(pop, argsort(ev, pop).subarray(0, Math.min(n, pop.n)), ctx.dim).X;
+      const { nObj, signs, penalty } = ev.problem, dim = ctx.dim;
+      if (nObj === 1) return take(pop, argsort(ev, pop).subarray(0, Math.min(n, pop.n)), dim).X;
+      const rank = nondominatedSort(signs, pop.F, pop.V, pop.n, penalty);
+      const order = Int32Array.from({ length: pop.n }, (_, i) => i).sort((a, b) => rank[a] - rank[b] || a - b).subarray(0, Math.min(n, pop.n));
+      const X = new Float64Array(order.length * dim);
+      order.forEach((i, k) => X.set(pop.X.subarray(i * dim, (i + 1) * dim), k * dim));
+      return X;
     };
 
     // ypea's _next_stage: end the current stage, if any, and start the next ones until one runs

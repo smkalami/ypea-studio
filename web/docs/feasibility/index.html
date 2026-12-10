@@ -118,8 +118,22 @@
         </ul>
         <p>
           This is known as Deb's rule, after Kalyanmoy Deb. It needs no penalty weight to tune, which is its strength. Every solver in
-          Studio compares candidates this way, and the <code>ypea</code> package does the same. For a problem that is maximized, the last
-          comparison is turned around.
+          Studio compares candidates this way by default, and the <code>ypea</code> package does the same. For a problem that is
+          maximized, the last comparison is turned around.
+        </p>
+        <p>
+          The page Constraints offers a second rule under "Constraint handling": <strong>Penalty</strong>, ypea's
+          <code>constraints="penalty"</code>. Candidates are then compared by the penalized objective first, and by the violation
+          when two penalized objectives are equal, with the objective turned into minimization and <math><mi>p</mi></math> the
+          penalty coefficient (1,000,000 unless you type another):
+        </p>
+        <math display="block" tabindex="0"><mrow><mi>f</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo><mo>+</mo><mi>p</mi><mo>&#x2062;</mo><mi>V</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo></mrow></math>
+        <p>
+          With a small coefficient, a candidate that breaks a constraint a little can beat a feasible one, so the best candidate of
+          a run may be infeasible. Each run then also keeps the best feasible candidate by its objective alone. Its status, the
+          lists of runs and the numbers of an experiment speak of that candidate, and the page of the run shows both. With several
+          objectives, the solvers compare the penalized objectives by Pareto dominance, while the front of the run still keeps only
+          what Deb's rule keeps, as ypea does.
         </p>
         <p>
           The rule also explains what you see during a run on a hard problem. First the total violation falls, while the objective may

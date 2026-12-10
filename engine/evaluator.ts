@@ -2,7 +2,7 @@
 // It follows ypea's Evaluator, so a seeded Python run takes the same path.
 
 import { total, violation } from "./constraints.ts";
-import { Archive } from "./pareto.ts";
+import { Archive, betterKeys } from "./pareto.ts";
 import type { Problem } from "./project.ts";
 
 /** n solutions as flat arrays: codes X (n * dim), objective values F (n * m with m objectives), total violations V. */
@@ -35,6 +35,15 @@ export class Evaluator {
   traceNfe: number[] = [];
   traceF: number[] = [];
   traceV: number[] = [];
+  /**
+   * One objective: the best feasible solution so far by objective value alone (ypea's best_feasible), and every
+   * improvement of it. Under the rule "feasibility" it is the best once a feasible solution exists, and under the
+   * rule "penalty" the best may break a constraint while this does not.
+   */
+  feasibleX: Float64Array | null = null;
+  feasibleF = NaN;
+  feasibleTraceNfe: number[] = [];
+  feasibleTraceF: number[] = [];
   private readonly worst: number;
   readonly problem: Problem;
   /** Several objectives: every non-dominated solution found so far, with its trace (ypea's archive). Null with one objective. */
@@ -59,9 +68,10 @@ export class Evaluator {
     this.archive = problem.nObj > 1 ? new Archive(problem.signs, problem.dim) : null;
   }
 
-  /** Deb's rule: is solution 1 strictly better than solution 2? */
+  /** ypea's Comparator.better under the project's rule (Deb's rule by default): is solution 1 strictly better than solution 2? */
   better(f1: number, v1: number, f2: number, v2: number): boolean {
-    return v1 < v2 || (v1 === v2 && this.problem.sign * f1 < this.problem.sign * f2);
+    const { sign, penalty } = this.problem;
+    return betterKeys(sign * f1, v1, sign * f2, v2, penalty);
   }
 
   /**
@@ -90,6 +100,13 @@ export class Evaluator {
         this.traceNfe.push(this.nfe);
         this.traceF.push(F[i]);
         this.traceV.push(V[i]);
+      }
+      // ypea's _update_feasible: the first feasible solution, then each with a strictly better value alone
+      if (V[i] <= 0 && (this.feasibleX === null || this.problem.sign * F[i] < this.problem.sign * this.feasibleF)) {
+        this.feasibleX = X.slice(i * dim, (i + 1) * dim);
+        this.feasibleF = F[i];
+        this.feasibleTraceNfe.push(this.nfe);
+        this.feasibleTraceF.push(F[i]);
       }
     }
     if (this.nfe >= this.budget) this.done = true;

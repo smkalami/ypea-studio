@@ -534,6 +534,17 @@ CASES += [
     ("ops zeros with a decimal length", "basic", "len(ops.zeros(2.9)) + len(ops.ones(True))", {}),
     ("ops array of nothing", "basic", "len(ops.array([]))", {}),
     ("ops dot of whole numbers", "basic", "ops.dot(n, b) + ops.dot(m, n)[1]", {"approx": True}),
+    # whole inputs give whole results, as in NumPy
+    ("whole minimum and maximum as positions", "basic", "x[ops.minimum(k, 2)] + x[ops.maximum(k - 5, 0)]", {}),
+    ("whole clip and where as positions", "basic", "x[ops.clip(k, 0, 3)] + x[ops.where(s > 2, 1, 0)]", {}),
+    ("whole dot as a position", "basic", "x[ops.dot(b, b) - 1] + x[ops.dot(m, b)[0] % 4]", {}),
+    ("whole minimum floor divided by zero", "basic", "ops.minimum(n, 2) // 0 + ops.maximum(k, 1) % 0", {}),
+    ("whole where floor divided by zero", "basic", "ops.where(n > 1, n, 0) // 0 + ops.clip(n, 0, 1) // 0", {}),
+    ("whole maximum past 2^53", "basic", "ops.maximum(n, 2 ** 52) * 4", {"refused": True}),
+    ("whole where past 2^53", "basic", "ops.where(n > 1, 2 ** 52, n) * 4", {"refused": True}),
+    ("mixed minimum stays decimal", "basic", "ops.minimum(n, 2.0) // 0", {}),
+    ("whole maximum as a position out of range", "basic", "x[ops.maximum(k, 4)]", {"error": True}),
+    ("whole dot as a position out of range", "basic", "x[ops.dot(n, n)]", {"error": True}),
     ("ops cumsum of truth values", "basic", "ops.cumsum(x > 0)", {}),
     # positions
     ("decimal position even when whole", "basic", "x[k / 1]", {"error": True}),

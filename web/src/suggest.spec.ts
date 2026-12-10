@@ -124,7 +124,10 @@ test("only the experiments on the list follow: an example and a copy keep what t
 
 test("graph coloring and bin packing of the library get the solver measured for them, while they keep their variable", () => {
   const made = (id: string) => GENERATORS.find((g) => g.id === id)!.make(defaultSizes(GENERATORS.find((g) => g.id === id)!), 1) as unknown as Project;
-  const coloring = made("coloring"), packing = made("bin_packing");
+  const coloring = made("coloring"), packing = GENERATORS.find((g) => g.id === "bin_packing")!.make({ items: 40 }, 1, "groups") as unknown as Project;
+  // the ordering packed by first fit was not measured, so it keeps the rule of its variable
+  const order = made("bin_packing");
+  assert.deepEqual(suggestFor(order), suggest(order.variables!));
   assert.deepEqual([suggestFor(coloring).method, suggestFor(coloring).settings], ["ils", { acceptance: "lsmc" }]);
   assert.deepEqual([suggestFor(packing).method, suggestFor(packing).settings], ["sa", { ...SA.settings, x0: "baseline" }]);
   for (const p of [coloring, packing]) resolveSettings(METHODS[suggestFor(p).method], suggestFor(p).settings);

@@ -1,6 +1,7 @@
 // Simulated Annealing, from ypea/algorithms/sa.py.
 
 import { NativeOperators } from "../operators.ts";
+import { penalized } from "../pareto.ts";
 import { argsort, copyRow, type Method, plannedIterations, popSize, initialPopulation, ranks, searchSpace, take } from "./common.ts";
 
 export const sa: Method = {
@@ -26,7 +27,7 @@ export const sa: Method = {
   start(ctx) {
     const { rng, evaluator: ev, dim } = ctx;
     const s = ctx.settings as Record<string, number>;
-    const n = s.pop_size, m = s.move_count, sign = ev.problem.sign;
+    const n = s.pop_size, m = s.move_count, { sign, penalty } = ev.problem;
     const pool = ctx.settings.selection === "pool";
     let pop = initialPopulation(ctx, n);
     ctx.population = () => pop;
@@ -62,8 +63,12 @@ export const sa: Method = {
         for (let i = 0; i < n; i++) {
           let c = best ? best[i] : i * m;
           if (rank) for (let j = c + 1; j < (i + 1) * m; j++) if (rank[j] < rank[c]) c = j;
-          // delta is the difference in violation, or in objective when the violations are equal
-          let delta = moves.V[c] === pop.V[i] ? sign * moves.F[c] - sign * pop.F[i] : moves.V[c] - pop.V[i];
+          // delta from the comparator's keys: the difference in the primary key, or in the secondary one when the
+          // primary keys are equal. Deb's rule: the violation, then the objective. The rule "penalty": the penalized
+          // objective, then the violation.
+          const pc = penalty === null ? moves.V[c] : penalized(sign * moves.F[c], moves.V[c], penalty);
+          const po = penalty === null ? pop.V[i] : penalized(sign * pop.F[i], pop.V[i], penalty);
+          let delta = pc === po ? (penalty === null ? sign * moves.F[c] - sign * pop.F[i] : moves.V[c] - pop.V[i]) : pc - po;
           // np.nan_to_num: inf - inf counts as infinitely worse, and -inf becomes the lowest finite number
           if (Number.isNaN(delta)) delta = Infinity;
           else if (delta === -Infinity) delta = -Number.MAX_VALUE;

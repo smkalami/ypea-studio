@@ -9,7 +9,7 @@
 
 import { gap, measure, type Op } from "../engine/constraints.ts";
 import { METHODS } from "../engine/methods/index.ts";
-import { cecBoundsWarning, type DataTable, detailsOf, objectiveName, objectivesOf, type PlainSolution, type Project } from "../engine/project.ts";
+import { cecBoundsWarning, type DataTable, detailsOf, objectiveName, objectivesOf, penaltyOf, type PlainSolution, type Project } from "../engine/project.ts";
 import { type FrontResult, isFrontResult, type RunResult as AnyResult, type SingleResult as RunResult } from "../engine/run.ts";
 import { type DescribedComparison, type DescribedFronts, gapToReference, refPointWords, SPREAD_NOISE } from "./data.ts";
 import { comparisonCharts, detailsPart, frontCharts, historyChart, problemDrawing } from "./report-drawings.ts";
@@ -139,6 +139,16 @@ export type Outcome = "found" | "infeasible" | "not finite";
 export function outcomeOf(best: { feasible?: unknown; objective?: unknown }): Outcome {
   return best.feasible !== true ? "infeasible" : typeof best.objective === "number" && Number.isFinite(best.objective) ? "found" : "not finite";
 }
+/**
+ * The solution whose value and outcome a run reports: its best, or under the rule "penalty", where the best may break
+ * a constraint, its best feasible solution when it has one. Under the rule "feasibility" the two are the same.
+ */
+export function reportedBest<B extends { feasible?: unknown }>(result: { best: B; bestFeasible?: B | null }): B {
+  return result.best.feasible !== true && result.bestFeasible ? result.bestFeasible : result.best;
+}
+/** The rule "penalty" in words, for a project that uses it (penaltyOf), as a sentence. */
+export const penaltyRuleWords = (penalty: number): string =>
+  `Constraints are handled by a penalty: solutions are compared by the objective plus ${show(penalty)} times the total scaled violation (to minimize), then by the violation. The best solution can therefore break a constraint, and the best feasible solution is reported beside it.`;
 /** The status of a run in words. The engine gives the same. */
 export const OUTCOME_WORDS: Record<Outcome, string> = {
   found: "Best feasible solution found", infeasible: "No feasible solution found", "not finite": "No finite objective value was found",
@@ -400,6 +410,7 @@ ${constraints.length === 0 ? html`<p>The project has no constraints.</p>` : html
 </table>
 <p class="meta">The rule of an "equal to" constraint: it holds when the two sides differ by no more than its tolerance plus its relative tolerance times the size of the right side. Both are 0 unless the table says otherwise, and then the two sides must be equal exactly. On a right side of 0 the relative tolerance adds nothing. "At most" and "at least" constraints have no tolerance.</p>
 <p class="meta">A scale only balances constraints against each other during the search. Whether a constraint holds is always judged in its own unit.${scales ? "" : " Each run takes its own scales from a sample of random candidates drawn from its seeds."}</p>`}
+${constraints.length > 0 && penaltyOf(project) !== null && html`<p class="note">${penaltyRuleWords(penaltyOf(project)!)}</p>`}
 
 <h3>Functions</h3>
 ${project.functions?.trim() ? html`<pre><code>${project.functions}</code></pre>` : html`<p>The project has no functions.</p>`}
@@ -526,6 +537,8 @@ function resultSection(input: ReportInput, result: RunResult): Markup {
   const { best, baseline, reference, seed } = result;
   const { sense, unit } = objectivesOf(project)[0];
   const feasible = best.feasible === true;
+  // the rule "penalty": the best feasible solution, when the best breaks a constraint and another solution does not
+  const other = !feasible && result.bestFeasible ? result.bestFeasible : undefined;
   // every constraint of the run, on or off. A result stored before that list existed has only the applied ones.
   const checks: (ConstraintSeen & { name?: string })[] = Array.isArray(best.checks) ? best.checks : (best.constraints ?? []);
   const off = checks.filter((k) => k.applied === false);
@@ -540,8 +553,8 @@ function resultSection(input: ReportInput, result: RunResult): Markup {
 
   return html`<section>
 <h2>Result</h2>
-<p class="outcome">${OUTCOME_WORDS[outcomeOf(best)]}.</p>
-${!feasible && html`<p class="note warning"><strong>Not feasible:</strong> the solution below is the candidate that breaks the constraints least. It is not a solution of the problem.</p>`}
+<p class="outcome">${OUTCOME_WORDS[outcomeOf(reportedBest(result))]}.</p>
+${!feasible && html`<p class="note warning"><strong>Not feasible:</strong> ${result.bestFeasible !== undefined ? "the solution below is the best by the penalized objective, and it breaks a constraint" : "the solution below is the candidate that breaks the constraints least"}. It is not a solution of the problem.${other ? " The best feasible solution follows it." : ""}</p>`}
 ${outcomeOf(best) === "not finite" && html`<p class="note warning"><strong>No result:</strong> no feasible candidate gave a finite objective value. ${NOT_FINITE} The solution below is not a result.</p>`}
 ${off.length > 0 && html`<p class="note warning"><strong>Not checked:</strong> ${off.length === 1 ? "one constraint was" : `${off.length} constraints were`} turned off in this run (${off.map((k) => `"${k.name}"`).join(", ")}). The result does not say whether ${off.length === 1 ? "it holds" : "they hold"}.</p>`}
 <dl class="facts">
@@ -553,6 +566,13 @@ ${reference && html`<dt>Reference solution: ${reference.label ?? "reference"}</d
 <dt>Evaluations</dt><dd>${count(result.evaluations.used)} of ${count(result.evaluations.budget)}</dd>
 <dt>Time</dt><dd>${time(result.timeMs)}</dd>
 </dl>
+${other && html`<h3>Best Feasible Solution</h3>
+<dl class="facts">
+<dt>Objective (${sense === "min" ? "minimized" : "maximized"})</dt><dd class="value">${withUnit(other.objective, unit)}${isNotFinite(other.objective) && ` ${NOT_FINITE}`}</dd>
+${baseline && html`<dt>Difference from the baseline</dt><dd>${difference(other.objective, baseline, sense, true, unit)}</dd>`}
+${project.variables.map((v) => html`<dt><code>${v.name}</code></dt><dd>${tensorShape(v) ? `${tensorShape(v)!.map(count).join(" by ")} values` : valueOf(other.solution[v.name])}${"unit" in v && v.unit && ` ${v.unit}`}</dd>`)}
+</dl>`}
+${result.bestFeasible === null && html`<p class="note">No solution of this run was feasible.</p>`}
 <p class="note">This is one run of a randomized solver (${solverName(result.method)}) with a recorded seed (base seed ${seed.base}${seed.runIndex ? `, run ${seed.runIndex}` : ""}). A run with another seed can give a different answer.</p>
 
 ${checks.length > 0 && html`<h3>Constraints</h3>

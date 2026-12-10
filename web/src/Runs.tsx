@@ -9,7 +9,7 @@ import { checksOf, count, type Experiment, show, withUnit } from "./draft.ts";
 import { Result, solverName } from "./Experiment.tsx";
 import { breach } from "../../export/report.ts";
 import type { HelpReply, HelpRequest } from "./protocol.ts";
-import { deleteRun, pinRun, RUNS_KEPT, type StoredResult } from "./storage.ts";
+import { deleteRun, pinRun, type StoredResult } from "./storage.ts";
 import { Alert, Disclosure } from "./ui/controls.tsx";
 import { Icon } from "./ui/Icon.tsx";
 import { messageOf } from "./util.ts";
@@ -58,7 +58,7 @@ export function Runs({ run, heading: title, changed, setup, previous, onRerun, o
         <div className="row actions">
           <button type="button" className="btn btn-quiet btn-compact" onClick={pin}><Icon name="pin" />{run.pinned ? "Unpin" : "Pin"}</button>
           <button type="button" className="btn btn-quiet btn-compact" onClick={remove}><Icon name="trash" />Delete this run</button>
-          <p className="hint">Each solver keeps its last {RUNS_KEPT} runs, in this browser only. A pinned run is never dropped, and it counts toward the {RUNS_KEPT}.</p>
+          <p className="hint">Every run is kept, in this browser only. A pinned run is listed first.</p>
         </div>
       )}
       {failure && <Alert kind="danger" role="alert"><strong>Problem:</strong> {failure}</Alert>}

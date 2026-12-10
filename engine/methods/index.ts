@@ -144,7 +144,7 @@ function checkStages(method: Method, value: unknown): SolverValue[] {
   if (!Array.isArray(value) || value.length === 0 || value.length > 20) throw new Error(`${method.name}: "stages" must be a list of 1 to 20 solvers`);
   const stages = value.map((stage, i) => {
     const where = `${method.name}: stage ${i}`;
-    const checked = checkSolver(where, stage, (m) => (m.id === "sequence" ? "a Sequence cannot be a stage of a Sequence" : m.objectives === "multi" ? `${m.name} solves several objectives and cannot be a stage of a Sequence` : undefined));
+    const checked = checkSolver(where, stage, (m) => (m.id === "sequence" ? "a Sequence cannot be a stage of a Sequence" : undefined));
     const { share, max_iter: maxIter } = stage as SolverValue;
     if (share !== undefined && !(typeof share === "number" && share >= 0 && share <= 1)) throw new Error(`${where}: "share" must be a number from 0 to 1`);
     if (maxIter !== undefined && !(typeof maxIter === "number" && Number.isInteger(maxIter) && maxIter >= 1 && maxIter <= 1e9)) throw new Error(`${where}: "max_iter" must be a whole number from 1 to 1000000000`);
@@ -154,5 +154,19 @@ function checkStages(method: Method, value: unknown): SolverValue[] {
   if (shares.length && shares.length < stages.length) throw new Error(`${method.name}: give "share" on every stage or on none`);
   // ypea's check: abs(sum(shares) - 1) < 1e-9, with Python's sum in order
   if (shares.length && !(Math.abs(shares.reduce((sum, s) => sum + s.share!, 0) - 1) < 1e-9)) throw new Error(`${method.name}: the shares of the stages must add up to 1`);
+  // ypea's validate: the stages must all solve one objective or all several
+  if (objectiveKind(method, { stages }) === "none") throw new Error(`${method.name}: the stages must all solve problems of one objective, or all problems of several objectives`);
   return stages;
+}
+
+/**
+ * The problems a solver solves, ypea's attribute `objectives`: "single", "multi" or "both". A Sequence's comes from
+ * its stages: "single" when they all solve one objective, "multi" when they all solve several, "both" when they all
+ * solve either, and "none" when they mix. Without its stages, a Sequence counts as "both".
+ */
+export function objectiveKind(method: Method, settings?: Settings): "single" | "multi" | "both" | "none" {
+  if (method.id !== "sequence" || !Array.isArray(settings?.stages)) return method.objectives ?? "single";
+  const kinds = (settings.stages as SolverValue[]).map((s) => (Object.hasOwn(METHODS, s.method) ? METHODS[s.method].objectives ?? "single" : "single"));
+  const single = kinds.every((k) => k !== "multi"), multi = kinds.every((k) => k !== "single");
+  return single && multi ? "both" : single ? "single" : multi ? "multi" : "none";
 }

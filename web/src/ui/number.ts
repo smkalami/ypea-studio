@@ -1,14 +1,18 @@
 // What a number field reads and shows (owner feedback F55: 20,000 rather than 20000). Kept apart
 // from fields.tsx so that a test can import it without JSX.
 
-/** A number written with commas between groups of three digits, as 20,000 or -1,234.5e3. Any other comma is not a separator. */
-const GROUPED = /^[+-]?\d{1,3}(,\d{3})+(\.\d*)?([eE][+-]?\d+)?$/;
+/**
+ * A number with commas anywhere in its whole part, as 20,000, 1000,000 or -1,234.5e3: the commas are
+ * ignored, so that deleting one by mistake does not break the field (decision 78). The field writes the
+ * groups again when it is left. A decimal comma is not recognized: "0,5" reads as 5.
+ */
+const GROUPED = /^[+-]?\d[\d,]*(\.\d*)?([eE][+-]?\d+)?$/;
 
 /**
  * What a number field holds: a number, a list of numbers where lists are allowed, nothing
  * when it is empty, or the text as typed when it is not a number. The check of the project
  * then refuses that text with its own message, and the work in progress is kept. A single
- * number may have thousands separators. In a list the comma separates the values, so there it never groups.
+ * number ignores the commas of its whole part. In a list the comma separates the values, so there it never groups.
  */
 export function parseNumber(text: string, list = false): unknown {
   const trimmed = text.trim();

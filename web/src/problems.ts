@@ -1,4 +1,4 @@
-// The problem library on the start page: the ten generators of the engine, each with its icon and
+// The problem library on the start page: the fifteen generators of the engine, each with its icon and
 // one sentence on what it decides, and the project a generator gives with the solver the app
 // suggests for its variables (suggest.ts). Each type also lists its known instances (examples/instances/),
 // and a TSPLIB or CVRPLIB file becomes a project the same way. No browser code.
@@ -29,6 +29,11 @@ const ABOUT: Record<string, Omit<ProblemType, "generator">> = {
   facility_location: { icon: "factory", line: "Which sites to open to serve customers." },
   portfolio: { icon: "chart-pie", line: "How to split a budget over assets for low risk." },
   job_shop: { icon: "chart-gantt", line: "The order of operations on machines, to finish early." },
+  qap: { icon: "network", line: "Which location each facility gets, for little traffic." },
+  gap: { icon: "server", line: "Which machine each job runs on, within capacities." },
+  nqueens: { icon: "chess-queen", line: "Queens on a board, none attacking another." },
+  hub_location: { icon: "waypoints", line: "Which nodes become hubs, and the hub of each node." },
+  transportation: { icon: "ship", line: "How much each source ships to each destination." },
 };
 
 export const PROBLEM_TYPES: ProblemType[] = GENERATORS.map((generator) => ({ generator, ...ABOUT[generator.id] }));
@@ -40,7 +45,7 @@ export function withSolver(made: Generated): Project {
 }
 
 /** The project of a generator. Throws a message for the user when the sizes are refused. */
-export const generatedProject = (generator: Generator, size: Record<string, number>, seed: number): Project => withSolver(generator.make(size, seed));
+export const generatedProject = (generator: Generator, size: Record<string, number>, seed: number, encoding?: string): Project => withSolver(generator.make(size, seed, encoding));
 
 /** The known instances of a type, in the order of their list. */
 export const instancesOf = (type: string): InstanceRecord[] => INSTANCES.filter((r) => r.type === type);
