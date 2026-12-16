@@ -85,32 +85,35 @@ function header(): string {
 const PRODUCTS = [
   {
     id: "studio", name: "YPEA Studio", icon: "app-window", main: ["./", "Open YPEA Studio"],
-    what: "The app of this book. A problem is described in forms and in a little Python, and it is solved in the browser.",
+    what: "The browser app, and the subject of this book. A problem is described in forms and in a little Python, and it is solved in the browser.",
     rows: [
       ["Install", "Nothing to install: it runs in the browser."],
       ["Documentation", '<a href="./docs/">This book</a>'],
       ["Source", '<a href="https://github.com/smkalami/ypea-studio">smkalami/ypea-studio</a> on GitHub'],
       ["Releases", 'The site is always the latest version, see <a href="./docs/about/#roadmap">the roadmap</a>'],
+      ["Cite", '<a href="https://doi.org/10.5281/zenodo.25031349">10.5281/zenodo.25031349</a>, all versions'],
     ],
   },
   {
     id: "python", name: "YPEA for Python", icon: "package", main: ["https://github.com/smkalami/ypea-python", "Go to YPEA for Python"],
-    what: "The package <code>ypea</code>: the solvers as a library, for scripts, notebooks and larger programs.",
+    what: "The library <code>ypea</code>: the solvers for scripts, notebooks and larger programs.",
     rows: [
       ["Install", "<code>pip install ypea</code>"],
       ["Documentation", '<a href="https://smkalami.github.io/ypea-docs/">YPEA documentation</a>, the Python tab'],
       ["Source", '<a href="https://github.com/smkalami/ypea-python">smkalami/ypea-python</a> on GitHub'],
       ["Releases", '<a href="https://pypi.org/project/ypea/">ypea on PyPI</a> and <a href="https://smkalami.github.io/ypea-docs/changelog/">the changelog</a>'],
+      ["Cite", '<a href="https://doi.org/10.5281/zenodo.24744973">10.5281/zenodo.24744973</a>, all versions'],
     ],
   },
   {
     id: "matlab", name: "YPEA for MATLAB", icon: "square-sigma", main: ["https://github.com/smkalami/ypea", "Go to YPEA for MATLAB"],
-    what: "The toolbox that YPEA started as, for people who work in MATLAB, with the same solvers and types of variables.",
+    what: "The toolbox, which YPEA started as, for people who work in MATLAB, with the same solvers and types of variables.",
     rows: [
       ["Install", '<a href="https://smkalami.github.io/ypea-docs/getting-started/">Getting started</a>: add the toolbox to the MATLAB path'],
       ["Documentation", '<a href="https://smkalami.github.io/ypea-docs/">YPEA documentation</a>, the MATLAB tab, and <a href="https://smkalami.github.io/ypea-docs/api-m/core/">its reference</a>'],
       ["Source", '<a href="https://github.com/smkalami/ypea">smkalami/ypea</a> on GitHub'],
       ["Releases", '<a href="https://github.com/smkalami/ypea/releases/latest">The latest release of the toolbox</a>'],
+      ["Cite", '<a href="https://doi.org/10.5281/zenodo.24840979">10.5281/zenodo.24840979</a>, all versions'],
     ],
   },
 ];
