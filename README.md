@@ -1,5 +1,7 @@
 # YPEA Studio
 
+![YPEA: Yarpiz Evolutionary Algorithms](web/public/ypea-hero-1600x500.svg)
+
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25031349.svg)](https://doi.org/10.5281/zenodo.25031349)
 
 YPEA Studio, by Yarpiz, is a free browser app in which a researcher or practitioner describes an optimization problem visually, gets a usable answer from one quick run with any of 30+ metaheuristics, and can then compare methods, share the project, or continue in Python with the [`ypea`](https://pypi.org/project/ypea/) package.

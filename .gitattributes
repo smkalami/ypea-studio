@@ -1,1 +1,3 @@
 * text=auto eol=lf
+# copies of ../YPEA Brand/Logos stay byte-identical to the brand files (owner decision 35)
+web/public/*.svg -text
