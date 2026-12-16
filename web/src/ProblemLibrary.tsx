@@ -1,5 +1,5 @@
 // The "New Problem" gallery of the start page: one card for each type of the problem library, with
-// a small picture, its icon, its name and one sentence. A card asks for the sizes and a seed in a
+// a small picture, its name and one sentence. A card asks for the sizes and a seed in a
 // dialog, and then opens the generated project, or opens one of the type's known instances, or
 // imports a TSPLIB or CVRPLIB file.
 
@@ -166,7 +166,6 @@ export function ProblemLibrary({ onOpen }: { onOpen: (project: Project) => void 
             <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">{PICTURES[p.generator.id]}</svg>
             {/* the name starts with the visible title and differs from the example of the same type, which has a card of its own */}
             <button type="button" className="card-link" aria-label={`${p.generator.name}, New Problem`} aria-describedby={`problem-${p.generator.id}-text`} onClick={() => setAsking(p)}>
-              <Icon name={p.icon} />
               <span className="card-title">{p.generator.name}</span>
               <Icon name="chevron-right" />
             </button>

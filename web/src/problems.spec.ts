@@ -1,4 +1,4 @@
-// Every type of the problem library has its icon and sentence, and its project opens with the suggested solver.
+// Every type of the problem library has its sentence, and its project opens with the suggested solver.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -17,8 +17,8 @@ test("the library holds its fifteen types, in the order of the gallery", () => {
 });
 
 for (const p of PROBLEM_TYPES) {
-  test(`${p.generator.name}: an icon, one short sentence, and a project that starts as the suggestion`, () => {
-    assert.ok(p.icon && p.line.length <= 60, p.line);
+  test(`${p.generator.name}: one short sentence, and a project that starts as the suggestion`, () => {
+    assert.ok(p.line.length <= 60, p.line);
     const project = parseProject(generatedProject(p.generator, defaultSizes(p.generator), 1));
     assert.ok(sameSetup(project.run, suggestFor(project)));
   });
