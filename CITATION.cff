@@ -20,15 +20,15 @@ keywords:
   - evolutionary algorithms
   - swarm intelligence
   - browser app
-references:
-  - type: generic
-    title: "YPEA: Easy and Reliable Optimization with More Than 30 Metaheuristics in Python and MATLAB"
-    authors:
-      - family-names: "Kalami Heris"
-        given-names: "Mostapha"
-        orcid: "https://orcid.org/0000-0002-2425-3796"
-        affiliation: "Sheffield Hallam University"
-    year: 2026
-    doi: "10.5281/zenodo.25450630"
-    url: "https://doi.org/10.5281/zenodo.25450630"
-    notes: "Preprint on Zenodo. The DOI covers all versions."
+preferred-citation:
+  type: generic
+  title: "YPEA: Easy and Reliable Optimization with More Than 30 Metaheuristics in Python and MATLAB"
+  authors:
+    - family-names: "Kalami Heris"
+      given-names: "Mostapha"
+      orcid: "https://orcid.org/0000-0002-2425-3796"
+      affiliation: "Sheffield Hallam University"
+  year: 2026
+  doi: "10.5281/zenodo.25450630"
+  url: "https://doi.org/10.5281/zenodo.25450630"
+  notes: "Preprint on Zenodo. The DOI covers all versions."

@@ -15,11 +15,11 @@ YPEA is a set of separate projects that share one design. Each has its own relea
 
 | Project | Links |
 |---|---|
+| The paper on YPEA, a preprint | [PDF](https://zenodo.org/records/25450631/files/ypea-paper.pdf?download=1), DOI [10.5281/zenodo.25450630](https://doi.org/10.5281/zenodo.25450630) |
 | YPEA for Python, the library | [GitHub](https://github.com/smkalami/ypea-python), [PyPI](https://pypi.org/project/ypea/), DOI [10.5281/zenodo.24744973](https://doi.org/10.5281/zenodo.24744973) |
 | YPEA for MATLAB, the toolbox | [GitHub](https://github.com/smkalami/ypea), DOI [10.5281/zenodo.24840979](https://doi.org/10.5281/zenodo.24840979) |
 | YPEA Studio, the browser app | [ypea.yarpiz.com](https://ypea.yarpiz.com/), [GitHub](https://github.com/smkalami/ypea-studio), DOI [10.5281/zenodo.25031349](https://doi.org/10.5281/zenodo.25031349) |
 | Documentation for Python and MATLAB | [smkalami.github.io/ypea-docs](https://smkalami.github.io/ypea-docs/) |
-| The paper on YPEA, a preprint | [PDF](https://zenodo.org/records/25450631/files/ypea-paper.pdf?download=1), DOI [10.5281/zenodo.25450630](https://doi.org/10.5281/zenodo.25450630) |
 
 Each DOI covers all versions of its project.
 
@@ -89,21 +89,13 @@ The seven application examples are those of the ypea documentation. `examples/ma
 
 ## Cite
 
-If YPEA Studio helps your research, please cite it (see `CITATION.cff`):
+If YPEA helps your research, please cite the paper (a preprint on Zenodo, free to read as a [PDF](https://zenodo.org/records/25450631/files/ypea-paper.pdf?download=1)):
 
 ```
-Mostapha Kalami Heris, YPEA Studio, version 0.4.0, 2026. https://doi.org/10.5281/zenodo.25031349
+Mostapha Kalami Heris, YPEA: Easy and Reliable Optimization with More Than 30 Metaheuristics in Python and MATLAB, preprint, 2026. https://doi.org/10.5281/zenodo.25450630
 ```
 
-If your numbers come from an exported Python script, also cite the release of `ypea` that ran it.
-
-The preprint on the YPEA library and toolbox:
-
-```
-Mostapha Kalami Heris, YPEA: Easy and Reliable Optimization with More Than 30 Metaheuristics in Python and MATLAB, 2026. Preprint. https://doi.org/10.5281/zenodo.25450630
-```
-
-[PDF](https://zenodo.org/records/25450631/files/ypea-paper.pdf?download=1). The DOI covers all versions.
+To name this software or its version as well, use `CITATION.cff` or the DOI in the ecosystem table.
 
 ## Author
 
